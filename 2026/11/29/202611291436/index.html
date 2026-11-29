@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Calif Research 披露 OEMpocalypse Part 2，零权限应用借三星 Knox DualDAR 混淆代理人与内核 Page UAF 漏洞链在 Galaxy S23&#x2F;S26 拿 Root，三星已于 8 至 9 月修复。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="零权限App拿下三星旗舰Root：Knox漏洞链拆解">
+<meta property="og:url" content="https://www.vance.xin/2026/11/29/202611291436/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Calif Research 披露 OEMpocalypse Part 2，零权限应用借三星 Knox DualDAR 混淆代理人与内核 Page UAF 漏洞链在 Galaxy S23&#x2F;S26 拿 Root，三星已于 8 至 9 月修复。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261129-202611291436.webp">
+<meta property="article:published_time" content="2026-11-29T14:36:00.000Z">
+<meta property="article:modified_time" content="2026-11-29T12:32:34.218Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="Android">
+<meta property="article:tag" content="系统安全">
+<meta property="article:tag" content="三星">
+<meta property="article:tag" content="Knox">
+<meta property="article:tag" content="漏洞分析">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261129-202611291436.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/11/29/202611291436/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/11/29/202611291436/","path":"2026/11/29/202611291436/","title":"零权限App拿下三星旗舰Root：Knox漏洞链拆解"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>零权限App拿下三星旗舰Root：Knox漏洞链拆解 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "零权限App拿下三星旗舰Root：Knox漏洞链拆解",
+  "url": "https://www.vance.xin/2026/11/29/202611291436/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/11/29/202611291436/",
+  "datePublished": "2026-11-29T14:36:00.000Z",
+  "dateModified": "2026-11-29T12:32:34.218Z",
+  "description": "Calif Research 披露 OEMpocalypse Part 2，零权限应用借三星 Knox DualDAR 混淆代理人与内核 Page UAF 漏洞链在 Galaxy S23/S26 拿 Root，三星已于 8 至 9 月修复。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%9B%B6%E6%9D%83%E9%99%90%E6%80%8E%E4%B9%88%E9%80%83%E5%87%BA%E6%B2%99%E7%AE%B1"><span class="nav-text">零权限怎么逃出沙箱</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BF%9D%E5%AE%89%E6%9B%BF%E5%A4%96%E4%BA%BA%E5%88%B7%E5%BC%80%E5%8A%A0%E5%AF%86%E6%9C%BA%E6%88%BF"><span class="nav-text">保安替外人刷开加密机房</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%92%BB%E8%BF%9B%E5%86%85%E6%A0%B8%E6%8B%BF%E5%88%B0%E6%9C%80%E9%AB%98%E6%9D%83%E9%99%90"><span class="nav-text">钻进内核拿到最高权限</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E6%9D%83%E9%99%90%E5%BC%B9%E7%AA%97%E6%8B%A6%E4%B8%8D%E4%BD%8F%E5%AE%83"><span class="nav-text">为什么权限弹窗拦不住它</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">672</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">34</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1084</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/11/29/202611291436/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="零权限App拿下三星旗舰Root：Knox漏洞链拆解 | 飞飞的AI实验室">
+      <meta itemprop="description" content="Calif Research 披露 OEMpocalypse Part 2，零权限应用借三星 Knox DualDAR 混淆代理人与内核 Page UAF 漏洞链在 Galaxy S23&#x2F;S26 拿 Root，三星已于 8 至 9 月修复。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          零权限App拿下三星旗舰Root：Knox漏洞链拆解
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-11-29 14:36:00 / 修改时间：12:32:34" itemprop="dateCreated datePublished" datetime="2026-11-29T14:36:00+00:00">2026-11-29</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/%E5%AE%89%E5%85%A8/" itemprop="url" rel="index"><span itemprop="name">安全</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>2.6k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>2 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Calif Research 披露 OEMpocalypse Part 2，零权限应用借三星 Knox DualDAR 混淆代理人与内核 Page UAF 漏洞链在 Galaxy S23/S26 拿 Root，三星已于 8 至 9 月修复。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261129-202611291436.webp" alt="零权限App拿下三星旗舰Root：Knox漏洞链拆解"></p>
+<p>Hello，我是飞飞。</p>
+<p>你平时装一个新 App 的时候，只要看到它没要通讯录、没要定位、没要相册，甚至连一个权限弹窗都没弹出来，心里多半会觉得这软件挺老实，顶多在自己那块小沙箱里转悠，翻不出什么大浪。</p>
+<p>可最近安全机构 Calif Research 的研究员 Lukas Maar 公开了一套代号为 OEMpocalypse Part 2 的漏洞链，直接把这层安全感给拆穿了。</p>
+<p>在出厂默认锁死引导程序（Bootloader，平时连刷机都不让）的三星商用旗舰机上，包括 Galaxy S23 以及 Galaxy S26 系列的欧版、美版和 Ultra 机型，一个没有任何权限的普通 Android 应用，居然能一路提权拿到系统的最高 Root 权限。</p>
+<p>更讽刺的是，帮这个零权限应用打开大门的，恰恰是三星专门用来保护企业机密数据的安全组件 Knox DualDAR。</p>
+<p>先给手机党吃颗定心丸：三星今年 8、9 月的补丁已经把这俩洞堵上了。但比漏洞本身更值得拆开的，是它怎么把一套原本防线极严的系统给绕晕的。</p>
+<h2 id="零权限怎么逃出沙箱"><a href="#零权限怎么逃出沙箱" class="headerlink" title="零权限怎么逃出沙箱"></a>零权限怎么逃出沙箱</h2><p>在 Android 系统的默认设计里，每个普通 App 就像被关进了一间独立单间。</p>
+<p>以前我做 Android 开发整理权限体系时，最基础的常识就是系统把权限划成了四个等级：普通权限、危险权限、签名权限和系统签名权限。一个没有任何权限的普通应用，连读取一张外部照片都得弹窗求你点允许，更别提去碰操作系统内核了。</p>
+<p>可问题在于，这间单间只隔绝了常规通道，没隔绝「能合法进出机房、又不够警惕的自己人」。</p>
+<p>Calif 披露的整条利用链一共分两步走。先靠系统服务层的「混淆代理人」漏洞突破应用沙箱，把自己的代码塞进一个高权限的加密守护进程里；再借着这个高权限身份去打内核驱动里的内存漏洞，最终拿下整个系统的 Root 控制权。</p>
+<p>这就像一个既没门禁卡、也没工牌的外部人员，在大楼一楼大厅晃悠。他自己进不去核心机房，但他发现大楼里有一位拿着万能钥匙的保安，干活从来不核对来人身份。</p>
+<h2 id="保安替外人刷开加密机房"><a href="#保安替外人刷开加密机房" class="headerlink" title="保安替外人刷开加密机房"></a>保安替外人刷开加密机房</h2><p>这位「好心帮倒忙的保安」，就是三星的 Knox DualDAR。</p>
+<p>DualDAR 的全称是双静态数据加密，本来是三星 Knox 企业安全体系里一块很硬的招牌，专门在系统底层负责双层加密保护，防止手机丢了之后商业数据被强行读取。</p>
+<p>正因为干的是底层加密的活，Knox DualDAR 对应的系统服务和加密守护进程，天然拥有极高的系统权限，离内核非常近。</p>
+<p>问题就出在权限交接的那一道门上。</p>
+<p>Lukas Maar 在研究里发现，这个本该严防死守的系统服务存在一处典型的「混淆代理人」缺陷。说人话就是系统服务替别人干活时，没核实清楚「到底是谁在发号施令」，结果被一个零权限的普通 App 钻了空子。</p>
+<p>你在手机桌面上点开这个看起来人畜无害的 App，它既不弹窗也不申请敏感权限，只是在后台通过合法的系统调用去和 Knox DualDAR 服务搭话。顺着服务里的参数校验漏洞，它直接诱骗系统把攻击者准备好的任意原生动态库（也就是 <code>.so</code> 文件），加载进了那个高权限的加密守护进程里去运行。</p>
+<p>这一步一旦跑通，局面就彻底变了。</p>
+<p>原本被死死关在应用沙箱里的代码，瞬间借壳上市，摇身一变成了高权限系统守护进程的一部分。今年 8 月三星发的安全补丁，修的正是这一关的权限校验漏洞。</p>
+<h2 id="钻进内核拿到最高权限"><a href="#钻进内核拿到最高权限" class="headerlink" title="钻进内核拿到最高权限"></a>钻进内核拿到最高权限</h2><p>借着加密守护进程的身份站稳脚跟后，攻击链只算走完一半，它刚刚混进了内核机房的走廊，还没摸到总闸。</p>
+<p>接下来的一步，才是把系统最高权限彻底拿下来。</p>
+<p>在三星的手机内核里，为了配合硬件级安全防护，有一套叫 RKP（实时内核保护）的机制盯着内核代码，防止有人乱改内存。可就算防线再严，只要驱动层还留着内存管理漏洞，依然会被顺藤摸瓜撞开。</p>
+<p>Calif 的研究团队顺着第一步拿到的高权限身份，定位到了内核驱动里的一个按页释放后重用漏洞（Page UAF），关联编号为 <code>CVE-2026-21102</code>（三星内部编号 <code>SVE-2026-3092</code>）。</p>
+<p>打个比方，操作系统把一页内存收回去准备挪作他用，但手里还留着旧门牌号没销毁。攻击者趁着这个时间差，往同一块内存地址里塞进自己伪造的数据结构，等内核驱动顺着旧门牌号回来读数据时，就会被精准带偏，从而绕过 RKP 的保护限制。</p>
+<p>通过这种两阶段接力，哪怕是一台出厂状态、引导程序死死锁住的商用旗舰机，也能在零权限应用点开后，稳稳拿下完整的 Root 权限。到了今年 9 月，三星也把这个内核驱动漏洞一并补上了。</p>
+<h2 id="为什么权限弹窗拦不住它"><a href="#为什么权限弹窗拦不住它" class="headerlink" title="为什么权限弹窗拦不住它"></a>为什么权限弹窗拦不住它</h2><p>看完这条漏洞链，你可能会觉得很纳闷：既然 Android 权限管得这么严，为什么从头到尾连一个系统弹窗都没触发？</p>
+<p>这恰好暴露了原生 Android 权限模型与厂商定制层之间的安全悖论。</p>
+<p>原生 Android 的权限防线，是按「App 在清单里声明权限，再由系统弹窗让用户确认」这套规矩设计的。它能死死盯住相机、麦克风、通讯录和定位这些标准框架接口，只要应用不碰这些接口，就不会弹出任何警告。</p>
+<p>可为了在原生系统之上做出企业安全、跨屏协同或硬件联动等差异化卖点，各家手机厂商都会在系统底层塞进大量自研服务、加密守护进程和专用驱动。这些组件为了干活方便，往往拿着极高的系统权限，必须通过进程间通信（IPC）向外部暴露大量定制接口，而且它们的代码不像开源主线那样长期接受全球安全研究员的公开审计。</p>
+<p>最容易出事的地方，就在于「格式校验」和「身份盘查」的脱节。</p>
+<p>很多高权限定制接口在收到外部请求时，只认真校验了传入的数据格式合不合法、参数缺不缺，却漏掉了最关键的一步盘查：发起这个请求的普通应用，到底配不配调用我？</p>
+<p>于是越想做厚的安全组件，反而因为权限过大、校验失守，成了外部应用绕过沙箱的直梯。</p>
+<p>其实不只是三星，Calif 这个 OEMpocalypse 系列研究本身瞄准的就是整个 Android 厂商生态里「从零权限应用到厂商驱动提权」的通用路径，涵盖三星、小米、OPPO、一加等主流机型的底层定制组件。</p>
+<p>因为各家厂商的自研服务和硬件驱动高度封闭，很多高权限系统服务在接收外部应用传入的路径、句柄或参数时，往往缺少原生开源主线那样充分的外部审计。对普通用户来说，养成及时更新系统月度安全补丁的习惯，比在手机里装十个安全管家都管用。</p>
+<p>沙箱关得住老实守规矩的常规接口，关不住手里攥着万能钥匙却不查证件的定制服务。</p>
+<p>你平时装一个连权限都不申请的小工具时，会默认它更安全吗？系统弹出月度安全更新时，你一般会第一时间点升级吗？</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Android/" rel="tag"># Android</a>
+              <a href="/tags/%E7%B3%BB%E7%BB%9F%E5%AE%89%E5%85%A8/" rel="tag"># 系统安全</a>
+              <a href="/tags/%E4%B8%89%E6%98%9F/" rel="tag"># 三星</a>
+              <a href="/tags/Knox/" rel="tag"># Knox</a>
+              <a href="/tags/%E6%BC%8F%E6%B4%9E%E5%88%86%E6%9E%90/" rel="tag"># 漏洞分析</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/11/28/202611282235/" rel="prev" title="200万行Rust复刻闭源软件：MiniMax逆向测了什么">
+                  <i class="fa fa-angle-left"></i> 200万行Rust复刻闭源软件：MiniMax逆向测了什么
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/11/29/202611291501/" rel="next" title="Nvidia暂停向东南亚四国供货：算力绕道还能走多久">
+                  Nvidia暂停向东南亚四国供货：算力绕道还能走多久 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.1m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">32:23</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

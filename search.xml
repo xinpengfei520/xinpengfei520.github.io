@@ -256,6 +256,239 @@
       </tags>
   </entry>
   <entry>
+    <title>边听边说不打断：开源全双工语音模型新解法拆解</title>
+    <url>/2026/11/29/202611291550/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261129-202611291550.webp" alt="边听边说不打断：开源全双工语音模型新解法拆解"></p>
+<p>Hello，我是飞飞。</p>
+<p>不知道你有没有和语音助手聊天的抓狂时刻。</p>
+<p>话刚说到一半，你想临时改个条件。</p>
+<p>结果它完全听不见，还在自顾自往下念。</p>
+<p>好不容易等它念完，你让它查个复杂行程。</p>
+<p>屏幕瞬间陷入卡顿，只剩加载图标在原地打转，刚才还对答如流的助手彻底哑火。</p>
+<p>昨天翻 GitHub 和 OpenBMB 的动态，我刷到了上海人工智能实验室书生团队（InternLM）刚开源的 <strong>Sage-Interaction</strong>。</p>
+<p>这是一个 9B 参数的全双工语音视频交互模型，直接基于 OpenBMB 的 <strong>MiniCPM-o 4.5</strong> 构建。</p>
+<p>我目前还没在本地把这套 9B 模型跑起来实测，以下架构判断主要基于官方开源仓库和公开文档。</p>
+<p>但它解决语音卡顿的思路，确实戳中了当前语音 Agent 最痛的那个死穴。</p>
+<h2 id="语音助手为啥总爱抢话冷场"><a href="#语音助手为啥总爱抢话冷场" class="headerlink" title="语音助手为啥总爱抢话冷场"></a>语音助手为啥总爱抢话冷场</h2><p>先说个行话，叫<strong>级联管线</strong>。</p>
+<p>说人话就是接力赛。</p>
+<p>传统的语音交互，几乎都在跑这套接力赛流程。</p>
+<p>第一棒是语音识别（ASR），把你说的话转成文字。</p>
+<p>第二棒交给大语言模型（LLM），看懂文字并想好怎么回答。</p>
+<p>第三棒是语音合成（TTS），把答案重新念成声音传回给你。</p>
+<p>这套流程最大的硬伤，就是只能像老式对讲机那样半双工工作。</p>
+<p>对方说话的时候，你按住麦克风也插不进嘴。</p>
+<p>必须等上一棒彻底跑完，下一棒才能接手。</p>
+<p>更要命的是，情感、语气和眼神这些非文字信息，在第一棒转成文字的那一瞬间就被丢光了。</p>
+<p>哪怕你急着打断它，系统也得等整个接力链条停下来，反应慢半拍。</p>
+<p>所以这两年大家都在卷<strong>全双工</strong>。</p>
+<p>说人话就是打电话。</p>
+<p>听和说同时进行，对方开口的时候你也能随时插话、笑一声或者喊停。</p>
+<p>MiniCPM-o 4.5 走的就是这条路，用 9B 参数把视觉（SigLIP2）、听觉（Whisper-medium）、大脑（Qwen3-8B）和说话（CosyVoice2）塞进同一个端到端模型里，做到边看边听边说互不卡脖子。</p>
+<h2 id="端到端全双工也有卡壳死穴"><a href="#端到端全双工也有卡壳死穴" class="headerlink" title="端到端全双工也有卡壳死穴"></a>端到端全双工也有卡壳死穴</h2><p>既然端到端已经能边看边听边说了，InternLM 为啥还要专门再做一个 Sage-Interaction？</p>
+<p>因为全双工模型一遇到真实干活的场景，照样会当场卡死。</p>
+<p>日常闲聊几句确实丝滑。</p>
+<p>可只要你顺嘴问一句「帮我查下明天飞深圳的航班，顺便算算报销额度」，节奏立刻就卡死了。</p>
+<p>联网搜索要花时间，多步工具调用要等接口返回，复杂数学推理更得慢吞吞想半天。</p>
+<p>如果把这些重活全塞进同一个实时语音流里，模型就会陷入两难。</p>
+<p>要么为了等你那句工具返回的结果，把正在进行的对话流硬生生卡住。</p>
+<p>用户只能对着手机干瞪眼，不知道它是死机了还是在思考。</p>
+<p>要么为了保住嘴皮子不冷场，干脆放弃深度思考和外部工具，张嘴就胡编乱造。</p>
+<p>这就是单流全双工模型最尴尬的天花板。</p>
+<p>嘴巴需要毫秒级的低延迟，大脑却需要秒级甚至十几秒的慢思考。</p>
+<p>把两个截然不同的时间尺度硬绑在一个线程里跑，不出事故才怪。</p>
+<h2 id="前厅接单后厨炖菜的新解法"><a href="#前厅接单后厨炖菜的新解法" class="headerlink" title="前厅接单后厨炖菜的新解法"></a>前厅接单后厨炖菜的新解法</h2><p>Sage-Interaction 给出的解法非常干净，叫<strong>前后端分离架构</strong>加上任务委派。</p>
+<p>打个比方，这就像一家运转成熟的餐厅。</p>
+<p><strong>前端模型</strong>就是站在门口和桌边的前厅服务员，直接由 MiniCPM-o 4.5 担任。</p>
+<p>它的眼里和耳朵里只有一件事，就是盯着客人的嘴型、眼神和声音。</p>
+<p>客人想点菜、想临时加辣、想插嘴换个饮料，前厅服务员都能毫秒级接话，绝不冷场。</p>
+<p><strong>后端模型</strong>则是躲在玻璃门后面的后厨主厨。</p>
+<p>它不用管客人现在情绪怎么样，只管接过复杂的菜单，慢火炖菜、查冷库库存、盘点当天食材。</p>
+<p>当你在对话里抛出一句需要联网检索或者多步计算的复杂需求时，前厅服务员不会傻站在原地陪你一起等菜。</p>
+<p>它会悄悄把这张单子委派给后厨，同时嘴上继续自然地和你互动、确认细节，甚至聊点别的过渡一下。</p>
+<p>等后厨把菜炒好端到传菜口，前厅服务员立刻顺手接过来，无缝融进当前的对话节奏里报给你。</p>
+<p>整套过程里，用户感受到的是「边聊边把事办了」，而不是「说完一句话等十秒」。</p>
+<p>官方在 <code>FD-Bench v1</code> 和 <code>FD-Bench v1.5</code> 两个基准上专门测了轮次切换延迟、打断恢复以及打断后的续聊表现，验证的正是这种一边抗打断、一边不丢任务的能力。</p>
+<p>也就是说，用户临时插嘴打断它，系统不仅能立刻闭嘴听你改需求，还能在聊完新话题后顺理成章把刚才没说完、没查完的事接回来。</p>
+<h2 id="客户端老兵眼里的异步解耦"><a href="#客户端老兵眼里的异步解耦" class="headerlink" title="客户端老兵眼里的异步解耦"></a>客户端老兵眼里的异步解耦</h2><p>听到这里你可能会问：把对话和推理拆成两半，难道不会出现两边各说各话的割裂感吗？</p>
+<p>这就得从工程解耦的视角来看了。</p>
+<p>做过 Android、iOS 客户端或者全栈开发的朋友，对这套架构肯定眼熟得不行。</p>
+<p>在客户端写代码，最核心的铁律就是绝对不能阻塞 UI 主线程。</p>
+<p>后台拉数据库、走慢网络请求、做重计算，全部扔进异步 Worker 线程，主线程永远只盯住界面渲染和手指点击。</p>
+<p>以前的大模型交互，其实一直停留在「主线程死等网络请求」的原始阶段。</p>
+<p>大家总想靠一个超级单体模型，既当好随时陪聊的嘴替，又当好深思熟虑的智囊。</p>
+<p>Sage-Interaction 真正难的地方，不在「拆开」这个动作，而在「拆开后怎么拼回去」。</p>
+<p>前端在陪用户自然过渡的那几秒里，必须时刻维护上下文锚点；一旦后端把检索结果推回来，前端不能生硬打断自己正在说的话，而是要等一个自然的语气停顿，把结果顺滑地插进下一句口语表达里。</p>
+<p>用 9B 的轻量底座扛住低延迟音视频流交互，把重推理交给后端异步跑通。</p>
+<p>这种工程上的克制与拆解，比单纯把模型参数堆到几百 B 更有落地价值。</p>
+<h2 id="开源落地前还得看清两件事"><a href="#开源落地前还得看清两件事" class="headerlink" title="开源落地前还得看清两件事"></a>开源落地前还得看清两件事</h2><p>当然，架构漂亮是一回事，真搬到自己项目里用是另一回事。</p>
+<p>在准备拉代码或者拿它做语音 Agent 之前，有两个现实问题我觉得有必要先看清。</p>
+<p><strong>一个核心卡点是前后端状态同步的边界。</strong></p>
+<p>如果前厅在陪用户闲聊的这几秒里，用户突然改了主意，甚至直接否掉了刚才委派给后厨的任务，后端正在跑的工具调用能不能及时取消、不把过时的结果端上桌，这非常考验状态机的严谨度。</p>
+<p><strong>另一个现实问题是 9B 端侧部署与真实噪音环境。</strong></p>
+<p>虽然 MiniCPM-o 4.5 和 Sage-Interaction 都以 Apache 2.0 协议开源，9B 的体量对单卡或边缘设备也算友好。</p>
+<p>但在真实厨房、地铁、车载这种高噪音环境下，流式打断和回声消除到底稳不稳，光看 Benchmark 分数还不够，得等实机压测说话。</p>
+<p>尤其是一旦背景里有人声电视声混进来，前厅服务员会不会频繁误判成「客人在插话」，直接决定日常能不能用。</p>
+<p>如果你正在折腾语音 Agent、车载语音或者实时视频陪伴产品，被级联延迟和工具调用卡顿折磨得不行，这套前后端解耦的工程思路，比单纯堆参数更值得先拆开源码看看（GitHub：<code>InternLM/Sage-Interaction</code>）。</p>
+]]></content>
+      <categories>
+        <category>AI技术探索</category>
+      </categories>
+      <tags>
+        <tag>AI</tag>
+        <tag>架构设计</tag>
+        <tag>开源模型</tag>
+        <tag>全双工</tag>
+        <tag>语音模型</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Nvidia暂停向东南亚四国供货：算力绕道还能走多久</title>
+    <url>/2026/11/29/202611291501/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261129-202611291501.webp" alt="Nvidia暂停向东南亚四国供货：算力绕道还能走多久"></p>
+<p>Hello，我是飞飞。</p>
+<p>如果你的微调任务或推理接口正挂在新加坡、马来西亚的云机房上，这两天最好去后台看一眼备用节点。</p>
+<p>就在这几天，英国《金融时报》爆出了一条让不少海外算力机房老板睡不着觉的消息：Nvidia 已经正式通知戴尔、超微电脑等服务器制造伙伴，暂停向马来西亚、新加坡、泰国和印尼发运搭载先进 AI 芯片的服务器。</p>
+<p>消息传开后，很多依赖海外节点跑训练和推理的团队都在打听同一件事：只是临时走个流程，还是算力绕道这扇门也要关上了？</p>
+<p>顺着这次停运背后的新规细则往下拆，你会发现监管的尺子已经从「查显卡运去了哪」，彻底转向了「查到底是谁在云上租这些卡」。</p>
+<h2 id="这次停运到底卡住了什么"><a href="#这次停运到底卡住了什么" class="headerlink" title="这次停运到底卡住了什么"></a>这次停运到底卡住了什么</h2><p>先把时间线和影响范围对齐。</p>
+<p>这次按下暂停键的导火索，是美国商务部工业与安全局刚发布的一项临时最终规则。按照新规要求，向新加坡、马来西亚、泰国、印尼以及巴西出口先进 AI 芯片和服务器硬件，必须重新申请出口许可。</p>
+<p>紧接着，Nvidia 就通知了戴尔和超微电脑这两家核心服务器组装伙伴，直接冻结了发往东南亚上述四国的待交付 AI 服务器订单，其中就包括最新一代搭载 Blackwell 架构的高端算力系统。也就是说，不管是东南亚这四个算力枢纽，还是拉美方向的巴西节点，只要走同类跨境硬件交付，都得先过这一道许可关。</p>
+<p>对当地云厂商和数据中心来说，最致命的还轮不到「需要办证」，真正卡脖子的是「卡在了没指引的 90 天里」。</p>
+<p>新规给了东南亚当地已经运营的云服务商和数据中心一个 90 天的缓冲窗口。在这 90 天内，机房必须提交许可申请，并且拿出过硬的证明，证实自己机柜里的算力终端用户和租户里，没有任何受限制的实体。</p>
+<p>可现实情况是，多名区域机房高管向外媒吐槽，规则虽然甩出来了，具体的申请标准、审核尺度怎么定，目前压根没有清晰指引。</p>
+<p>没指引直接带来的后果，就是机房扩建的资金链和交付链同时停摆：当地数据中心的融资交易被临时叫停，原本准备进场签长约的买家紧急观望，甚至二级市场上突然冒出一批急着找下家接盘的高端芯片（比如 B300 系列）。</p>
+<h2 id="从查运卡变成查谁在租卡"><a href="#从查运卡变成查谁在租卡" class="headerlink" title="从查运卡变成查谁在租卡"></a>从查运卡变成查谁在租卡</h2><p>你可能会问：卡又没运进国内，机器老老实实摆在新加坡机柜里，为什么这次连海外机房也要一并冻结？</p>
+<p>答案就四个字：云租借漏洞。</p>
+<p>过去硬件直接禁售之后，很多 AI 实验室和研发团队换了个思路，既然卡运不进来，那干脆直接到新加坡、马来西亚当地租用合规云厂商建好的 Nvidia 集群，通过专线或者公网远程跑模型训练和推理。</p>
+<p>从物理位置上看，显卡确实老老实实待在东南亚的机房机柜里，一步也没跨过红线；但算力的实际使用者和产出结果，照样顺着网线流回了研发团队手里。</p>
+<p>打个比方，这就像过去禁止往某个片区运大型发电机，大家就改去隔壁片区建一座水电站，再把高压电线拉过去供电。</p>
+<p>现在新规要做的，就是连隔壁水电站的电表一起查：你发出来的电到底接进了谁家的车间，90 天内自证不清白，上游连新的发电机组都不准往你这儿运。</p>
+<p>把监管颗粒度从「物理设备归属地」下沉到「云端租户终端身份」，意味着过去靠海外机房做物理隔离的绕道方案，操作空间已经被大幅压缩。</p>
+<h2 id="一千亿美元账单别读偏了"><a href="#一千亿美元账单别读偏了" class="headerlink" title="一千亿美元账单别读偏了"></a>一千亿美元账单别读偏了</h2><p>顺带把这几天刷屏的「新加坡 1,040 亿美元」也拆一下，免得你误判当地机房的真实供给盘子。</p>
+<p>各路报道里引用最多的一组数字，是 Nvidia 2025 年通过新加坡运营实体入账高达 1,040 亿美元，同比暴涨了 72%。</p>
+<p>看到这个数字，不少自媒体直接得出结论：新加坡一个小国一年居然囤了上千亿美元的显卡，难怪要被重点盯防。</p>
+<p>其实在跨国科技公司的财务架构里，新加坡实体承担的往往是整个亚太区的区域结算中心职能。有多位行业分析师明确指出，这 1,040 亿美元的入账口径里，包含了大量关联中国台湾地区以及其他亚太客户的开票结算，并不能直接等同于新加坡本地机房真实插上电、跑起来的显卡消耗量。</p>
+<p>真正让监管层坐不住的，是东南亚数据中心扩建速度确实太快，且其中相当比例的算力需求来自跨国云租借，而不是账面上那一个孤零零的区域营收总额。把财务开票口径和物理装机口径分开，你才能看清当地真实可用的算力余量到底有多少。</p>
+<h2 id="算力单点风险怎么提前拆"><a href="#算力单点风险怎么提前拆" class="headerlink" title="算力单点风险怎么提前拆"></a>算力单点风险怎么提前拆</h2><p>对于不自己买卡建机房、日常只做应用开发或模型微调的普通技术团队来说，最先受影响的往往就是把全部推理和训练节点死绑在单一海外区域的小团队。</p>
+<p>就像你把微调脚本的存储卷、镜像源和 GPU 实例全锁死在同一个可用区，机房一旦收紧租户审查，你的任务连迁移带重跑都得从头来。</p>
+<p>结合这次 90 天窗口期带来的不确定性，有三件提前拆雷的动作值得今天就查一遍。</p>
+<p>别把训练与推理流水线死绑在单一海外机房。不管是做微调还是跑批处理任务，提前做好多区域数据同步和镜像备份脚本，一旦新加坡或马来节点出现额度波动或合规抽查，能快速切到其他可用区域顶上去。</p>
+<p>把模型调用层和单一中转商拆开。比如在网关层统一走 OpenAI 兼容接口做路由权重配置，把各家供应商的鉴权和超时重试收进环境变量，省得把某家海外代理的私有参数写死在业务代码里；真遇到节点限流或下线，改一行权重就能把非核心推理流量切去国产算力或备用区域。</p>
+<p>对正在直接租用海外裸金属或 GPU 集群的团队，趁着这 90 天窗口期抓紧核对上游云厂商的合规资质，问清楚对方是否具备申请许可的条件，别等到期断供那天才临时找机器迁移数据。</p>
+<p>回到最开头的问题：算力绕道还能走多久？</p>
+<p>90 天窗口期之后，直接面向中小团队的海外裸金属租借大概率会先涨价、再收紧实名审核，而依赖单一区域节点的低价中转服务最容易先断流。与其赌上游政策什么时候松口，不如今晚就检查一遍配置：如果主力算力节点明天突然下线一周，你的脚本和接口能不能在半小时内切到第二条通道？</p>
+]]></content>
+      <categories>
+        <category>观点</category>
+      </categories>
+      <tags>
+        <tag>架构设计</tag>
+        <tag>供应链</tag>
+        <tag>Nvidia</tag>
+        <tag>AI算力</tag>
+        <tag>东南亚</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>零权限App拿下三星旗舰Root：Knox漏洞链拆解</title>
+    <url>/2026/11/29/202611291436/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261129-202611291436.webp" alt="零权限App拿下三星旗舰Root：Knox漏洞链拆解"></p>
+<p>Hello，我是飞飞。</p>
+<p>你平时装一个新 App 的时候，只要看到它没要通讯录、没要定位、没要相册，甚至连一个权限弹窗都没弹出来，心里多半会觉得这软件挺老实，顶多在自己那块小沙箱里转悠，翻不出什么大浪。</p>
+<p>可最近安全机构 Calif Research 的研究员 Lukas Maar 公开了一套代号为 OEMpocalypse Part 2 的漏洞链，直接把这层安全感给拆穿了。</p>
+<p>在出厂默认锁死引导程序（Bootloader，平时连刷机都不让）的三星商用旗舰机上，包括 Galaxy S23 以及 Galaxy S26 系列的欧版、美版和 Ultra 机型，一个没有任何权限的普通 Android 应用，居然能一路提权拿到系统的最高 Root 权限。</p>
+<p>更讽刺的是，帮这个零权限应用打开大门的，恰恰是三星专门用来保护企业机密数据的安全组件 Knox DualDAR。</p>
+<p>先给手机党吃颗定心丸：三星今年 8、9 月的补丁已经把这俩洞堵上了。但比漏洞本身更值得拆开的，是它怎么把一套原本防线极严的系统给绕晕的。</p>
+<h2 id="零权限怎么逃出沙箱"><a href="#零权限怎么逃出沙箱" class="headerlink" title="零权限怎么逃出沙箱"></a>零权限怎么逃出沙箱</h2><p>在 Android 系统的默认设计里，每个普通 App 就像被关进了一间独立单间。</p>
+<p>以前我做 Android 开发整理权限体系时，最基础的常识就是系统把权限划成了四个等级：普通权限、危险权限、签名权限和系统签名权限。一个没有任何权限的普通应用，连读取一张外部照片都得弹窗求你点允许，更别提去碰操作系统内核了。</p>
+<p>可问题在于，这间单间只隔绝了常规通道，没隔绝「能合法进出机房、又不够警惕的自己人」。</p>
+<p>Calif 披露的整条利用链一共分两步走。先靠系统服务层的「混淆代理人」漏洞突破应用沙箱，把自己的代码塞进一个高权限的加密守护进程里；再借着这个高权限身份去打内核驱动里的内存漏洞，最终拿下整个系统的 Root 控制权。</p>
+<p>这就像一个既没门禁卡、也没工牌的外部人员，在大楼一楼大厅晃悠。他自己进不去核心机房，但他发现大楼里有一位拿着万能钥匙的保安，干活从来不核对来人身份。</p>
+<h2 id="保安替外人刷开加密机房"><a href="#保安替外人刷开加密机房" class="headerlink" title="保安替外人刷开加密机房"></a>保安替外人刷开加密机房</h2><p>这位「好心帮倒忙的保安」，就是三星的 Knox DualDAR。</p>
+<p>DualDAR 的全称是双静态数据加密，本来是三星 Knox 企业安全体系里一块很硬的招牌，专门在系统底层负责双层加密保护，防止手机丢了之后商业数据被强行读取。</p>
+<p>正因为干的是底层加密的活，Knox DualDAR 对应的系统服务和加密守护进程，天然拥有极高的系统权限，离内核非常近。</p>
+<p>问题就出在权限交接的那一道门上。</p>
+<p>Lukas Maar 在研究里发现，这个本该严防死守的系统服务存在一处典型的「混淆代理人」缺陷。说人话就是系统服务替别人干活时，没核实清楚「到底是谁在发号施令」，结果被一个零权限的普通 App 钻了空子。</p>
+<p>你在手机桌面上点开这个看起来人畜无害的 App，它既不弹窗也不申请敏感权限，只是在后台通过合法的系统调用去和 Knox DualDAR 服务搭话。顺着服务里的参数校验漏洞，它直接诱骗系统把攻击者准备好的任意原生动态库（也就是 <code>.so</code> 文件），加载进了那个高权限的加密守护进程里去运行。</p>
+<p>这一步一旦跑通，局面就彻底变了。</p>
+<p>原本被死死关在应用沙箱里的代码，瞬间借壳上市，摇身一变成了高权限系统守护进程的一部分。今年 8 月三星发的安全补丁，修的正是这一关的权限校验漏洞。</p>
+<h2 id="钻进内核拿到最高权限"><a href="#钻进内核拿到最高权限" class="headerlink" title="钻进内核拿到最高权限"></a>钻进内核拿到最高权限</h2><p>借着加密守护进程的身份站稳脚跟后，攻击链只算走完一半，它刚刚混进了内核机房的走廊，还没摸到总闸。</p>
+<p>接下来的一步，才是把系统最高权限彻底拿下来。</p>
+<p>在三星的手机内核里，为了配合硬件级安全防护，有一套叫 RKP（实时内核保护）的机制盯着内核代码，防止有人乱改内存。可就算防线再严，只要驱动层还留着内存管理漏洞，依然会被顺藤摸瓜撞开。</p>
+<p>Calif 的研究团队顺着第一步拿到的高权限身份，定位到了内核驱动里的一个按页释放后重用漏洞（Page UAF），关联编号为 <code>CVE-2026-21102</code>（三星内部编号 <code>SVE-2026-3092</code>）。</p>
+<p>打个比方，操作系统把一页内存收回去准备挪作他用，但手里还留着旧门牌号没销毁。攻击者趁着这个时间差，往同一块内存地址里塞进自己伪造的数据结构，等内核驱动顺着旧门牌号回来读数据时，就会被精准带偏，从而绕过 RKP 的保护限制。</p>
+<p>通过这种两阶段接力，哪怕是一台出厂状态、引导程序死死锁住的商用旗舰机，也能在零权限应用点开后，稳稳拿下完整的 Root 权限。到了今年 9 月，三星也把这个内核驱动漏洞一并补上了。</p>
+<h2 id="为什么权限弹窗拦不住它"><a href="#为什么权限弹窗拦不住它" class="headerlink" title="为什么权限弹窗拦不住它"></a>为什么权限弹窗拦不住它</h2><p>看完这条漏洞链，你可能会觉得很纳闷：既然 Android 权限管得这么严，为什么从头到尾连一个系统弹窗都没触发？</p>
+<p>这恰好暴露了原生 Android 权限模型与厂商定制层之间的安全悖论。</p>
+<p>原生 Android 的权限防线，是按「App 在清单里声明权限，再由系统弹窗让用户确认」这套规矩设计的。它能死死盯住相机、麦克风、通讯录和定位这些标准框架接口，只要应用不碰这些接口，就不会弹出任何警告。</p>
+<p>可为了在原生系统之上做出企业安全、跨屏协同或硬件联动等差异化卖点，各家手机厂商都会在系统底层塞进大量自研服务、加密守护进程和专用驱动。这些组件为了干活方便，往往拿着极高的系统权限，必须通过进程间通信（IPC）向外部暴露大量定制接口，而且它们的代码不像开源主线那样长期接受全球安全研究员的公开审计。</p>
+<p>最容易出事的地方，就在于「格式校验」和「身份盘查」的脱节。</p>
+<p>很多高权限定制接口在收到外部请求时，只认真校验了传入的数据格式合不合法、参数缺不缺，却漏掉了最关键的一步盘查：发起这个请求的普通应用，到底配不配调用我？</p>
+<p>于是越想做厚的安全组件，反而因为权限过大、校验失守，成了外部应用绕过沙箱的直梯。</p>
+<p>其实不只是三星，Calif 这个 OEMpocalypse 系列研究本身瞄准的就是整个 Android 厂商生态里「从零权限应用到厂商驱动提权」的通用路径，涵盖三星、小米、OPPO、一加等主流机型的底层定制组件。</p>
+<p>因为各家厂商的自研服务和硬件驱动高度封闭，很多高权限系统服务在接收外部应用传入的路径、句柄或参数时，往往缺少原生开源主线那样充分的外部审计。对普通用户来说，养成及时更新系统月度安全补丁的习惯，比在手机里装十个安全管家都管用。</p>
+<p>沙箱关得住老实守规矩的常规接口，关不住手里攥着万能钥匙却不查证件的定制服务。</p>
+<p>你平时装一个连权限都不申请的小工具时，会默认它更安全吗？系统弹出月度安全更新时，你一般会第一时间点升级吗？</p>
+]]></content>
+      <categories>
+        <category>安全</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>系统安全</tag>
+        <tag>三星</tag>
+        <tag>Knox</tag>
+        <tag>漏洞分析</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>200万行Rust复刻闭源软件：MiniMax逆向测了什么</title>
+    <url>/2026/11/28/202611282235/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261128-202611282235.webp" alt="200万行Rust复刻闭源软件：MiniMax逆向测了什么"></p>
+<p>Hello，我是飞飞。</p>
+<p>你平时做客户端或者桌面软件开发时，是不是也习惯给核心模块加上混淆、加壳，心想只要源码不开源、二进制文件够绕，别人就算拿到安装包也啃不动？</p>
+<p>今天晚上 MiniMax 官方公众号发了一份内部评估报告，直接把这层传统安全假设按在地上摩擦了一遍。</p>
+<p>按 MiniMax 公开的评估口径，他们拿内部最智能的模型做了一场极限压力测试：没有给源码，只给了反编译工具、调试器和编译器，让模型去端到端复刻全球最知名的闭源二进制分析软件 IDA Pro 9.4。</p>
+<p>结果模型自己调度了约 2,000 个子智能体会话，硬生生写出了约 200 万行 Rust 实验代码，连编译出来的核心共享库都能直接塞回原版软件里跑起来。</p>
+<h2 id="用AI逆向逆向之王"><a href="#用AI逆向逆向之王" class="headerlink" title="用AI逆向逆向之王"></a>用AI逆向逆向之王</h2><p>选 IDA Pro 9.4 当测试靶子，本身就带着一种黑色幽默。</p>
+<p>干安全或做底层研发的人都知道，IDA Pro 几乎就是逆向工程领域的行业标杆，平常全靠它去拆别人的闭源软件。这次 MiniMax 等于让 AI 拿着开源工具 Ghidra 和 GDB 调试器，反过来把「逆向之王」给拆了一遍。</p>
+<p>先说清楚这份报告的口径边界：这是 MiniMax 在严密隔离的实验室环境里对未公开内部模型做的评估，并不是你现在随便打开网页端就能直接调用的现成功能。</p>
+<p>即便如此，报告里披露的几组实测指标，依然足够让所有软件工程师倒吸一口凉气。</p>
+<p>整场评估里，模型不仅生成了约 200 万行 Rust 代码，还自己沉淀出了 10,000 个自动化测试用例。更夸张的是兼容性，重新编译出来的核心共享库（比如 <code>libida.so</code>、反编译库和处理器模块）能够和原版软件做到二进制级别的接口兼容，首次自动分析的效率在测试集上甚至反超了原版。</p>
+<p>面对商业软件最依赖的防护壳，比如 VMProtect 3.x 和 Themida 这类高强度代码混淆与虚拟化保护，模型在没有人工给专门提示词的情况下，靠静态分析、动态追踪加上符号推理（说人话就是把汇编指令还原成数学逻辑方程去硬解），对测试样本集实现了 90% 以上的自动化逻辑还原。</p>
+<h2 id="两百万行是怎么磨出来的"><a href="#两百万行是怎么磨出来的" class="headerlink" title="两百万行是怎么磨出来的"></a>两百万行是怎么磨出来的</h2><p>看到「200 万行 Rust」，你第一反应多半是：模型上下文得有多大才装得下？2,000 个子智能体同时写代码，难道不会互相改乱吗？</p>
+<p>让这个任务跑通的关键，不在于单次窗口有多大，而在于「逆向复刻」跟「从零写需求」根本是两码事。</p>
+<p>平时你让 AI 从零写一个新项目，最头疼的往往是需求模糊。产品经理一句话没说清，模型写到五千行就开始自己脑补业务逻辑，越写越偏，多开几个并行窗口更容易各写各的、最后接口完全对不上。</p>
+<p>可逆向复刻闭源软件时，原版可执行程序本身就是现成的标准答案。</p>
+<p>MiniMax 披露的验证闭环非常值得做智能体编排的开发者细品。模型在隔离环境里把庞大的软件拆成无数小模块，前前后后拉起了 2,000 个子智能体会话分工推进：一边用 Ghidra 做静态反编译，把二进制文件拆出控制流图和伪代码骨架；遇到逻辑绕不过去的地方，就挂上 GDB 调试器在运行时动态抓内存和寄存器状态，把每一块函数的输入输出边界摸清。</p>
+<p>更核心的一步是差分测试，也就是用同一批输入样本，同时喂给原版程序和 Rust 重构模块，直接比对两边吐出来的结果差异。</p>
+<p>每写完一个模块，系统就自动往两边塞进测试样本。更难得的是，Rust 语言本身受泛型单态化和激进编译优化影响，二进制接口极难对齐，一旦新编译的共享库替换进原版目录后加载报错或两边输出对不上，子智能体就顺着调试日志、寄存器偏移和反编译结构继续微调代码，直到 10,000 个测试用例逐一对齐。</p>
+<p>这就像给你一块已经严丝合缝走准了的瑞士机械表，允许你用一万次双盲对表去校准每一个齿轮。只要有原版程序当客观裁判，2,000 个子智能体就不会各自跑偏，靠试错迭代就能把 200 万行代码一点点磨到严丝合缝。</p>
+<h2 id="本地混淆的账本为什么变了"><a href="#本地混淆的账本为什么变了" class="headerlink" title="本地混淆的账本为什么变了"></a>本地混淆的账本为什么变了</h2><p>对我们日常写代码的开发者来说，这份评估敲响警钟的地方，在于软件保护的经济学账本彻底变了。</p>
+<p>过去客户端软件防破解、防竞品抄袭，靠的核心逻辑叫「提高逆向成本」。把变量名全抹掉、把控制流打成意大利面条、再套上一层虚拟化壳，目的只有一个：让人类逆向工程师对着汇编盯三个月盯到崩溃，算下来人工费比自己重写还贵，对方自然就知难而退了。</p>
+<p>但多智能体不知疲倦，也不嫌汇编代码枯燥。</p>
+<p>当几千个子智能体可以全天候联合调度反编译工具和调试器，以极低的边际成本去拆解商业保护壳时，纯靠本地代码混淆和闭源打包攒出来的时间壁垒，防御周期会被压缩到一个很危险的区间。</p>
+<p>站在客户端工程的现实处境来看，这个问题非常具体：哪怕你在 App 里把本地 VIP 会员校验、接口签名盐值或者核心计费逻辑套上三层混淆、塞进原生二进制库，只要安装包发到了用户设备上，本地防线就只是在拖延时间。</p>
+<p>当 AI 把逆向人工成本压低之后，真正经得起考验的做法，还是把计费判定、核心鉴权、私有算法和密钥收回到可控的服务端接口，本地客户端只留展示和交互壳子，哪怕为此多承担一点网络延迟。</p>
+<h2 id="连厂商自己都在踩刹车"><a href="#连厂商自己都在踩刹车" class="headerlink" title="连厂商自己都在踩刹车"></a>连厂商自己都在踩刹车</h2><p>有意思的是，在这份秀肌肉的评估报告结尾，MiniMax 自己也踩了一脚刹车。</p>
+<p>官方在披露时明确表示，正在极其审慎地评估这种高阶逆向能力对外发布的潜在风险，甚至在考虑在公开版本里直接移除或限制相关能力，同时呼吁软件工业界一起讨论 AI 时代的知识产权保护新方案。</p>
+<p>为什么连模型厂商自己都要主动收手？因为这里面踩着一条极其敏感的法律与工程红线。</p>
+<p>软件行业里原本有一套规避版权侵权的合规做法，叫「干净室」重写，意思是把两拨人彻底隔开，一拨人看原版行为写规格书，另一拨人只照着规格书从零写代码，绝不直接碰反编译细节。可一旦换成 AI 智能体，一边开着 Ghidra 看反编译伪代码，一边直接翻译成 Rust 模块，这已经完全越过了干净室的隔离墙。</p>
+<p>工具捅破了原有防线的上限，行业立规矩需要时间，但你的产品等不起。</p>
+<p>如果你的产品目前还有核心逻辑全打包在本地客户端里，只靠加壳和代码混淆撑着，你打算先往服务端迁移哪一块？</p>
+]]></content>
+      <categories>
+        <category>安全</category>
+      </categories>
+      <tags>
+        <tag>Rust</tag>
+        <tag>MiniMax</tag>
+        <tag>逆向工程</tag>
+        <tag>AI智能体</tag>
+        <tag>软件安全</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>OpenClaw新版本拆解：记忆系统和浏览器接力怎么做的</title>
     <url>/2026/11/28/202611281756/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261128-202611281756.webp" alt="OpenClaw新版本拆解：记忆系统和浏览器接力怎么做的"></p>
@@ -4216,8 +4449,8 @@
       </categories>
       <tags>
         <tag>编程</tag>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>Agent</tag>
         <tag>成本控制</tag>
       </tags>
@@ -4277,7 +4510,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#110;&#x70;&#x65;&#x6e;&#103;&#x66;&#x65;&#105;&#53;&#x32;&#49;&#x40;&#x67;&#109;&#97;&#105;&#108;&#46;&#x63;&#111;&#109;">&#120;&#105;&#110;&#x70;&#x65;&#x6e;&#103;&#x66;&#x65;&#105;&#53;&#x32;&#49;&#x40;&#x67;&#109;&#97;&#105;&#108;&#46;&#x63;&#111;&#109;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#x6e;&#x70;&#101;&#110;&#103;&#102;&#101;&#x69;&#53;&#x32;&#49;&#64;&#103;&#x6d;&#x61;&#105;&#x6c;&#x2e;&#x63;&#x6f;&#x6d;">&#120;&#105;&#x6e;&#x70;&#101;&#110;&#103;&#102;&#101;&#x69;&#53;&#x32;&#49;&#64;&#103;&#x6d;&#x61;&#105;&#x6c;&#x2e;&#x63;&#x6f;&#x6d;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -4555,8 +4788,8 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>MCP</tag>
         <tag>Token</tag>
         <tag>Agent</tag>
@@ -4873,8 +5106,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>模型评测</tag>
         <tag>科研</tag>
@@ -9052,8 +9285,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI编程</tag>
         <tag>AI</tag>
+        <tag>AI编程</tag>
         <tag>Claude</tag>
         <tag>开源模型</tag>
         <tag>腾讯混元</tag>
@@ -11196,8 +11429,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>MCP</tag>
         <tag>Skills</tag>
+        <tag>MCP</tag>
         <tag>工作流</tag>
         <tag>可移植性</tag>
       </tags>
@@ -12541,8 +12774,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Cursor</tag>
         <tag>AI</tag>
+        <tag>Cursor</tag>
         <tag>多智能体</tag>
         <tag>Agent</tag>
         <tag>编排</tag>
@@ -13134,8 +13367,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>提示词工程</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
         <tag>Skill</tag>
       </tags>
@@ -13186,8 +13419,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>提示词工程</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
         <tag>Hook</tag>
       </tags>
@@ -13767,8 +14000,8 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
         <tag>Agent</tag>
         <tag>浏览器</tag>
@@ -14098,9 +14331,9 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>AI</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
-        <tag>AI</tag>
         <tag>代码质量</tag>
         <tag>生成式AI</tag>
       </tags>
@@ -15393,8 +15626,8 @@
         <category>产品</category>
       </categories>
       <tags>
-        <tag>个人开发者</tag>
         <tag>AI客服</tag>
+        <tag>个人开发者</tag>
         <tag>GEO</tag>
         <tag>AI创业</tag>
         <tag>创业机会</tag>
@@ -16593,8 +16826,8 @@
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
         <tag>ChatGPT</tag>
-        <tag>AI超级个体</tag>
         <tag>AI入门</tag>
+        <tag>AI超级个体</tag>
       </tags>
   </entry>
   <entry>
@@ -17380,8 +17613,8 @@
       </categories>
       <tags>
         <tag>程序员</tag>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>职业</tag>
       </tags>
   </entry>
@@ -17550,9 +17783,9 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>AI</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
-        <tag>AI</tag>
         <tag>Agent</tag>
       </tags>
   </entry>
@@ -18237,8 +18470,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>裁员</tag>
         <tag>token成本</tag>
         <tag>开发者</tag>
@@ -22626,8 +22859,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Anthropic</tag>
         <tag>Figma</tag>
+        <tag>Anthropic</tag>
         <tag>Google</tag>
         <tag>Claude Design</tag>
         <tag>Stitch</tag>
@@ -22770,8 +23003,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Anthropic</tag>
         <tag>Figma</tag>
+        <tag>Anthropic</tag>
         <tag>Opus 4.7</tag>
         <tag>Claude Design</tag>
       </tags>
@@ -23062,8 +23295,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>gstack</tag>
         <tag>Skill</tag>
         <tag>Token</tag>
@@ -23125,8 +23358,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>Claude</tag>
         <tag>Buddy</tag>
@@ -23245,8 +23478,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>Figma</tag>
+        <tag>Anthropic</tag>
         <tag>Claude</tag>
         <tag>Opus 4.7</tag>
         <tag>Routines</tag>
@@ -24395,8 +24628,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>开发工具</tag>
         <tag>AI</tag>
+        <tag>开发工具</tag>
         <tag>AI 编程</tag>
         <tag>Codex</tag>
         <tag>Agent Skills</tag>
@@ -24707,8 +24940,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>Skills</tag>
         <tag>编程工具</tag>
         <tag>效率</tag>
@@ -25088,8 +25321,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
         <tag>Harness</tag>
         <tag>编程工具</tag>
@@ -26786,8 +27019,8 @@
       </categories>
       <tags>
         <tag>程序员</tag>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>职业发展</tag>
         <tag>软件工程</tag>
       </tags>
@@ -27094,8 +27327,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>一人公司</tag>
         <tag>创业</tag>
         <tag>独立开发者</tag>
@@ -27216,8 +27449,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Cursor</tag>
         <tag>AI</tag>
+        <tag>Cursor</tag>
         <tag>Kimi K2.5</tag>
         <tag>开源模型</tag>
       </tags>
@@ -27416,9 +27649,9 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>AI</tag>
         <tag>AI编程</tag>
         <tag>Cursor</tag>
-        <tag>AI</tag>
         <tag>Vibe Coding</tag>
         <tag>赚钱</tag>
       </tags>
@@ -27846,8 +28079,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>MCP</tag>
         <tag>Skills</tag>
+        <tag>MCP</tag>
         <tag>多代理协作</tag>
       </tags>
   </entry>
@@ -28927,8 +29160,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI编程</tag>
         <tag>AI</tag>
+        <tag>AI编程</tag>
         <tag>ChatGPT</tag>
         <tag>Claude</tag>
         <tag>开发者工具</tag>
@@ -35715,8 +35948,8 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>开发工具</tag>
         <tag>AI</tag>
+        <tag>开发工具</tag>
         <tag>Gemini</tag>
         <tag>CLI</tag>
         <tag>Google</tag>
@@ -35853,9 +36086,9 @@
         <category>阅读</category>
       </categories>
       <tags>
+        <tag>AI</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
-        <tag>AI</tag>
         <tag>编程助手</tag>
         <tag>Opus</tag>
       </tags>
@@ -35961,9 +36194,9 @@
         <category>阅读</category>
       </categories>
       <tags>
+        <tag>AI</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
-        <tag>AI</tag>
         <tag>AI Agent</tag>
         <tag>Dify</tag>
       </tags>
@@ -39855,8 +40088,8 @@
       </categories>
       <tags>
         <tag>编程</tag>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>职业发展</tag>
         <tag>软件工程</tag>
       </tags>
@@ -41655,9 +41888,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>AI 开发</tag>
         <tag>Agent Teams</tag>
         <tag>多智能体协作</tag>
+        <tag>AI 开发</tag>
         <tag>团队协作</tag>
       </tags>
   </entry>
@@ -41951,8 +42184,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Subagents</tag>
         <tag>AI 开发</tag>
+        <tag>Subagents</tag>
         <tag>自动化</tag>
         <tag>效率工具</tag>
       </tags>
@@ -42186,9 +42419,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
+        <tag>Skills</tag>
         <tag>MCP</tag>
         <tag>Model Context Protocol</tag>
-        <tag>Skills</tag>
         <tag>自动化工作流</tag>
       </tags>
   </entry>
@@ -42604,9 +42837,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
+        <tag>进阶教程</tag>
         <tag>MCP</tag>
         <tag>Model Context Protocol</tag>
-        <tag>进阶教程</tag>
       </tags>
   </entry>
   <entry>
@@ -42740,8 +42973,8 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
-        <tag>进阶教程</tag>
         <tag>Skills</tag>
+        <tag>进阶教程</tag>
       </tags>
   </entry>
   <entry>
@@ -43253,9 +43486,9 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Prompt Engineering</tag>
         <tag>Meta-Prompt</tag>
         <tag>元提示词</tag>
+        <tag>Prompt Engineering</tag>
         <tag>自然语言编程</tag>
       </tags>
   </entry>
@@ -44709,9 +44942,9 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>技术提升</tag>
-        <tag>AI编程</tag>
         <tag>AI</tag>
         <tag>个人成长</tag>
+        <tag>AI编程</tag>
         <tag>提示词工程</tag>
       </tags>
   </entry>
@@ -46180,7 +46413,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#105;&#x74;&#x40;&#x67;&#105;&#116;&#104;&#117;&#x62;&#46;&#99;&#x6f;&#x6d;">&#x67;&#105;&#x74;&#x40;&#x67;&#105;&#116;&#104;&#117;&#x62;&#46;&#99;&#x6f;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#x69;&#116;&#x40;&#x67;&#x69;&#116;&#x68;&#117;&#x62;&#46;&#x63;&#x6f;&#109;">&#x67;&#x69;&#116;&#x40;&#x67;&#x69;&#116;&#x68;&#117;&#x62;&#46;&#x63;&#x6f;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -47106,6 +47339,35 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>Android Picasso 实现圆形图片和圆角图片</title>
+    <url>/2017/09/24/201709242356/</url>
+    <content><![CDATA[<p>##1.实现圆形图片</p>
+<p>###1.1代码调用如下</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Picasso.with(mContext).load(headpic).memoryPolicy(MemoryPolicy.NO_CACHE)</span><br><span class="line">                           .transform(new CircleTransform(mContext)).into(ivIcon);</span><br></pre></td></tr></table></figure>
+
+<p>###1.2自定义圆形图片处理工具类(可以修改圆形图片的半径)</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.squareup.picasso.Transformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/4/8 :)</span><br><span class="line"> * Function:Picasso Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class CircleTransform implements Transformation &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line">    private int radius; // 圆形图片半径</span><br><span class="line"></span><br><span class="line">    public CircleTransform(Context context) &#123;</span><br><span class="line">        mContext = context;</span><br><span class="line">        radius = DensityUtil.dp2px(mContext, 10);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public Bitmap transform(Bitmap source) &#123;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line"></span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        Bitmap squaredBitmap = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line">        if (squaredBitmap != source) &#123;</span><br><span class="line">            source.recycle();</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Bitmap bitmap = Bitmap.createBitmap(size, size, source.getConfig());</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(bitmap);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        BitmapShader shader = new BitmapShader(squaredBitmap,</span><br><span class="line">                BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP);</span><br><span class="line">        paint.setShader(shader);</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line"></span><br><span class="line">        float r = size / 2f;</span><br><span class="line">//        float r = radius;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line"></span><br><span class="line">        squaredBitmap.recycle();</span><br><span class="line">        return bitmap;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String key() &#123;</span><br><span class="line">        return &quot;circle&quot;;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>##2.实现圆角图片</p>
+<p>###2.1代码调用如下</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Picasso.with(mContext).load(headpic).memoryPolicy(MemoryPolicy.NO_CACHE)</span><br><span class="line">                           .transform(new RoundTransform(mContext)).into(ivIcon);</span><br></pre></td></tr></table></figure>
+
+<p>###2.2自定义圆角图片处理工具类(可以修改图片圆角的半径)</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.PorterDuff;</span><br><span class="line">import android.graphics.PorterDuffXfermode;</span><br><span class="line">import android.graphics.Rect;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.squareup.picasso.Transformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/4/8 :)</span><br><span class="line"> * Function:Picasso Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class RoundTransform implements Transformation &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line"></span><br><span class="line">    public RoundTransform(Context context) &#123;</span><br><span class="line">        mContext = context;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public Bitmap transform(Bitmap source) &#123;</span><br><span class="line"></span><br><span class="line">        int widthLight = source.getWidth();</span><br><span class="line">        int heightLight = source.getHeight();</span><br><span class="line">        int radius = DensityUtil.dp2px(mContext, 8); // 圆角半径</span><br><span class="line"></span><br><span class="line">        Bitmap output = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(output);</span><br><span class="line">        Paint paintColor = new Paint();</span><br><span class="line">        paintColor.setFlags(Paint.ANTI_ALIAS_FLAG);</span><br><span class="line"></span><br><span class="line">        RectF rectF = new RectF(new Rect(0, 0, widthLight, heightLight));</span><br><span class="line"></span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paintColor);</span><br><span class="line">//        canvas.drawRoundRect(rectF, widthLight / 5, heightLight / 5, paintColor);</span><br><span class="line"></span><br><span class="line">        Paint paintImage = new Paint();</span><br><span class="line">        paintImage.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));</span><br><span class="line">        canvas.drawBitmap(source, 0, 0, paintImage);</span><br><span class="line">        source.recycle();</span><br><span class="line">        return output;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String key() &#123;</span><br><span class="line">        return &quot;roundcorner&quot;;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>今天就到这里吧…</p>
+<p>下篇预告：Android Glide实现圆形图片和圆角图片</p>
+<p>敬请期待…</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Picasso</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android OTG 之 USB 转串口模块通讯</title>
     <url>/2017/09/24/201709242355/</url>
     <content><![CDATA[<h2 id="1-背景简介"><a href="#1-背景简介" class="headerlink" title="1.背景简介"></a>1.背景简介</h2><p>我们公司开发了一款室内机平板APP应用，要求平板能去控制智能门锁、等其他智能设备，智能门锁不是我们公司开发的，与我们公司属于合作关系。</p>
@@ -47142,35 +47404,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android Picasso 实现圆形图片和圆角图片</title>
-    <url>/2017/09/24/201709242356/</url>
-    <content><![CDATA[<p>##1.实现圆形图片</p>
-<p>###1.1代码调用如下</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Picasso.with(mContext).load(headpic).memoryPolicy(MemoryPolicy.NO_CACHE)</span><br><span class="line">                           .transform(new CircleTransform(mContext)).into(ivIcon);</span><br></pre></td></tr></table></figure>
-
-<p>###1.2自定义圆形图片处理工具类(可以修改圆形图片的半径)</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.squareup.picasso.Transformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/4/8 :)</span><br><span class="line"> * Function:Picasso Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class CircleTransform implements Transformation &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line">    private int radius; // 圆形图片半径</span><br><span class="line"></span><br><span class="line">    public CircleTransform(Context context) &#123;</span><br><span class="line">        mContext = context;</span><br><span class="line">        radius = DensityUtil.dp2px(mContext, 10);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public Bitmap transform(Bitmap source) &#123;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line"></span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        Bitmap squaredBitmap = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line">        if (squaredBitmap != source) &#123;</span><br><span class="line">            source.recycle();</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Bitmap bitmap = Bitmap.createBitmap(size, size, source.getConfig());</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(bitmap);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        BitmapShader shader = new BitmapShader(squaredBitmap,</span><br><span class="line">                BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP);</span><br><span class="line">        paint.setShader(shader);</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line"></span><br><span class="line">        float r = size / 2f;</span><br><span class="line">//        float r = radius;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line"></span><br><span class="line">        squaredBitmap.recycle();</span><br><span class="line">        return bitmap;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String key() &#123;</span><br><span class="line">        return &quot;circle&quot;;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>##2.实现圆角图片</p>
-<p>###2.1代码调用如下</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Picasso.with(mContext).load(headpic).memoryPolicy(MemoryPolicy.NO_CACHE)</span><br><span class="line">                           .transform(new RoundTransform(mContext)).into(ivIcon);</span><br></pre></td></tr></table></figure>
-
-<p>###2.2自定义圆角图片处理工具类(可以修改图片圆角的半径)</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.PorterDuff;</span><br><span class="line">import android.graphics.PorterDuffXfermode;</span><br><span class="line">import android.graphics.Rect;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.squareup.picasso.Transformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/4/8 :)</span><br><span class="line"> * Function:Picasso Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class RoundTransform implements Transformation &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line"></span><br><span class="line">    public RoundTransform(Context context) &#123;</span><br><span class="line">        mContext = context;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public Bitmap transform(Bitmap source) &#123;</span><br><span class="line"></span><br><span class="line">        int widthLight = source.getWidth();</span><br><span class="line">        int heightLight = source.getHeight();</span><br><span class="line">        int radius = DensityUtil.dp2px(mContext, 8); // 圆角半径</span><br><span class="line"></span><br><span class="line">        Bitmap output = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(output);</span><br><span class="line">        Paint paintColor = new Paint();</span><br><span class="line">        paintColor.setFlags(Paint.ANTI_ALIAS_FLAG);</span><br><span class="line"></span><br><span class="line">        RectF rectF = new RectF(new Rect(0, 0, widthLight, heightLight));</span><br><span class="line"></span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paintColor);</span><br><span class="line">//        canvas.drawRoundRect(rectF, widthLight / 5, heightLight / 5, paintColor);</span><br><span class="line"></span><br><span class="line">        Paint paintImage = new Paint();</span><br><span class="line">        paintImage.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));</span><br><span class="line">        canvas.drawBitmap(source, 0, 0, paintImage);</span><br><span class="line">        source.recycle();</span><br><span class="line">        return output;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String key() &#123;</span><br><span class="line">        return &quot;roundcorner&quot;;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>今天就到这里吧…</p>
-<p>下篇预告：Android Glide实现圆形图片和圆角图片</p>
-<p>敬请期待…</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Picasso</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android Picasso 不缓存图片</title>
     <url>/2017/09/24/201709242357/</url>
     <content><![CDATA[<blockquote>
@@ -47189,21 +47422,6 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>GitHub</tag>
         <tag>Picasso</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android Runtime(ART) 介绍</title>
-    <url>/2017/09/24/201709242358/</url>
-    <content><![CDATA[<h2 id="1-English原版"><a href="#1-English原版" class="headerlink" title="1.English原版"></a>1.English原版</h2><p><a href="https://www.anandtech.com/print/8231/a-closer-look-at-android-runtime-art-in-android-l">https://www.anandtech.com/print/8231/a-closer-look-at-android-runtime-art-in-android-l</a></p>
-<h2 id="2-翻译版本"><a href="#2-翻译版本" class="headerlink" title="2.翻译版本"></a>2.翻译版本</h2><p><a href="http://tieba.baidu.com/p/3149769993">http://tieba.baidu.com/p/3149769993</a></p>
-<p>感谢贴吧的楼主翻译，很详细、很标准，大赞！！!</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Runtime</tag>
       </tags>
   </entry>
   <entry>
@@ -47250,6 +47468,21 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>GitHub</tag>
         <tag>SharedPreferences</tag>
         <tag>工具类</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android Runtime(ART) 介绍</title>
+    <url>/2017/09/24/201709242358/</url>
+    <content><![CDATA[<h2 id="1-English原版"><a href="#1-English原版" class="headerlink" title="1.English原版"></a>1.English原版</h2><p><a href="https://www.anandtech.com/print/8231/a-closer-look-at-android-runtime-art-in-android-l">https://www.anandtech.com/print/8231/a-closer-look-at-android-runtime-art-in-android-l</a></p>
+<h2 id="2-翻译版本"><a href="#2-翻译版本" class="headerlink" title="2.翻译版本"></a>2.翻译版本</h2><p><a href="http://tieba.baidu.com/p/3149769993">http://tieba.baidu.com/p/3149769993</a></p>
+<p>感谢贴吧的楼主翻译，很详细、很标准，大赞！！!</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Runtime</tag>
       </tags>
   </entry>
   <entry>
@@ -47414,25 +47647,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android Studio 添加 arr 依赖</title>
-    <url>/2017/09/24/201709242404/</url>
-    <content><![CDATA[<p>##1.将arr库放到libs下面</p>
-<p>##2.在app的buildgradle的android节点中添加如下代码</p>
-<figure class="highlight plaintext"><figcaption><span>&#123;</span></figcaption><table><tr><td class="code"><pre><span class="line">    flatDir &#123;</span><br><span class="line">        dirs &#x27;libs&#x27; //this way we can find the .aar file in libs folder</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>##3.在dependencies中添加如下依赖</p>
-<p><code>compile(name: &#39;com.datescroller.lib-release&#39;, ext: &#39;aar&#39;)</code></p>
-<p>name后面就是arr的库名，不带后缀。</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android Studio</tag>
-        <tag>arr</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android Studio 打 JAR 包</title>
     <url>/2017/09/24/201709242405/</url>
     <content><![CDATA[<p>Android Studio 新增了依赖<strong>library</strong>的方式，有时候我们需要将一个 library 打成 jar 包供其他人使用下面就是具体打成的方法：</p>
@@ -47488,6 +47702,25 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>GitHub</tag>
         <tag>TextView</tag>
         <tag>跑马灯</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android Studio 添加 arr 依赖</title>
+    <url>/2017/09/24/201709242404/</url>
+    <content><![CDATA[<p>##1.将arr库放到libs下面</p>
+<p>##2.在app的buildgradle的android节点中添加如下代码</p>
+<figure class="highlight plaintext"><figcaption><span>&#123;</span></figcaption><table><tr><td class="code"><pre><span class="line">    flatDir &#123;</span><br><span class="line">        dirs &#x27;libs&#x27; //this way we can find the .aar file in libs folder</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>##3.在dependencies中添加如下依赖</p>
+<p><code>compile(name: &#39;com.datescroller.lib-release&#39;, ext: &#39;aar&#39;)</code></p>
+<p>name后面就是arr的库名，不带后缀。</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android Studio</tag>
+        <tag>arr</tag>
       </tags>
   </entry>
   <entry>
@@ -47734,115 +47967,6 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
-    <title>Android 透明度换算</title>
-    <url>/2017/09/24/201709242416/</url>
-    <content><![CDATA[<blockquote>
-<p>Android布局中颜色表示都是使用十六进制来表示的，使用RGB和ARGB,后者多了一个透明度，而UI设计师通常在标注图中标注的透明度通常为百分比，这就需要我们做一些转换才能使用，透明度从0（透明）到1（不透明）对应的透明度为0%–100%，对应的十六进制为00–FF,对应的十进制为0–255，所以转换公式为：255 x 透明百分比，再将其转换为16进制即可，下面列出了常用的透明度百分比对应的十六进制。</p>
-</blockquote>
-<table>
-<thead>
-<tr>
-<th>透明度</th>
-<th>透明度值</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>100%</td>
-<td>FF</td>
-</tr>
-<tr>
-<td>95%</td>
-<td>F2</td>
-</tr>
-<tr>
-<td>90%</td>
-<td>E6</td>
-</tr>
-<tr>
-<td>85%</td>
-<td>D9</td>
-</tr>
-<tr>
-<td>80%</td>
-<td>CC</td>
-</tr>
-<tr>
-<td>75%</td>
-<td>BF</td>
-</tr>
-<tr>
-<td>70%</td>
-<td>B3</td>
-</tr>
-<tr>
-<td>65%</td>
-<td>A6</td>
-</tr>
-<tr>
-<td>60%</td>
-<td>99</td>
-</tr>
-<tr>
-<td>55%</td>
-<td>8C</td>
-</tr>
-<tr>
-<td>50%</td>
-<td>80</td>
-</tr>
-<tr>
-<td>45%</td>
-<td>73</td>
-</tr>
-<tr>
-<td>40%</td>
-<td>66</td>
-</tr>
-<tr>
-<td>35%</td>
-<td>59</td>
-</tr>
-<tr>
-<td>30%</td>
-<td>4D</td>
-</tr>
-<tr>
-<td>25%</td>
-<td>40</td>
-</tr>
-<tr>
-<td>20%</td>
-<td>33</td>
-</tr>
-<tr>
-<td>15%</td>
-<td>26</td>
-</tr>
-<tr>
-<td>10%</td>
-<td>1A</td>
-</tr>
-<tr>
-<td>5%</td>
-<td>0D</td>
-</tr>
-<tr>
-<td>0%</td>
-<td>00</td>
-</tr>
-</tbody></table>
-<p>###Thanks all.</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>RGB</tag>
-        <tag>ARGB</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 删除指定路径下指定前缀或后缀的文件</title>
     <url>/2017/09/24/201709242417/</url>
     <content><![CDATA[<blockquote>
@@ -48027,6 +48151,115 @@ public static boolean isChinaPhoneLegal(String str)
       <tags>
         <tag>Intent</tag>
         <tag>Android</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 透明度换算</title>
+    <url>/2017/09/24/201709242416/</url>
+    <content><![CDATA[<blockquote>
+<p>Android布局中颜色表示都是使用十六进制来表示的，使用RGB和ARGB,后者多了一个透明度，而UI设计师通常在标注图中标注的透明度通常为百分比，这就需要我们做一些转换才能使用，透明度从0（透明）到1（不透明）对应的透明度为0%–100%，对应的十六进制为00–FF,对应的十进制为0–255，所以转换公式为：255 x 透明百分比，再将其转换为16进制即可，下面列出了常用的透明度百分比对应的十六进制。</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>透明度</th>
+<th>透明度值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>100%</td>
+<td>FF</td>
+</tr>
+<tr>
+<td>95%</td>
+<td>F2</td>
+</tr>
+<tr>
+<td>90%</td>
+<td>E6</td>
+</tr>
+<tr>
+<td>85%</td>
+<td>D9</td>
+</tr>
+<tr>
+<td>80%</td>
+<td>CC</td>
+</tr>
+<tr>
+<td>75%</td>
+<td>BF</td>
+</tr>
+<tr>
+<td>70%</td>
+<td>B3</td>
+</tr>
+<tr>
+<td>65%</td>
+<td>A6</td>
+</tr>
+<tr>
+<td>60%</td>
+<td>99</td>
+</tr>
+<tr>
+<td>55%</td>
+<td>8C</td>
+</tr>
+<tr>
+<td>50%</td>
+<td>80</td>
+</tr>
+<tr>
+<td>45%</td>
+<td>73</td>
+</tr>
+<tr>
+<td>40%</td>
+<td>66</td>
+</tr>
+<tr>
+<td>35%</td>
+<td>59</td>
+</tr>
+<tr>
+<td>30%</td>
+<td>4D</td>
+</tr>
+<tr>
+<td>25%</td>
+<td>40</td>
+</tr>
+<tr>
+<td>20%</td>
+<td>33</td>
+</tr>
+<tr>
+<td>15%</td>
+<td>26</td>
+</tr>
+<tr>
+<td>10%</td>
+<td>1A</td>
+</tr>
+<tr>
+<td>5%</td>
+<td>0D</td>
+</tr>
+<tr>
+<td>0%</td>
+<td>00</td>
+</tr>
+</tbody></table>
+<p>###Thanks all.</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>RGB</tag>
+        <tag>ARGB</tag>
       </tags>
   </entry>
   <entry>
@@ -48637,6 +48870,34 @@ Thanks all.
       </tags>
   </entry>
   <entry>
+    <title>Failed to resolve com.android.support</title>
+    <url>/2017/09/24/201709242435/</url>
+    <content><![CDATA[<p>楼主在编译一个 module 时，遇到了如下错误一直编译不过去</p>
+<p>报错如下：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Failed to resolve com.android.support</span><br></pre></td></tr></table></figure>
+
+<p>刚开始自己写了一个 module demo 编译、运行都没有问题，然后又新建了一个 module，因为在新建之前看到编译好的 module 中有个 xml 文件，感觉命名不好，就 Refactor -&gt; Rename 了一下，重命名了一下文件，一般在重命名的时候 AS 会弹出提示你是否在调用的地方也进行重命名，结果我就直接一路Refactor了，因为之前也是这样修改的，没有出过问题，然后在编译的时候就出现了上面的错误，然后定位到这一行依赖这里：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">implementation &#x27;com.android.support:appcompat-v7:27.1.1&#x27;</span><br></pre></td></tr></table></figure>
+
+<p>我看了一下，毛线，这是系统生成的还能写错?为了不打脸，我还是复制了一行好的比对了一下，没有问题的，我看了一下网络，网络也没有问题啊，这不科学呀，懵逼中…</p>
+<p>于是乎，打开百度，输入如上错误，点击搜索，看到了一篇博主的文章：</p>
+<p><a href="https://blog.csdn.net/mhl18820672087/article/details/78385361">https://blog.csdn.net/mhl18820672087/article/details/78385361</a></p>
+<p>我看了一下，我的构建版本的工具是没有任何问题的，因为其他 module 都能编译过，就这一个 module 编译不通过，任然没有解决我的问题，打开我编译不过的 module 的 build.gradle 文件，细心的我发现了一个问题，看下图标红的地方：</p>
+<p><img src="https://img-blog.csdn.net/20180706171937624?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><img src="https://img-blog.csdn.net/20180706171947788?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><strong>test_page</strong> 这尼玛是什么鬼？这不是我刚才重命名的名字么？它竟然给我把这个地方的 test 重命名成了 test_page，真是无语了，第一次见这种错，我都没调用，你给我乱重命名，有点说不过去了哦，胸die!</p>
+<p>至此，问题算是解决完了…</p>
+<p>我发现新版本的 Android Studio 是越来越好用，但是会频繁的出现一些莫名奇葩的问题，大家遇到过吗？</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>Failed</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>error please select android sdk</title>
     <url>/2017/09/24/201709242434/</url>
     <content><![CDATA[<p>点app运行时报如下错：</p>
@@ -48663,34 +48924,6 @@ Thanks all.
       <tags>
         <tag>Android</tag>
         <tag>SDK</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Failed to resolve com.android.support</title>
-    <url>/2017/09/24/201709242435/</url>
-    <content><![CDATA[<p>楼主在编译一个 module 时，遇到了如下错误一直编译不过去</p>
-<p>报错如下：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Failed to resolve com.android.support</span><br></pre></td></tr></table></figure>
-
-<p>刚开始自己写了一个 module demo 编译、运行都没有问题，然后又新建了一个 module，因为在新建之前看到编译好的 module 中有个 xml 文件，感觉命名不好，就 Refactor -&gt; Rename 了一下，重命名了一下文件，一般在重命名的时候 AS 会弹出提示你是否在调用的地方也进行重命名，结果我就直接一路Refactor了，因为之前也是这样修改的，没有出过问题，然后在编译的时候就出现了上面的错误，然后定位到这一行依赖这里：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">implementation &#x27;com.android.support:appcompat-v7:27.1.1&#x27;</span><br></pre></td></tr></table></figure>
-
-<p>我看了一下，毛线，这是系统生成的还能写错?为了不打脸，我还是复制了一行好的比对了一下，没有问题的，我看了一下网络，网络也没有问题啊，这不科学呀，懵逼中…</p>
-<p>于是乎，打开百度，输入如上错误，点击搜索，看到了一篇博主的文章：</p>
-<p><a href="https://blog.csdn.net/mhl18820672087/article/details/78385361">https://blog.csdn.net/mhl18820672087/article/details/78385361</a></p>
-<p>我看了一下，我的构建版本的工具是没有任何问题的，因为其他 module 都能编译过，就这一个 module 编译不通过，任然没有解决我的问题，打开我编译不过的 module 的 build.gradle 文件，细心的我发现了一个问题，看下图标红的地方：</p>
-<p><img src="https://img-blog.csdn.net/20180706171937624?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><img src="https://img-blog.csdn.net/20180706171947788?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><strong>test_page</strong> 这尼玛是什么鬼？这不是我刚才重命名的名字么？它竟然给我把这个地方的 test 重命名成了 test_page，真是无语了，第一次见这种错，我都没调用，你给我乱重命名，有点说不过去了哦，胸die!</p>
-<p>至此，问题算是解决完了…</p>
-<p>我发现新版本的 Android Studio 是越来越好用，但是会频繁的出现一些莫名奇葩的问题，大家遇到过吗？</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>Failed</tag>
       </tags>
   </entry>
   <entry>

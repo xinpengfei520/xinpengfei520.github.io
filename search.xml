@@ -256,6 +256,225 @@
       </tags>
   </entry>
   <entry>
+    <title>DeepSeek开源DeepInfer：昇腾生产推理代码来了</title>
+    <url>/2026/12/02/202612021055/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261202-202612021055.webp" alt="DeepSeek开源DeepInfer：昇腾生产推理代码来了"></p>
+<p>Hello，我是飞飞。</p>
+<p>你平时看国产大模型和国产芯片的「联合适配新闻」，大概也已经看得有点麻木了：隔三差五就有团队宣布「某模型在某国产卡上成功点亮」，可真问一句线上扛了多少并发、延迟和成本压到多少，往往只剩下一张模糊的截图。</p>
+<p>昨天，DeepSeek（深度求索）干了一件非常硬核的事：直接在 GitHub 开源了 <strong>DeepInfer</strong>（<code>deepseek-ai/DeepInfer</code>）在<strong>华为昇腾（Huawei Ascend）</strong>平台上的生产级推理代码。</p>
+<p>最扎眼的，是公告里附带的那句背书：<strong>这套代码已经在真实生产环境里，实打实地承接了 DeepSeek V4.1 Flash 的大规模用户流量。</strong></p>
+<p>我手里没有华为昇腾 950 硬件环境，没法亲自拉下代码编译实测，下面结合官方公布的线上数据与仓库说明，拆解这次开源到底把哪层窗户纸捅破了。</p>
+<h2 id="实验室能跑和线上扛流量"><a href="#实验室能跑和线上扛流量" class="headerlink" title="实验室能跑和线上扛流量"></a>实验室能跑和线上扛流量</h2><p>回头看今年 4 月 DeepSeek V4 发布那会儿，我当时就写过一个判断：DeepSeek V4 真正的主线根本不在榜单多刷几分，而是把模型结构彻底改成能稳稳跑在国产昇腾芯片上的样子。</p>
+<p>当时为了啃下昇腾适配，团队专门把推理精度切成了开放低精度格式（MXFP4），核心算子用北大 TileLang 重写并跑通了融合内核。</p>
+<p>但这中间还隔着一条巨大的鸿沟：实验室能跑通，和线上能扛流量，完全是两码事。</p>
+<p>打个比方，以前的很多模型芯片适配，就像车厂把一台新发动机架在<strong>实验室台架上点着火</strong>，轰两脚油门拍段视频就敢发通稿宣布「完全兼容」。</p>
+<p>可只要真把这台发动机装上车开进真实赛道，连续跑几万公里、拉满高并发请求，马上就会冒出各种台架上测不出来的毛病：显存碎片把卡撑爆、多卡通信卡成一锅粥、长输入一上来首字响应直接掉到好几秒。</p>
+<p>DeepSeek 这次最让人服气的，就是它没拿「实验室点亮」凑数，而是把已经在自家生产集群里跑通 <strong>DeepSeek V4.1 Flash</strong> 大规模真实流量的推理代码，直接打包放到了 GitHub 上。</p>
+<p>这意味着国内其他想用昇腾卡私有化部署大模型、却一直被底层算子和通信调优卡住脖子的团队，终于拿到了一份经过真流量洗礼的「赛道级参考答案」。</p>
+<h2 id="真赛道引擎拆出了什么"><a href="#真赛道引擎拆出了什么" class="headerlink" title="真赛道引擎拆出了什么"></a>真赛道引擎拆出了什么</h2><p>既然敢叫生产级推理代码，DeepInfer 在昇腾平台上到底动了哪些核心部件？</p>
+<p>从官方公开的仓库结构和适配说明来看，它针对华为昇腾 950 系列 NPU（基于 CANN 9.3 等底层软件栈，编译时可指定 <code>DEEPINFER_ACCELERATOR=ascend</code>）做了系统级的深水区改造，而不仅仅是套一层兼容壳。</p>
+<p>你可能会问：套壳适配和真重写底层到底差在哪？</p>
+<p>里面最核心的动作，是 DeepSeek 把自己压箱底的三套底层核心库全搬上了昇腾：</p>
+<ul>
+<li><strong>FlashMLA</strong>：专管长文本，把注意力机制的显存占用和访存带宽死死按住，别让长上下文把显存吃撑。</li>
+<li><strong>DeepGEMM</strong>：专榨算力单元，把矩阵乘法底层跑满，别让昂贵的芯片算力摸鱼空转。</li>
+<li><strong>DeepEP</strong>：专治多卡传话，打通专家并行下的跨卡通信瓶颈，别让模型调度专家时把时间全堵在路上。</li>
+</ul>
+<p>除了这三大核心库，整套推理框架还把通信与内存管理、任务调度和推理流程重新捋顺了一遍，同时兼顾 NVIDIA SM100 架构 GPU。</p>
+<p>说白了，普通团队自己拿现成开源框架去硬凑国产计算卡，往往只能改改上层 Python 调度。碰到专为英伟达显卡写的底层实现跑不动时，系统只能退回慢吞吞的通用算子，或者在多卡传话时把带宽堵死，算力卡买回来连一半性能都发挥不出来。</p>
+<p>而 DeepSeek 直接从最底层的计算、内存和通信泥潭里下手，才把昇腾硬件的真实利用率硬生生抠了出来。</p>
+<h2 id="277毫秒背后藏着啥功夫"><a href="#277毫秒背后藏着啥功夫" class="headerlink" title="277毫秒背后藏着啥功夫"></a>277毫秒背后藏着啥功夫</h2><p>光说架构优化听着抽象，我们直接看 DeepSeek 官方披露的昇腾 950 线上实测数据。</p>
+<p>在平均 <strong>98K Tokens</strong> 的大输入长度场景下，这套系统跑出的 <strong>P50 首字时延（TTFT）只有 277 毫秒</strong>，单流输出速度（Decode）也能稳在每秒 <strong>138 Tokens</strong> 左右。</p>
+<p>你对 98K 输入和 277 毫秒可能没什么直观概念，换算成日常写代码的体感你就明白了：这相当于你一口气把几十个代码文件、上十万字的上下文直接甩给模型，按下回车后连半秒钟都不到，屏幕上第一个字就已经开始往外蹦了，紧接着每秒 138 个 token 的吐字速度甚至快过你眼睛扫屏幕的速度。</p>
+<p>要知道，大模型推理最怕的就是「超长输入配高并发」。</p>
+<p>输入越长，预填充阶段（Prefill）的计算量和显存压力呈平方级往上蹿，稍微调度不好，首字延迟分分钟飙到三五秒以上，用户体验瞬间崩盘。</p>
+<p>放到现在最火的编码智能体或者长文档检索场景里，这个问题更致命：一个智能体跑一次任务往往要连续调用十几二十轮工具，每一轮都要重新吃进几万字的仓库上下文和报错日志。如果每一轮光等模型吐出第一个字就要干等三五秒，一趟任务下来光发呆就得耗掉一两分钟。</p>
+<p>平时在编程工具里接 DeepSeek 接口，大家总觉得既便宜又快，其实背后全靠推理侧把每一块卡的算力和显存压榨到极致才撑得起来。</p>
+<p>能在近 100K 的平均输入长度下把 P50 首字压进 277 毫秒，而且还是在承接大规模线上用户流量的状态下跑出来的数字，这比任何纸面上的理论峰值算力都有说服力得多。</p>
+<h2 id="给的是裸机引擎不是整车"><a href="#给的是裸机引擎不是整车" class="headerlink" title="给的是裸机引擎不是整车"></a>给的是裸机引擎不是整车</h2><p>不过，看到仓库先别急着欢呼「拿来就能一键上线商用」，翻完 <code>DeepInfer</code> 官方 README 里的说明，有一个工程边界你必须提前看清。</p>
+<p>这次 DeepSeek 开源出来的，主要是<strong>高性能离线推理（Offline Inference）引擎</strong>以及核心算子与调度逻辑，<strong>它是一台跑过真赛道的高性能裸机引擎，还不是带全套底盘和变速箱的整车。</strong></p>
+<p>如果你想直接拿它对外提供像官方网页端那样的高并发在线云服务，中间还缺一整套服务化外围设施：比如跨节点的上下文缓存（KV Cache）集群管理、把「吃进十万字上下文的预填充」和「一个字一个字往外吐的解码」拆到不同卡上各干各的（也就是行话常说的 PD 分离架构），以及面对突发流量时的多副本负载均衡。</p>
+<p>否则一遇到几个十万字的长请求同时涌进来，没有这套调度底盘隔开，照样会把整台机器上的短请求全部拖垮。</p>
+<p>这些工程层面的集群治理和调度底盘，依然需要各个企业的基础架构团队结合自己的业务场景去补齐。</p>
+<p>但即便如此，这次开源的分量依然极重。硬件参数表花钱就能买到，肯钻进算子、内存和通信泥潭里死磕的工程能力买不到。</p>
+<p>发动机和底层图纸都已经免费摆在桌上了，接下来就看哪家基建团队能先把自己的整车拼起来跑上路。</p>
+]]></content>
+      <categories>
+        <category>AI技术探索</category>
+      </categories>
+      <tags>
+        <tag>开源</tag>
+        <tag>DeepSeek</tag>
+        <tag>华为昇腾</tag>
+        <tag>DeepInfer</tag>
+        <tag>推理优化</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>一句话起一队子Agent：Claude动态工作流玩法</title>
+    <url>/2026/12/02/202612021035/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261202-202612021035.webp" alt="一句话起一队子Agent：Claude动态工作流玩法"></p>
+<p>Hello，我是飞飞。</p>
+<p>你用 Claude Code 跑批量任务时，大概也有过这种崩溃时刻：明明只是想让它把十几个文件按同一套规则扫一遍、改一轮再汇总，结果跑着跑着主对话就开始忘前忘后，最后干脆漏掉一半文件。</p>
+<p>为什么好端端的智能体，一遇到「循环十几次」这种机械活就掉链子？</p>
+<p>今天凌晨，Anthropic 开发者关系团队的 Ado Kukic 在 Advent of Claude 2026 首日的分享里，演示了一个极其干脆的用法：**<code>use a workflow</code>（动态工作流）**。</p>
+<p>你只需要在 Claude Code 里加上这一句提示，它不会傻乎乎地用自然语言一轮轮硬扛，而是<strong>自己先写一段代码脚本，用脚本去起一队子智能体（sub-agents）跑完所有循环，最后只把干净的答案交回主对话</strong>（注：我还没照着他首日的完整演示仓库在本地原样跑一遍，下面结合这套机制与我自己跑子代理流水线的踩坑经验拆解）。</p>
+<h2 id="为啥多步提示词总越跑越歪"><a href="#为啥多步提示词总越跑越歪" class="headerlink" title="为啥多步提示词总越跑越歪"></a>为啥多步提示词总越跑越歪</h2><p>很多人习惯把复杂流程直接写进一段长长的自然语言提示词里：先搜 A 目录，再逐个读 B 文件，遇到报错重试三次，全部跑完再写总结。</p>
+<p>真在几十个文件的仓库里跑过就知道，这种做法有两个致命硬伤。</p>
+<p>一个是<strong>控制流根本靠不住</strong>。</p>
+<p>让大模型靠「下一轮生成」来记自己循环到了第几个文件，就像让一个人在嘈杂的菜市场里心算一百以内的连加。中间只要穿插几次工具报错或者长文件读取，它随时可能漏掉几个条目，或者提前宣布「全部完成」。</p>
+<p>另一个更致命的问题，是<strong>主上下文被中间草稿彻底淹没</strong>。</p>
+<p>以前我自己用 Explore 子代理去翻仓库时就测过一笔账：一个探索子代理自己跑完十几个 <code>grep</code> 和 <code>read</code> 命令，内部直接烧掉大约 <strong>30,000 个 token</strong>，最后提炼出来交回给主对话的摘要却只有 <strong>800 字</strong>。</p>
+<p>反过来，如果你把这十几个文件全都放在主对话里亲自翻一遍，那 30,000 个 token 的报错日志、无效搜索和中间草稿就会死死赖在你的主聊天框里，把真正重要的架构要求挤到角落里去，结果模型要么忘了开头的约束条件，要么开始照着报错日志胡乱打补丁。</p>
+<h2 id="把循环写进代码别留在对话"><a href="#把循环写进代码别留在对话" class="headerlink" title="把循环写进代码别留在对话"></a>把循环写进代码别留在对话</h2><p>那 <strong><code>use a workflow</code></strong> 这句话到底改变了什么？</p>
+<p>打个比方，以前的提示词循环，像<strong>大老板亲自坐在会议室里，盯着十几个手下一轮轮当面念草稿纸</strong>，每念完一页老板还得自己拿笔记着下一个该叫谁，没念到一半老板自己脑子先晕了。</p>
+<p>而动态工作流，等于在办公室隔壁建了一座<strong>全自动流水线车间</strong>。</p>
+<p>你跟主对话交代完需求并加上 <code>use a workflow</code>，Claude Code 干的头一件事就是<strong>写代码</strong>：比如你要它排查全仓库 20 个旧接口调用并补齐参数校验，它不会当场一口气去翻 20 个文件，而是先写一段脚本，把「遍历哪 20 个文件」「每次起几个并发」「报错怎么重试」「结果怎么汇总」这些确定性逻辑全部写死在代码里。</p>
+<p>整个过程就像一条透明的输入输出链路：你只管把目标扔进主对话，脚本接过去后拆出 20 份独立文件清单，按批拉起子代理逐个检查修改、跑完局部校验，再把每份文件的成败状态写进汇总表，最后只把那张写清了问题文件和修复状态的汇总表递回给主对话。</p>
+<p>随后，脚本才拉起一队拥有独立上下文窗口的子智能体（每个子代理都能带着全新的 200K 上下文开工，相当于一整本中篇小说的容量，不会被前面的旧包袱拖累），让它们各自在车间里埋头干活。</p>
+<p>顺手配合项目里的 <code>.claude/agents/</code> 划清工位权限：探路的只给只读，动手的才放写入；如果子代理只是顺着主对话干脏活，模型参数别乱切，免得把命中好的提示词缓存一刀打断。</p>
+<p>所有繁琐的循环计数、成千上万行的中间输出、报错重试记录，全被关在脚本变量和子代理的隔离窗口里消化掉了。</p>
+<p>等整条流水线跑完，主对话的桌面上只会收到<strong>最后那一页干净的成品报告</strong>。</p>
+<p>把「确定性的循环和流程控制」还给传统代码，把「不确定的语义理解和代码改写」留给隔离的子智能体，这两件事一旦分家，主会话的稳定性立刻就立住了。</p>
+<h2 id="这两笔暗账你得先算清"><a href="#这两笔暗账你得先算清" class="headerlink" title="这两笔暗账你得先算清"></a>这两笔暗账你得先算清</h2><p>话先说在前头，车间建起来省心归省心，有两笔暗账你得先认清。</p>
+<p><strong>一笔是翻倍的 Token 账单。</strong></p>
+<p>千万不要看到「主对话变干净了」，就误以为总消耗也变少了。按照多代理工程实践的实测规律，启用多子代理并行跑任务，总 token 消耗往往是单代理的 <strong>4 到 7 倍</strong>；如果再升级成子代理之间互相通信讨论的团队模式（Agent Teams），账单甚至能飙到单代理的 <strong>15 倍</strong>左右。</p>
+<p>脚本化动态工作流确实帮你省掉了主上下文反复重读历史噪音的冤枉钱，但每个被拉起来的子代理依然要实打实吃进自己的系统提示词和目标文件。</p>
+<p>更何况，那段编排脚本本身也是大模型现场写出来的，万一里面的文件过滤条件或异常重试写歪了，空转十轮下来不仅账单飞起，你还得先停下来帮它调试那段调度脚本。</p>
+<p><strong>另一笔暗账，是两个子代理同时伸手改同一个文件。</strong></p>
+<p>我之前用多子代理拆任务时踩过一条铁律：<strong>绝不让两个子代理同时往同一个文件里写代码。</strong></p>
+<p>你让 A 改工具函数签名、让 B 顺手补调用方校验，脚本一并发，A 刚落盘的十行改动，下一秒就被 B 用旧文件快照整个盖掉，最后测试全红，留你盯着 <code>git diff</code> 自己人肉拼代码。</p>
+<p>更稳妥的做法，是让编排脚本把任务严格按「独立文件」或「独立工作目录」拆成互不重叠的切片，每个子代理只碰自己名下的那几份文件，改完跑完测试再统一汇总。</p>
+<h2 id="什么活才值得动用这招"><a href="#什么活才值得动用这招" class="headerlink" title="什么活才值得动用这招"></a>什么活才值得动用这招</h2><p>落回日常写代码的真实场景，并不是所有任务都配得上拉一支脚本化子代理队伍。</p>
+<p>如果只是顺手改个配置、修一个单点函数故障、或者只涉及一两个文件的常规调整，直接在主对话里单兵作战最快也最省，完全没必要大费周章去写一段调度脚本。</p>
+<p>真正适合喊出那句 <code>use a workflow</code> 的，主要是两类高价值场景：一种是<strong>跨几十个文件的模式化排查或批量迁移</strong>（比如全仓库核对旧接口调用、批量补齐缺失校验），脚本能确保一个不漏；另一种是<strong>需要先广泛搜集情报再做架构决策的调研任务</strong>，让子代理把 30K 的检索垃圾全留在车间里，主对话只拿精华做拍板。</p>
+<p>下次再遇到「让 AI 批量扫几十个文件却总漏掉几个」的情况，别再往提示词里加感叹号了，把循环交给脚本，把干净的结果留给自己。</p>
+]]></content>
+      <categories>
+        <category>AI技术探索</category>
+      </categories>
+      <tags>
+        <tag>AI编程</tag>
+        <tag>Claude Code</tag>
+        <tag>工作流</tag>
+        <tag>Sub-agent</tag>
+        <tag>上下文隔离</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Antigravity上新Hydrogen：编码基准翻三倍</title>
+    <url>/2026/12/02/202612021015/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261202-202612021015.webp" alt="Antigravity上新Hydrogen：编码基准翻三倍"></p>
+<p>Hello，我是飞飞。</p>
+<p>你平时用 AI 编程工具，大概也遇到过这种两难：选最贵的旗舰推理模型，改两行代码都要等半天、配额哗哗掉；切到轻量快速档，简单补全还行，一让它进终端跑测试改项目就当场卡死。</p>
+<p>昨天我们刚拆过 Google Antigravity 的 <code>/swarm</code> 多代理协作机制，当时就提到一个很有意思的底层分工：Google 把 Gemini 4 拆成了 <code>Carbon</code>（重推理定架构与验收）、<code>Neon</code>（高吞吐缓存专喂 Swarm 蜂群）和 <code>Hydrogen</code>（日常高频写代码改测试）三档。</p>
+<p>如果说 <code>Carbon</code> 是坐在总控室画图纸的架构师，那 <code>Hydrogen</code> 就是每天坐在你工位旁边、陪你写代码跑终端最多的主力搭档。</p>
+<p>今天凌晨，Google Antigravity 官方正式宣布 <strong>Gemini 4 Hydrogen</strong> 上线，面向 Pro、Ultra 和 Enterprise 付费用户开放。</p>
+<p>这颗专门用来扛日常编码和代码库维护的常用档位，直接把终端编码基准 <strong>Terminal-Bench 4.1</strong>（专门测智能体在命令行环境里读文件、改代码、跑测试的闭环能力）拉到了 **57.0%**，是前代 Gemini 3.8 Flash（18.2%）的三倍以上，而且运行速度还快了约 <strong>2.5 倍</strong>。</p>
+<p>下面结合官方公布的数据和我在 Antigravity 上的日常使用体感，聊聊它到底补上了哪块短板（注：我还没拿多周连续重构任务亲自压测过 Hydrogen，性能数据均以官方及第三方基准为准）。</p>
+<h2 id="以前轻量模型一上坡就熄火"><a href="#以前轻量模型一上坡就熄火" class="headerlink" title="以前轻量模型一上坡就熄火"></a>以前轻量模型一上坡就熄火</h2><p>回头看今年 5 月 Google I&#x2F;O 把 Antigravity 拆成桌面端调度台、传统 IDE、命令行 CLI、SDK 和云端托管代理五个入口时，默认绑定的主力模型还是 Gemini 3.5 Flash。</p>
+<p>那一代 Flash 档位的定位很明确，就是图个「快」和「便宜」。</p>
+<p>打个比方，以前的轻量主力模型就像一辆<strong>城市代步小电驴</strong>。</p>
+<p>平路买个菜、改个变量名、写两行简单注释，它蹿得比谁都快；可只要遇到稍微复杂点的工程任务，比如进终端跑构建、看报错日志顺藤摸瓜修三个关联文件，它就像小电驴拉着百十斤建材上陡坡，直接原地熄火趴窝。</p>
+<p>更折磨人的是它还会在终端里原地兜圈子：你把报错贴进去，它改完第一个文件引发第二个文件编译失败，接着为了消掉第二个报错又顺手把第一个文件改回原样，来回拉扯五六轮依然跑不通。</p>
+<p>结果就是开发者被逼着每次出门都开<strong>重型大卡车</strong>。哪怕只是修一个普通业务故障、整理一下历史脚本，也得硬着头皮切到最重、最慢的旗舰推理模型。</p>
+<p>不仅响应延迟拉长，每个月的订阅配额也全耗在了这种「杀鸡用牛刀」的日常杂活上。</p>
+<p>这也是为什么前代 Gemini 3.8 Flash 在终端编码基准 Terminal-Bench 4.1 上只拿到 **18.2%**。不到两成的通过率，意味着你根本不敢放心把命令行和代码库日常维护交给它。</p>
+<h2 id="这次57-到底硬在哪"><a href="#这次57-到底硬在哪" class="headerlink" title="这次57%到底硬在哪"></a>这次57%到底硬在哪</h2><p>而这次登陆 Antigravity 的 <strong>Gemini 4 Hydrogen</strong>，核心变化就是把「代步小电驴」直接换成了<strong>动力翻三倍的混动快车</strong>。</p>
+<p>先看官方和第三方评测给出的几组硬指标：</p>
+<ul>
+<li>**Terminal-Bench 4.1 达到 57.0%**：从前代 3.8 Flash 的 18.2% 直接翻了三倍多。Terminal-Bench 测的不是孤立写一段算法题，而是真刀真枪在终端环境里读目录、改代码、跑测试、修报错的连续智能体闭环能力。57% 意味着绝大多数常规工程维护循环，主力快速档自己就能一次跑通。</li>
+<li><strong>速度比 3.8 Flash 快约 2.5 倍</strong>：能干活是一回事，等不等得起是另一回事。Hydrogen 在大幅拉高终端编码能力的同时，把执行速度提到了前代的 2.5 倍左右，日常写代码改测试几乎感觉不到卡顿。</li>
+<li><strong>幻觉率明显下降</strong>：官方特意强调它大幅压低了胡编函数名、瞎猜文件路径这类「造假」毛病，在代码库维护演示里表现得更稳。</li>
+</ul>
+<p>把这三条拼在一起看，意义非常清晰：以前你用 Antigravity 的多代理和编排器，像批量升级依赖接口、顺着报错把散落在十几个文件里的调用方逐个改齐、再跑通全套单元测试这类脏活累活，因为轻量档扛不住，90% 都得硬塞给重型推理档慢慢磨。</p>
+<p>现在由 <code>Hydrogen</code> 接手日常编码、补单测与清技术债后，工作流节奏从「等它想十秒再动一笔」，切换成了「边改边跑测试、几乎不用干等」，只有遇到顶层架构拆解和核心风险验收时，才需要把重卡级别的 Carbon 或 Argon 请出来。</p>
+<h2 id="为什么它反超了推理档"><a href="#为什么它反超了推理档" class="headerlink" title="为什么它反超了推理档"></a>为什么它反超了推理档</h2><p>这次公布的数据里，还有一个非常反直觉的细节。</p>
+<p>在第三方评测机构 <strong>Artificial Analysis</strong> 的 Intelligence Index 榜单上，Gemini 4 Hydrogen 拿到了 <strong>51 分</strong>，在最高设置下甚至冲到了 <strong>54 分</strong>，直接超过了定位深度推理档的 <strong>Argon（50 分）</strong>。</p>
+<p>你可能会问：一个主打「日常高速执行」的轻量型号，怎么综合跑分比专门搞深度推理的型号还高？</p>
+<p>其实这正好印证了这两年编程模型演进的一个趋势：<strong>高可用性与低幻觉率，在工程场景里本身就是硬实力。</strong></p>
+<p>很多时候大模型在工程任务里掉链子，倒不是它不会做奥数级别的复杂推理，而是它在连续调用工具、看长文件、改多处引用时容易「走神」或「偷懒编造」。</p>
+<p>真实项目里八成的翻车，往往就栽在模型凭空捏造了一个不存在的工具函数名，或者少看了一眼配置文件里的相对路径。</p>
+<p>哪怕逻辑推理能力再强，只要第一步就调错了不存在的接口、改错了文件路径，后面算得再深也全是在错误前提上白忙活。</p>
+<p>Hydrogen 专门针对高频智能体编码循环、工具调用和快速迭代做过优化，少走弯路、少编假路径，每一步执行都像开快车直奔终点不绕远路，综合得分自然就顶了上去。</p>
+<p>当然，这并不代表 Argon 或 Carbon 没用了。超长程的跨仓库顶层架构设计、复杂安全审计这种需要翻山越岭的任务，依然得靠重推理重卡坐镇；但在日常八成的编码路程里，跑得快又足够稳的混动快车 Hydrogen，显然才是每天最顺手的那一台。</p>
+<h2 id="免费档暂时吃不到这口饭"><a href="#免费档暂时吃不到这口饭" class="headerlink" title="免费档暂时吃不到这口饭"></a>免费档暂时吃不到这口饭</h2><p>说完亮点，也得看清这次上线的现实门槛。</p>
+<p>一个直接限制是<strong>付费墙</strong>：目前 Antigravity 里的 Gemini 4 Hydrogen 只对 <strong>Pro、Ultra 和 Enterprise</strong> 付费订阅用户开放，免费用户暂时用不上。Google 显然也算清楚了账，把这颗兼顾速度与高智商的混动主力放进付费池，作为拉升订阅留存的核心卖点。</p>
+<p>另一个需要观察的点，是<strong>真实复杂仓库的稳定性</strong>：Benchmark 上的 57% 和演示视频里的代码库维护固然漂亮，但真实企业项目里往往堆满了祖传历史代码、奇怪的构建脚本和隐晦的跨模块耦合。Hydrogen 在连续跑十几轮自动修 bug 时，上下文会不会飘、复杂合并冲突处理得稳不稳，还得等开发者们在真实仓库里压测几周才能见真章。</p>
+<p>如果你手里本来就有 Antigravity 的 Pro 或 Ultra 订阅，今天打开客户端就能在模型列表里选到它。建议先拿一个日常模块维护或补单测的任务试试水，看看这辆提速 2.5 倍的「混动快车」，到底能不能帮你把重型推理配额和干等编译的时间一并省下来。</p>
+<p>毕竟真正能替开发者扛起日常产出的，从来不是跑奥数题最猛的那辆重卡，而是每天稳稳拉着你过弯的那辆日常快车。</p>
+]]></content>
+      <categories>
+        <category>AI技术探索</category>
+      </categories>
+      <tags>
+        <tag>AI编程</tag>
+        <tag>Antigravity</tag>
+        <tag>Gemini 4</tag>
+        <tag>Hydrogen</tag>
+        <tag>Terminal-Bench</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>GitHub重建AI审代码：多Agent分档堵PR盲区</title>
+    <url>/2026/12/01/202612011600/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261201-202612011600.webp" alt="GitHub重建AI审代码：多Agent分档堵PR盲区"></p>
+<p>Hello，我是飞飞。</p>
+<p>你现在用 AI 写代码，大概也有同感：拉出几百行改动只需要几分钟，真正让人头疼的，反而是后面的 PR（代码合并请求）审查。</p>
+<p>昨天我们刚聊过 Anthropic 推出的 Claude Ship，试图用三个角色把审代码、修 CI 到合并跑成一条自动化流水线。</p>
+<p>几乎同一时间，GitHub 官方工程博客也甩出一篇深度拆解，讲清楚了 <strong>GitHub Copilot code review</strong> 刚刚完成的一次底层重构：他们用多个独立互补的审查智能体，彻底重写了 <strong>Lite</strong> 和 <strong>Balanced</strong> 档位，还专门加了一个面向高风险 PR 的 <strong>Max</strong> 档。</p>
+<p>两家不约而同把火力集中到 PR 审查，其实指向同一个现实：靠单个模型从头扫到尾的 AI 审代码时代，已经到头了。</p>
+<p>我还没在自己的企业仓库里拿新版 <code>Max</code> 和 <code>Balanced</code> 跑过长时间盲测对照，下面结合 GitHub 官方拆解和我自己交叉审代码的踩坑经验，聊聊这套架构到底解决了什么真问题。</p>
+<h2 id="单模型审代码总有固定盲区"><a href="#单模型审代码总有固定盲区" class="headerlink" title="单模型审代码总有固定盲区"></a>单模型审代码总有固定盲区</h2><p>为什么单个大模型做 Code Review 总是差口气？</p>
+<p>做过真实项目交付的朋友都知道，每个模型都有自己改不掉的「性格惯性」。</p>
+<p>今年 3 月我在日常开发里就养成了一个习惯：<strong>用 Claude 写代码，却专门换 GPT 或 Gemini 来做 Code Review</strong>。</p>
+<p>当时我踩过一个很典型的坑：让模型写一段业务查询代码，它交出来的代码语法挑不出半点毛病，单元测试甚至能直接飘绿通过，可往深处一盯逻辑才发现，它竟然直接用数据库 <code>LIKE</code> 去模糊匹配已经加密存储的字段。</p>
+<p>这种「偏向把主流程先跑通、却忽略异常情况和隐含前提」的倾向，行话叫 happy path bias（快乐路径偏差）。</p>
+<p>更麻烦的是，如果你用同一个模型既当写代码的选手、又当审代码的裁判，它大概率会顺着同一套思维惯性滑过去，该漏的边界条件照样漏。</p>
+<p>反过来，如果为了怕漏掉 bug 而把审查提示词写得极其严苛，单模型又会开始疯狂误报，一个 50 行的小改动给你刷出十几条无关痛痒的格式唠叨。</p>
+<p>久而久之，开发者被假警报烦透了，干脆把 AI 审查评论全部折叠忽略，真有致命漏洞反而被淹没在噪音里。</p>
+<h2 id="从单科看片变成三档会诊"><a href="#从单科看片变成三档会诊" class="headerlink" title="从单科看片变成三档会诊"></a>从单科看片变成三档会诊</h2><p>GitHub 这次重建 Copilot code review，核心思路就是<strong>用多智能体并行加上聚合去噪，按 PR 风险程度分成三档看病</strong>。</p>
+<p>打个比方，以前的 AI 审代码像<strong>一位全科医生独自看片子</strong>，再资深也有习惯性视觉盲区；而新版 Copilot code review 则像一套<strong>分级会诊体系</strong>：</p>
+<ul>
+<li><strong>Lite（轻量档）</strong>：面向日常小改动和追求秒级反馈的 PR。相当于请几位同科室快诊医生同时看片子、少数服从多数。多个快速模型实例并行扫一遍，再用投票机制把偶发抽风的误报滤掉，稳稳兜住常见 bug、基础安全隐患和明显代码风格问题。</li>
+<li><strong>Balanced（均衡档）</strong>：面向复杂业务逻辑、安全敏感代码和跨服务修改。这时候光靠简单投票不够了，系统会调动更多独立审查智能体各自出诊断，最后交由一个专门的 <strong>AI 聚合器（Aggregator）</strong> 来交叉对账、消解分歧，只把真正有理有据的问题留给开发者。</li>
+<li><strong>Max（高风险强审档）</strong>：专治核心鉴权逻辑、共享基础库、支付链路这种「一处改错全站着火」的高风险 PR。直接启动<strong>跨模型供应商的多模型集成</strong>，请不同技术流派的专家联合会诊，最后由高推理能力的聚合智能体筛选拍板，把高价值隐患留下来，把废话全部吞掉。</li>
+</ul>
+<p>这里最容易被忽略但极其关键的一环，其实是「聚合器」本身。</p>
+<p>如果不加聚合直接让五个审查智能体一起往 PR 底下贴评论，开发者只会收获一屏幕自相矛盾、重复啰嗦的垃圾信息，体验比单模型还灾难。</p>
+<p>聚合器的作用，就是拿着每个智能体提交的疑点回去核对源码上下文，把证据不足的猜测和重复提醒全部砍掉，只放行真正站得住脚的问题；当然，这也倒逼 Max 档必须用高推理模型来当聚合器，否则把真隐患误删了反而弄巧成拙。</p>
+<p>把「所有 PR 一视同仁用一套提示词扫一遍」，拆成按风险动态调兵的三档架构，这一刀切得非常务实。</p>
+<p>日常改个文案或修个小样式，走 Lite 几秒出结果不耽误合并；真动到核心鉴权和底层公共库，才值得上 Max 档拉满算力深度排查。</p>
+<h2 id="为啥Max档要跨模型厂商"><a href="#为啥Max档要跨模型厂商" class="headerlink" title="为啥Max档要跨模型厂商"></a>为啥Max档要跨模型厂商</h2><p>你可能会问：多起几个审查智能体，难道不是把同一个模型复制三份贴不同标签吗？</p>
+<p>这就不得不看 <strong>Max 档明确接入跨模型厂商集成</strong> 的设计了。</p>
+<p>以前很多平台做多智能体审查，确实只是把同一个底座模型复制成三份，分别贴上「安全专家」「性能专家」「架构专家」三张标签。</p>
+<p>同一个爹妈生出来的模型，训练语料和对齐偏好高度重合，很多盲区其实是共享的。</p>
+<p>就像三个同门师兄弟一起看一份方案，师傅没教过的坑，三个人大概率一起掉进去。</p>
+<p>只有把不同厂商、不同训练路线的模型放到同一张审查桌前，A 模型容易顺着快乐路径滑过去的地方，刚好撞在 B 模型最敏感的边界检查上，这种互补才真正能把单模型盲区堵住。</p>
+<p>再加上最后有一层独立的高推理聚合器负责去重和压低误报率，开发者在 PR 页面里看到的就不再是三个人各说各话的重复啰嗦，而是一份已经对齐过证据的精准修改单。</p>
+<p>我之前手动切换工具「一个写、另一个审」的土办法，GitHub 这次算是直接做成了平台级自动化流水线，而且不用团队里每个人自己去配多套账号和脚本，只要提了 PR 就能自动触发跨模型交叉兜底。</p>
+<h2 id="别拿Max档去审两行小改"><a href="#别拿Max档去审两行小改" class="headerlink" title="别拿Max档去审两行小改"></a>别拿Max档去审两行小改</h2><p>不过，多智能体加上跨模型会诊虽然听起来很美，落到日常研发节奏里，依然有两笔账要算清楚。</p>
+<p><strong>一笔是延迟和成本账。</strong></p>
+<p>哪怕 GitHub 在工程上做了并行调度与聚合优化，Max 档拉起跨厂商多模型外加高推理聚合器，耗时和 token 消耗注定远高于 Lite 档。</p>
+<p>尤其现在 Copilot 早就转成按用量计费模式，如果你把所有日常 PR 默认全开到最高档，不仅配额烧得飞快、超额账单悄悄往上涨，原本几分钟就能合掉的常规修复，也得被迫在队列里等一轮漫长的「专家会诊」。</p>
+<p><strong>另一笔是人的判断力账。</strong></p>
+<p>多模型会诊再怎么把误报率压低，它也只看得见代码仓库里的上下文。</p>
+<p>真正涉及业务语义对不对、这段丑代码当年是为了迁就哪个历史包袱妥协出来的，机器读不到会议纪要里的潜台词，也背不动线上事故的锅。</p>
+<p>最后点下合并按钮的那份责任，还得握在你自己手里。</p>
+<p>所以哪怕未来你的团队用上了这套分级审查，最稳妥的用法依然是：<strong>日常常规 PR 交给 Lite 或 Balanced 保节奏，只有动到核心鉴权、资金链路和公共基础库时，再果断切到 Max 档做交叉兜底。</strong></p>
+]]></content>
+      <categories>
+        <category>AI技术探索</category>
+      </categories>
+      <tags>
+        <tag>AI编程</tag>
+        <tag>GitHub Copilot</tag>
+        <tag>多智能体</tag>
+        <tag>CodeReview</tag>
+        <tag>PR审查</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>合上电脑继续干活：Claude新版Projects后台怎么跑</title>
     <url>/2026/12/01/202612011120/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261201-202612011120.webp" alt="合上电脑继续干活：Claude新版Projects后台怎么跑"></p>
@@ -3758,8 +3977,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>AI 编程</tag>
         <tag>工具调用</tag>
         <tag>Code Mode</tag>
@@ -4779,7 +4998,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#x6e;&#x70;&#101;&#110;&#103;&#102;&#101;&#105;&#x35;&#x32;&#49;&#64;&#103;&#x6d;&#x61;&#x69;&#x6c;&#46;&#x63;&#111;&#x6d;">&#120;&#x69;&#x6e;&#x70;&#101;&#110;&#103;&#102;&#101;&#105;&#x35;&#x32;&#49;&#64;&#103;&#x6d;&#x61;&#x69;&#x6c;&#46;&#x63;&#111;&#x6d;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#105;&#110;&#112;&#101;&#x6e;&#x67;&#102;&#101;&#x69;&#x35;&#50;&#x31;&#64;&#103;&#x6d;&#x61;&#x69;&#108;&#x2e;&#99;&#x6f;&#109;">&#x78;&#105;&#110;&#112;&#101;&#x6e;&#x67;&#102;&#101;&#x69;&#x35;&#50;&#x31;&#64;&#103;&#x6d;&#x61;&#x69;&#108;&#x2e;&#99;&#x6f;&#109;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -5504,8 +5723,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Cursor</tag>
+        <tag>AI Agent</tag>
         <tag>部署</tag>
         <tag>账号体系</tag>
         <tag>所有权</tag>
@@ -5919,8 +6138,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
         <tag>供应链安全</tag>
         <tag>安全</tag>
         <tag>扩展市场</tag>
@@ -7307,8 +7526,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>自动化</tag>
         <tag>权限</tag>
         <tag>安全</tag>
@@ -10236,8 +10455,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>开源</tag>
         <tag>macOS</tag>
         <tag>交互设计</tag>
@@ -10723,8 +10942,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>成本</tag>
         <tag>开发者</tag>
         <tag>Uber</tag>
@@ -11616,8 +11835,8 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>工作流</tag>
         <tag>权限</tag>
         <tag>多会话</tag>
@@ -12117,8 +12336,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>基准测试</tag>
         <tag>DeepSeek</tag>
         <tag>国产模型</tag>
@@ -12185,8 +12404,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>RAG</tag>
         <tag>知识库</tag>
         <tag>检索</tag>
@@ -12258,8 +12477,8 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>迁移成本</tag>
         <tag>OpenWorker</tag>
         <tag>Andrew Ng</tag>
@@ -12336,8 +12555,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>工作流</tag>
         <tag>能力边界</tag>
         <tag>论文解读</tag>
@@ -14187,8 +14406,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>数据安全</tag>
         <tag>CLI</tag>
         <tag>Grok</tag>
@@ -14227,8 +14446,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>工作流</tag>
         <tag>AI安全</tag>
         <tag>放权</tag>
@@ -14555,8 +14774,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>自动化</tag>
         <tag>工作流</tag>
         <tag>循环</tag>
@@ -15425,8 +15644,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>CLAUDE.md</tag>
         <tag>工作流</tag>
         <tag>Compound Engineering</tag>
@@ -15470,8 +15689,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>安全</tag>
         <tag>提示注入</tag>
         <tag>供应链攻击</tag>
@@ -15813,8 +16032,8 @@
         <tag>自媒体</tag>
         <tag>GEO</tag>
         <tag>长期主义</tag>
-        <tag>获客</tag>
         <tag>内容资产</tag>
+        <tag>获客</tag>
       </tags>
   </entry>
   <entry>
@@ -16481,8 +16700,8 @@
         <category>个人成长</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>多智能体</tag>
         <tag>工作流</tag>
         <tag>超级个体</tag>
@@ -16568,8 +16787,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>大模型</tag>
         <tag>AI工具</tag>
         <tag>超级个体</tag>
@@ -16610,8 +16829,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>MCP</tag>
         <tag>Function Calling</tag>
         <tag>Tool Calling</tag>
@@ -16657,8 +16876,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>自动化</tag>
         <tag>工作流</tag>
         <tag>超级个体</tag>
@@ -16931,8 +17150,8 @@
         <category>个人成长</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>工作流</tag>
         <tag>数字员工</tag>
         <tag>超级个体</tag>
@@ -17092,8 +17311,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>ChatGPT</tag>
         <tag>AI超级个体</tag>
         <tag>AI入门</tag>
@@ -17559,8 +17778,8 @@
         <category>产品</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>自动化</tag>
         <tag>工作流</tag>
         <tag>内容工厂</tag>
@@ -17686,9 +17905,9 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
-        <tag>Claude Code</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>Codex</tag>
       </tags>
   </entry>
@@ -17765,9 +17984,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
-        <tag>Claude Code</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>MCP</tag>
         <tag>Model Context Protocol</tag>
       </tags>
@@ -17808,8 +18027,8 @@
       </categories>
       <tags>
         <tag>编程</tag>
-        <tag>AI Agent</tag>
         <tag>Cursor</tag>
+        <tag>AI Agent</tag>
         <tag>Notion</tag>
       </tags>
   </entry>
@@ -17961,8 +18180,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>字节跳动</tag>
         <tag>TRAE</tag>
       </tags>
@@ -18386,8 +18605,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>架构设计</tag>
         <tag>运行时</tag>
         <tag>工具协议</tag>
@@ -18432,8 +18651,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>Grok</tag>
         <tag>自主Agent</tag>
       </tags>
@@ -18475,8 +18694,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>腾讯</tag>
         <tag>微信小微</tag>
         <tag>隐私边界</tag>
@@ -18697,8 +18916,8 @@
         <category>AI探索</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>Loop Engineer</tag>
         <tag>自主编码</tag>
       </tags>
@@ -19860,8 +20079,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>GitHub Copilot</tag>
+        <tag>Claude Code</tag>
         <tag>订阅制</tag>
         <tag>按量计费</tag>
       </tags>
@@ -20176,8 +20395,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
         <tag>Plan Mode</tag>
         <tag>Codex</tag>
       </tags>
@@ -22824,8 +23043,8 @@
         <category>产品</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>GitHub Copilot</tag>
+        <tag>Claude Code</tag>
         <tag>AI 编程</tag>
         <tag>订阅制</tag>
         <tag>Agentic</tag>
@@ -24318,8 +24537,8 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>Agent 工作流</tag>
         <tag>agency-agents</tag>
         <tag>subagent</tag>
@@ -25101,9 +25320,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>AI Agent</tag>
         <tag>Cursor</tag>
         <tag>开发工具</tag>
+        <tag>AI Agent</tag>
         <tag>IDE</tag>
       </tags>
   </entry>
@@ -25591,8 +25810,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>Harness</tag>
         <tag>编程工具</tag>
       </tags>
@@ -27371,9 +27590,9 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
+        <tag>AI Agent</tag>
         <tag>IDE</tag>
         <tag>软件工程</tag>
       </tags>
@@ -27492,8 +27711,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>多智能体</tag>
         <tag>Anthropic</tag>
         <tag>软件工程</tag>
@@ -28346,8 +28565,8 @@
         <category>教程</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>Skills</tag>
         <tag>MCP</tag>
         <tag>多代理协作</tag>
@@ -29251,9 +29470,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>GitHub Copilot</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
         <tag>开发工具</tag>
       </tags>
   </entry>
@@ -30876,8 +31095,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>GitHub Copilot</tag>
+        <tag>Claude Code</tag>
         <tag>职业发展</tag>
         <tag>程序员成长</tag>
       </tags>
@@ -33004,8 +33223,8 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
         <tag>Skills</tag>
         <tag>自动化</tag>
@@ -36464,9 +36683,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
+        <tag>AI Agent</tag>
         <tag>Dify</tag>
       </tags>
   </entry>
@@ -37739,8 +37958,8 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>GitHub Copilot</tag>
+        <tag>Claude Code</tag>
         <tag>AI 编程</tag>
         <tag>职业发展</tag>
         <tag>初级开发者</tag>
@@ -43860,8 +44079,8 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
         <tag>Prompt Engineering</tag>
         <tag>意图编程</tag>
       </tags>
@@ -43975,9 +44194,9 @@ feat(auth): 添加 JWT Token 认证功能
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>GitHub Copilot</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
         <tag>AI 编程</tag>
         <tag>开发效率</tag>
       </tags>
@@ -44870,9 +45089,9 @@ feat(auth): 添加 JWT Token 认证功能
         <category>阅读</category>
       </categories>
       <tags>
+        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
         <tag>AI 编程助手</tag>
-        <tag>Claude Code</tag>
         <tag>OpenClaw</tag>
         <tag>技术架构</tag>
       </tags>
@@ -45147,9 +45366,9 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>GitHub Copilot</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
         <tag>开发工具</tag>
       </tags>
   </entry>
@@ -46499,8 +46718,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Gradle</tag>
         <tag>pgyer</tag>
+        <tag>Gradle</tag>
         <tag>upload</tag>
       </tags>
   </entry>
@@ -46520,8 +46739,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>pgyer</tag>
         <tag>update-app</tag>
+        <tag>pgyer</tag>
       </tags>
   </entry>
   <entry>
@@ -46682,7 +46901,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#116;&#x40;&#103;&#x69;&#x74;&#104;&#x75;&#98;&#46;&#x63;&#111;&#x6d;">&#103;&#x69;&#116;&#x40;&#103;&#x69;&#x74;&#104;&#x75;&#98;&#46;&#x63;&#111;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#x69;&#116;&#x40;&#103;&#x69;&#x74;&#104;&#x75;&#x62;&#x2e;&#x63;&#111;&#109;">&#x67;&#x69;&#116;&#x40;&#103;&#x69;&#x74;&#104;&#x75;&#x62;&#x2e;&#x63;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -47208,76 +47427,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android adb 命令</title>
-    <url>/2017/09/24/201709242350/</url>
-    <content><![CDATA[<h2 id="1-查看当前adb版本"><a href="#1-查看当前adb版本" class="headerlink" title="1.查看当前adb版本"></a>1.查看当前adb版本</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb version</span><br><span class="line">Android Debug Bridge version 1.0.36</span><br><span class="line">Revision 0e9850346394-android</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-查看当前已连接的设备"><a href="#2-查看当前已连接的设备" class="headerlink" title="2.查看当前已连接的设备"></a>2.查看当前已连接的设备</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb devices</span><br><span class="line">f414ec93        device</span><br><span class="line">20080411        device</span><br></pre></td></tr></table></figure>
-
-<p>##3.安装apk文件</p>
-<p>直接安装：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb install + apk文件的路径</span><br></pre></td></tr></table></figure>
-
-<p>一般在安装的时候先敲出<strong>adb install</strong>然后直接将apk文件拖到MS Dos窗口中即可,然后点击回车即可自动安装。</p>
-<p>提示：有时候有的安装时会失败，因为有可能包含中文路径，建议最好不要包含中文路径！</p>
-<p>保留数据和缓存文件，重新安装apk：<br><code>adb install -r hello.apk</code></p>
-<p>安装apk到sd卡：<br><code>adb install -s hello.apk</code></p>
-<h2 id="4-拉取文件到电脑"><a href="#4-拉取文件到电脑" class="headerlink" title="4.拉取文件到电脑"></a>4.拉取文件到电脑</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb pull +手机文件路径/目录 + 空格 + 电脑目录 </span><br><span class="line">adb pull /data/data/com.xpf.demo/files/20171031.txt c:/Users/xin/</span><br><span class="line">[100%] /data/data/com.xpf.demo/files/20171031.txt</span><br></pre></td></tr></table></figure>
-
-<h2 id="5-从电脑复制文件到手机"><a href="#5-从电脑复制文件到手机" class="headerlink" title="5.从电脑复制文件到手机"></a>5.从电脑复制文件到手机</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb push + 电脑文件路径 + 空格 + 手机文件路径/目录</span><br><span class="line">$adb push hello.txt /sdcard/mydir/</span><br></pre></td></tr></table></figure>
-
-<h2 id="6-卸载已安装的app"><a href="#6-卸载已安装的app" class="headerlink" title="6.卸载已安装的app"></a>6.卸载已安装的app</h2><p>直接卸载：<code>adb uninstall &lt;package&gt;</code></p>
-<p>卸载App但保留数据和缓存文件：<br><code>adb uninstall -k com.xpf.demo</code></p>
-<h2 id="7-adb-Server"><a href="#7-adb-Server" class="headerlink" title="7.adb Server"></a>7.adb Server</h2><p>我们在调试的时候，偶尔也会遇到手机adb连接不上的情况，我们先kill掉server在start server就好了<br>启动adb server ：<br><code>adb start-server</code><br>停止adb server ：<br><code>adb kill-server</code></p>
-<h2 id="8-查看手机屏幕分辨率"><a href="#8-查看手机屏幕分辨率" class="headerlink" title="8.查看手机屏幕分辨率"></a>8.查看手机屏幕分辨率</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">adb shell wm size</span><br><span class="line">Physical size: 1080x1920</span><br></pre></td></tr></table></figure>
-
-<h2 id="9-查看adb命令帮助信息"><a href="#9-查看adb命令帮助信息" class="headerlink" title="9.查看adb命令帮助信息"></a>9.查看adb命令帮助信息</h2><p><code>adb help</code></p>
-<h2 id="10-在命令行中查看LOG日志"><a href="#10-在命令行中查看LOG日志" class="headerlink" title="10.在命令行中查看LOG日志"></a>10.在命令行中查看LOG日志</h2><p><code>adb logcat -s 标签名</code></p>
-<p>温馨提示：加入标签名可以进行log打印过滤，不然打印出来的日志太多不方便查看</p>
-<h2 id="11-发布端口"><a href="#11-发布端口" class="headerlink" title="11.发布端口"></a>11.发布端口</h2><p>可以设置任意的端口号作为主机向模拟器或设备的请求端口。</p>
-<p><code>adb forward tcp:5555 tcp:8000</code></p>
-<h2 id="12-查看bug报告"><a href="#12-查看bug报告" class="headerlink" title="12.查看bug报告"></a>12.查看bug报告</h2><p><code>adb bugreport</code></p>
-<h2 id="13-屏幕录像"><a href="#13-屏幕录像" class="headerlink" title="13.屏幕录像"></a>13.屏幕录像</h2><p>例如，开始录制屏幕并储存到&#x2F;sdcard根目录，同时名字为video.mp4</p>
-<p><code>adb shell screenrecord /sdcard/video.mp4</code></p>
-<h2 id="14-关闭设备请求，开启设备"><a href="#14-关闭设备请求，开启设备" class="headerlink" title="14.关闭设备请求，开启设备"></a>14.关闭设备请求，开启设备</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">adb shell stop</span><br><span class="line">adb shell start</span><br></pre></td></tr></table></figure>
-
-<h2 id="15-设备关机以及重启"><a href="#15-设备关机以及重启" class="headerlink" title="15.设备关机以及重启"></a>15.设备关机以及重启</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">adb reboot</span><br><span class="line">adb shutdown</span><br></pre></td></tr></table></figure>
-
-<h2 id="16-获取已连接的手机序列号"><a href="#16-获取已连接的手机序列号" class="headerlink" title="16.获取已连接的手机序列号"></a>16.获取已连接的手机序列号</h2><p><code>adb get-serialno</code></p>
-<h2 id="17-获取设备的连接状态"><a href="#17-获取设备的连接状态" class="headerlink" title="17.获取设备的连接状态"></a>17.获取设备的连接状态</h2><p><code>adb -s f414ec93 get-state</code></p>
-<p>其中<strong>f414ec93</strong>为手机序列号（获取序列号参考16）</p>
-<h2 id="18-查看目录下的所有文件及文件夹"><a href="#18-查看目录下的所有文件及文件夹" class="headerlink" title="18.查看目录下的所有文件及文件夹"></a>18.查看目录下的所有文件及文件夹</h2><p><code>adb shell ls</code></p>
-<p>##19.查看文件夹内容</p>
-<p><code>adb shell cd &lt;folder&gt; </code></p>
-<h2 id="20-新建文件夹（目录）"><a href="#20-新建文件夹（目录）" class="headerlink" title="20.新建文件夹（目录）"></a>20.新建文件夹（目录）</h2><p><code>adb shell mkdir path/floldername</code></p>
-<p>##21.发送文件内容</p>
-<p><code>adb  shell input text &lt;context&gt;</code></p>
-<h2 id="22-通过adb命令发送键盘按键事件"><a href="#22-通过adb命令发送键盘按键事件" class="headerlink" title="22.通过adb命令发送键盘按键事件"></a>22.通过adb命令发送键盘按键事件</h2><p><code>adb shell input keyevent &lt;keycode&gt;</code></p>
-<h2 id="23-获取设备参数信息"><a href="#23-获取设备参数信息" class="headerlink" title="23.获取设备参数信息"></a>23.获取设备参数信息</h2><p><code>adb shell getprop &lt;key&gt;</code></p>
-<h2 id="24-设置设备的参数信息"><a href="#24-设置设备的参数信息" class="headerlink" title="24.设置设备的参数信息"></a>24.设置设备的参数信息</h2><p><code>adb shell setprop &lt;key&gt; &lt;value&gt;</code></p>
-<h2 id="25-使用adb命令进行截屏操作"><a href="#25-使用adb命令进行截屏操作" class="headerlink" title="25.使用adb命令进行截屏操作"></a>25.使用adb命令进行截屏操作</h2><p><code>adb shell screencap -p &lt;path/file&gt;</code></p>
-<h2 id="26-查看内存情况，如果有number表示查看多少条数据"><a href="#26-查看内存情况，如果有number表示查看多少条数据" class="headerlink" title="26.查看内存情况，如果有number表示查看多少条数据"></a>26.查看内存情况，如果有number表示查看多少条数据</h2><p><code>adb shell top [-m &lt;number&gt;]</code></p>
-<h2 id="27-查看进程列表数据"><a href="#27-查看进程列表数据" class="headerlink" title="27.查看进程列表数据"></a>27.查看进程列表数据</h2><p><code>adb shell ps</code></p>
-<h2 id="28-杀死对应pid的进程"><a href="#28-杀死对应pid的进程" class="headerlink" title="28.杀死对应pid的进程"></a>28.杀死对应pid的进程</h2><p><code>adb shell kill &lt;pid&gt;</code></p>
-<h2 id="29-查看指定pid进行的运行状态"><a href="#29-查看指定pid进行的运行状态" class="headerlink" title="29.查看指定pid进行的运行状态"></a>29.查看指定pid进行的运行状态</h2><p><code>adb shell ps -x &lt;pid&gt;</code></p>
-<h2 id="30-查看后台服务信息"><a href="#30-查看后台服务信息" class="headerlink" title="30.查看后台服务信息"></a>30.查看后台服务信息</h2><p><code>adb shell service list</code></p>
-<h2 id="31-查看当前内存占用情况"><a href="#31-查看当前内存占用情况" class="headerlink" title="31.查看当前内存占用情况"></a>31.查看当前内存占用情况</h2><p><code>adb shell cat /proc/meminfo</code></p>
-<h2 id="32-查看io内存分区情况"><a href="#32-查看io内存分区情况" class="headerlink" title="32.查看io内存分区情况"></a>32.查看io内存分区情况</h2><p><code>adb shell cat /proc/iomen</code></p>
-<h2 id="33-将system分区重新挂载为可读写分区"><a href="#33-将system分区重新挂载为可读写分区" class="headerlink" title="33.将system分区重新挂载为可读写分区"></a>33.将system分区重新挂载为可读写分区</h2><p><code>adb remount</code></p>
-<h2 id="34-列出除了系统应用的第三方应用包名"><a href="#34-列出除了系统应用的第三方应用包名" class="headerlink" title="34.列出除了系统应用的第三方应用包名"></a>34.列出除了系统应用的第三方应用包名</h2><p><code>adb shell pm list packages -3</code></p>
-<h2 id="35-清除应用数据与缓存"><a href="#35-清除应用数据与缓存" class="headerlink" title="35.清除应用数据与缓存"></a>35.清除应用数据与缓存</h2><p><code>adb shell pm clear &lt;packagename&gt;</code></p>
-<p>好了，就写到这里吧，其实ADB命令有很多，我只整理了一些大家比较常用的一些命令，当然我们有时候要记忆的东西太多了，记不住有些命令，你需要做的就是点击收藏按钮，当用的时候就可以方便自己查找了，如果你觉得文本不错，请您点个赞，码字不易，且行且珍惜！</p>
-<p>再小的点赞也是对博主的莫大鼓励！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>adb</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 最全 Intent 传递数据姿势</title>
     <url>/2017/09/24/201709242349/</url>
     <content><![CDATA[<center>点击上面蓝色字体关注<span style="color:#0000ff;">“IT大飞说”</span></center><center>置顶公众号（**ID：ITBigFly**）第一时间收到推送</center>
@@ -47359,6 +47508,76 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>GitHub</tag>
         <tag>Intent</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android adb 命令</title>
+    <url>/2017/09/24/201709242350/</url>
+    <content><![CDATA[<h2 id="1-查看当前adb版本"><a href="#1-查看当前adb版本" class="headerlink" title="1.查看当前adb版本"></a>1.查看当前adb版本</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb version</span><br><span class="line">Android Debug Bridge version 1.0.36</span><br><span class="line">Revision 0e9850346394-android</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-查看当前已连接的设备"><a href="#2-查看当前已连接的设备" class="headerlink" title="2.查看当前已连接的设备"></a>2.查看当前已连接的设备</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb devices</span><br><span class="line">f414ec93        device</span><br><span class="line">20080411        device</span><br></pre></td></tr></table></figure>
+
+<p>##3.安装apk文件</p>
+<p>直接安装：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb install + apk文件的路径</span><br></pre></td></tr></table></figure>
+
+<p>一般在安装的时候先敲出<strong>adb install</strong>然后直接将apk文件拖到MS Dos窗口中即可,然后点击回车即可自动安装。</p>
+<p>提示：有时候有的安装时会失败，因为有可能包含中文路径，建议最好不要包含中文路径！</p>
+<p>保留数据和缓存文件，重新安装apk：<br><code>adb install -r hello.apk</code></p>
+<p>安装apk到sd卡：<br><code>adb install -s hello.apk</code></p>
+<h2 id="4-拉取文件到电脑"><a href="#4-拉取文件到电脑" class="headerlink" title="4.拉取文件到电脑"></a>4.拉取文件到电脑</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb pull +手机文件路径/目录 + 空格 + 电脑目录 </span><br><span class="line">adb pull /data/data/com.xpf.demo/files/20171031.txt c:/Users/xin/</span><br><span class="line">[100%] /data/data/com.xpf.demo/files/20171031.txt</span><br></pre></td></tr></table></figure>
+
+<h2 id="5-从电脑复制文件到手机"><a href="#5-从电脑复制文件到手机" class="headerlink" title="5.从电脑复制文件到手机"></a>5.从电脑复制文件到手机</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">$adb push + 电脑文件路径 + 空格 + 手机文件路径/目录</span><br><span class="line">$adb push hello.txt /sdcard/mydir/</span><br></pre></td></tr></table></figure>
+
+<h2 id="6-卸载已安装的app"><a href="#6-卸载已安装的app" class="headerlink" title="6.卸载已安装的app"></a>6.卸载已安装的app</h2><p>直接卸载：<code>adb uninstall &lt;package&gt;</code></p>
+<p>卸载App但保留数据和缓存文件：<br><code>adb uninstall -k com.xpf.demo</code></p>
+<h2 id="7-adb-Server"><a href="#7-adb-Server" class="headerlink" title="7.adb Server"></a>7.adb Server</h2><p>我们在调试的时候，偶尔也会遇到手机adb连接不上的情况，我们先kill掉server在start server就好了<br>启动adb server ：<br><code>adb start-server</code><br>停止adb server ：<br><code>adb kill-server</code></p>
+<h2 id="8-查看手机屏幕分辨率"><a href="#8-查看手机屏幕分辨率" class="headerlink" title="8.查看手机屏幕分辨率"></a>8.查看手机屏幕分辨率</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">adb shell wm size</span><br><span class="line">Physical size: 1080x1920</span><br></pre></td></tr></table></figure>
+
+<h2 id="9-查看adb命令帮助信息"><a href="#9-查看adb命令帮助信息" class="headerlink" title="9.查看adb命令帮助信息"></a>9.查看adb命令帮助信息</h2><p><code>adb help</code></p>
+<h2 id="10-在命令行中查看LOG日志"><a href="#10-在命令行中查看LOG日志" class="headerlink" title="10.在命令行中查看LOG日志"></a>10.在命令行中查看LOG日志</h2><p><code>adb logcat -s 标签名</code></p>
+<p>温馨提示：加入标签名可以进行log打印过滤，不然打印出来的日志太多不方便查看</p>
+<h2 id="11-发布端口"><a href="#11-发布端口" class="headerlink" title="11.发布端口"></a>11.发布端口</h2><p>可以设置任意的端口号作为主机向模拟器或设备的请求端口。</p>
+<p><code>adb forward tcp:5555 tcp:8000</code></p>
+<h2 id="12-查看bug报告"><a href="#12-查看bug报告" class="headerlink" title="12.查看bug报告"></a>12.查看bug报告</h2><p><code>adb bugreport</code></p>
+<h2 id="13-屏幕录像"><a href="#13-屏幕录像" class="headerlink" title="13.屏幕录像"></a>13.屏幕录像</h2><p>例如，开始录制屏幕并储存到&#x2F;sdcard根目录，同时名字为video.mp4</p>
+<p><code>adb shell screenrecord /sdcard/video.mp4</code></p>
+<h2 id="14-关闭设备请求，开启设备"><a href="#14-关闭设备请求，开启设备" class="headerlink" title="14.关闭设备请求，开启设备"></a>14.关闭设备请求，开启设备</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">adb shell stop</span><br><span class="line">adb shell start</span><br></pre></td></tr></table></figure>
+
+<h2 id="15-设备关机以及重启"><a href="#15-设备关机以及重启" class="headerlink" title="15.设备关机以及重启"></a>15.设备关机以及重启</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">adb reboot</span><br><span class="line">adb shutdown</span><br></pre></td></tr></table></figure>
+
+<h2 id="16-获取已连接的手机序列号"><a href="#16-获取已连接的手机序列号" class="headerlink" title="16.获取已连接的手机序列号"></a>16.获取已连接的手机序列号</h2><p><code>adb get-serialno</code></p>
+<h2 id="17-获取设备的连接状态"><a href="#17-获取设备的连接状态" class="headerlink" title="17.获取设备的连接状态"></a>17.获取设备的连接状态</h2><p><code>adb -s f414ec93 get-state</code></p>
+<p>其中<strong>f414ec93</strong>为手机序列号（获取序列号参考16）</p>
+<h2 id="18-查看目录下的所有文件及文件夹"><a href="#18-查看目录下的所有文件及文件夹" class="headerlink" title="18.查看目录下的所有文件及文件夹"></a>18.查看目录下的所有文件及文件夹</h2><p><code>adb shell ls</code></p>
+<p>##19.查看文件夹内容</p>
+<p><code>adb shell cd &lt;folder&gt; </code></p>
+<h2 id="20-新建文件夹（目录）"><a href="#20-新建文件夹（目录）" class="headerlink" title="20.新建文件夹（目录）"></a>20.新建文件夹（目录）</h2><p><code>adb shell mkdir path/floldername</code></p>
+<p>##21.发送文件内容</p>
+<p><code>adb  shell input text &lt;context&gt;</code></p>
+<h2 id="22-通过adb命令发送键盘按键事件"><a href="#22-通过adb命令发送键盘按键事件" class="headerlink" title="22.通过adb命令发送键盘按键事件"></a>22.通过adb命令发送键盘按键事件</h2><p><code>adb shell input keyevent &lt;keycode&gt;</code></p>
+<h2 id="23-获取设备参数信息"><a href="#23-获取设备参数信息" class="headerlink" title="23.获取设备参数信息"></a>23.获取设备参数信息</h2><p><code>adb shell getprop &lt;key&gt;</code></p>
+<h2 id="24-设置设备的参数信息"><a href="#24-设置设备的参数信息" class="headerlink" title="24.设置设备的参数信息"></a>24.设置设备的参数信息</h2><p><code>adb shell setprop &lt;key&gt; &lt;value&gt;</code></p>
+<h2 id="25-使用adb命令进行截屏操作"><a href="#25-使用adb命令进行截屏操作" class="headerlink" title="25.使用adb命令进行截屏操作"></a>25.使用adb命令进行截屏操作</h2><p><code>adb shell screencap -p &lt;path/file&gt;</code></p>
+<h2 id="26-查看内存情况，如果有number表示查看多少条数据"><a href="#26-查看内存情况，如果有number表示查看多少条数据" class="headerlink" title="26.查看内存情况，如果有number表示查看多少条数据"></a>26.查看内存情况，如果有number表示查看多少条数据</h2><p><code>adb shell top [-m &lt;number&gt;]</code></p>
+<h2 id="27-查看进程列表数据"><a href="#27-查看进程列表数据" class="headerlink" title="27.查看进程列表数据"></a>27.查看进程列表数据</h2><p><code>adb shell ps</code></p>
+<h2 id="28-杀死对应pid的进程"><a href="#28-杀死对应pid的进程" class="headerlink" title="28.杀死对应pid的进程"></a>28.杀死对应pid的进程</h2><p><code>adb shell kill &lt;pid&gt;</code></p>
+<h2 id="29-查看指定pid进行的运行状态"><a href="#29-查看指定pid进行的运行状态" class="headerlink" title="29.查看指定pid进行的运行状态"></a>29.查看指定pid进行的运行状态</h2><p><code>adb shell ps -x &lt;pid&gt;</code></p>
+<h2 id="30-查看后台服务信息"><a href="#30-查看后台服务信息" class="headerlink" title="30.查看后台服务信息"></a>30.查看后台服务信息</h2><p><code>adb shell service list</code></p>
+<h2 id="31-查看当前内存占用情况"><a href="#31-查看当前内存占用情况" class="headerlink" title="31.查看当前内存占用情况"></a>31.查看当前内存占用情况</h2><p><code>adb shell cat /proc/meminfo</code></p>
+<h2 id="32-查看io内存分区情况"><a href="#32-查看io内存分区情况" class="headerlink" title="32.查看io内存分区情况"></a>32.查看io内存分区情况</h2><p><code>adb shell cat /proc/iomen</code></p>
+<h2 id="33-将system分区重新挂载为可读写分区"><a href="#33-将system分区重新挂载为可读写分区" class="headerlink" title="33.将system分区重新挂载为可读写分区"></a>33.将system分区重新挂载为可读写分区</h2><p><code>adb remount</code></p>
+<h2 id="34-列出除了系统应用的第三方应用包名"><a href="#34-列出除了系统应用的第三方应用包名" class="headerlink" title="34.列出除了系统应用的第三方应用包名"></a>34.列出除了系统应用的第三方应用包名</h2><p><code>adb shell pm list packages -3</code></p>
+<h2 id="35-清除应用数据与缓存"><a href="#35-清除应用数据与缓存" class="headerlink" title="35.清除应用数据与缓存"></a>35.清除应用数据与缓存</h2><p><code>adb shell pm clear &lt;packagename&gt;</code></p>
+<p>好了，就写到这里吧，其实ADB命令有很多，我只整理了一些大家比较常用的一些命令，当然我们有时候要记忆的东西太多了，记不住有些命令，你需要做的就是点击收藏按钮，当用的时候就可以方便自己查找了，如果你觉得文本不错，请您点个赞，码字不易，且行且珍惜！</p>
+<p>再小的点赞也是对博主的莫大鼓励！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>adb</tag>
       </tags>
   </entry>
   <entry>
@@ -48020,32 +48239,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android 点亮屏幕并解锁</title>
-    <url>/2017/09/24/201709242408/</url>
-    <content><![CDATA[<blockquote>
-<p>需求：现在在做一个app要求有唤醒屏幕并解锁的需求，参考了网上的许多的博客，感觉前篇一律，有的手机上好使，在有的手机上不好使，参考了微信的视频呼叫唤醒屏幕，可以点亮手机屏幕，对于有上滑手势解锁的手机只能点亮屏幕不能解锁屏幕，后来经过尝试，当前应用中有一个<strong>锁屏弹起界面</strong> 的权限，默认是关闭的，打开这个权限之后就可以点亮屏幕并弹出界面了(有上滑手势解锁的手机)，后台经过尝试现在可以点亮屏幕并解锁了…</p>
-</blockquote>
-<p>##代码如下：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">    * 唤醒手机屏幕并解锁</span><br><span class="line">    */</span><br><span class="line">   public static void wakeUpAndUnlock() &#123;</span><br><span class="line">       // 获取电源管理器对象</span><br><span class="line">       PowerManager pm = (PowerManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(Context.POWER_SERVICE);</span><br><span class="line">       boolean screenOn = pm.isScreenOn();</span><br><span class="line">       if (!screenOn) &#123;</span><br><span class="line">           // 获取PowerManager.WakeLock对象,后面的参数|表示同时传入两个值,最后的是LogCat里用的Tag</span><br><span class="line">           PowerManager.WakeLock wl = pm.newWakeLock(</span><br><span class="line">                   PowerManager.ACQUIRE_CAUSES_WAKEUP |</span><br><span class="line">                           PowerManager.SCREEN_BRIGHT_WAKE_LOCK, &quot;bright&quot;);</span><br><span class="line">           wl.acquire(10000); // 点亮屏幕</span><br><span class="line">           wl.release(); // 释放</span><br><span class="line">       &#125;</span><br><span class="line">       // 屏幕解锁</span><br><span class="line">       KeyguardManager keyguardManager = (KeyguardManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(KEYGUARD_SERVICE);</span><br><span class="line">       KeyguardManager.KeyguardLock keyguardLock = keyguardManager.newKeyguardLock(&quot;unLock&quot;);</span><br><span class="line">       // 屏幕锁定</span><br><span class="line">       keyguardLock.reenableKeyguard();</span><br><span class="line">       keyguardLock.disableKeyguard(); // 解锁</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>
-
-<p>注意：好多写法都是<code>wl.acquire()</code> 这样写的，在有的手机上不好使，后来我这样写<code>wl.acquire(10000); // 点亮屏幕</code>然后就好使了，我的理解是这样的：是不是时间太短了，刚唤醒屏幕就释放掉了会有问题，由于水平有限不对的地方请指出。</p>
-<p>测试机型：xiaomi 5, OPPO R9s plus.</p>
-<p>其他机型请自测。</p>
-<p>##不要忘了添加如下权限</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;uses-permission android:name=&quot;android.permission.WAKE_LOCK&quot; /&gt;</span><br><span class="line">   &lt;uses-permission android:name=&quot;android.permission.DISABLE_KEYGUARD&quot; /&gt;</span><br></pre></td></tr></table></figure>
-
-<p>Thanks.</p>
-<p>参考文章：<a href="http://blog.csdn.net/glen1943/article/details/8671793">http://blog.csdn.net/glen1943/article/details/8671793</a></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 截屏的几种实现</title>
     <url>/2017/09/24/201709242409/</url>
     <content><![CDATA[<p>##方式一</p>
@@ -48104,6 +48297,32 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>GitHub</tag>
         <tag>Android</tag>
         <tag>软键盘</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 点亮屏幕并解锁</title>
+    <url>/2017/09/24/201709242408/</url>
+    <content><![CDATA[<blockquote>
+<p>需求：现在在做一个app要求有唤醒屏幕并解锁的需求，参考了网上的许多的博客，感觉前篇一律，有的手机上好使，在有的手机上不好使，参考了微信的视频呼叫唤醒屏幕，可以点亮手机屏幕，对于有上滑手势解锁的手机只能点亮屏幕不能解锁屏幕，后来经过尝试，当前应用中有一个<strong>锁屏弹起界面</strong> 的权限，默认是关闭的，打开这个权限之后就可以点亮屏幕并弹出界面了(有上滑手势解锁的手机)，后台经过尝试现在可以点亮屏幕并解锁了…</p>
+</blockquote>
+<p>##代码如下：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">    * 唤醒手机屏幕并解锁</span><br><span class="line">    */</span><br><span class="line">   public static void wakeUpAndUnlock() &#123;</span><br><span class="line">       // 获取电源管理器对象</span><br><span class="line">       PowerManager pm = (PowerManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(Context.POWER_SERVICE);</span><br><span class="line">       boolean screenOn = pm.isScreenOn();</span><br><span class="line">       if (!screenOn) &#123;</span><br><span class="line">           // 获取PowerManager.WakeLock对象,后面的参数|表示同时传入两个值,最后的是LogCat里用的Tag</span><br><span class="line">           PowerManager.WakeLock wl = pm.newWakeLock(</span><br><span class="line">                   PowerManager.ACQUIRE_CAUSES_WAKEUP |</span><br><span class="line">                           PowerManager.SCREEN_BRIGHT_WAKE_LOCK, &quot;bright&quot;);</span><br><span class="line">           wl.acquire(10000); // 点亮屏幕</span><br><span class="line">           wl.release(); // 释放</span><br><span class="line">       &#125;</span><br><span class="line">       // 屏幕解锁</span><br><span class="line">       KeyguardManager keyguardManager = (KeyguardManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(KEYGUARD_SERVICE);</span><br><span class="line">       KeyguardManager.KeyguardLock keyguardLock = keyguardManager.newKeyguardLock(&quot;unLock&quot;);</span><br><span class="line">       // 屏幕锁定</span><br><span class="line">       keyguardLock.reenableKeyguard();</span><br><span class="line">       keyguardLock.disableKeyguard(); // 解锁</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>
+
+<p>注意：好多写法都是<code>wl.acquire()</code> 这样写的，在有的手机上不好使，后来我这样写<code>wl.acquire(10000); // 点亮屏幕</code>然后就好使了，我的理解是这样的：是不是时间太短了，刚唤醒屏幕就释放掉了会有问题，由于水平有限不对的地方请指出。</p>
+<p>测试机型：xiaomi 5, OPPO R9s plus.</p>
+<p>其他机型请自测。</p>
+<p>##不要忘了添加如下权限</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;uses-permission android:name=&quot;android.permission.WAKE_LOCK&quot; /&gt;</span><br><span class="line">   &lt;uses-permission android:name=&quot;android.permission.DISABLE_KEYGUARD&quot; /&gt;</span><br></pre></td></tr></table></figure>
+
+<p>Thanks.</p>
+<p>参考文章：<a href="http://blog.csdn.net/glen1943/article/details/8671793">http://blog.csdn.net/glen1943/article/details/8671793</a></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android</tag>
       </tags>
   </entry>
   <entry>

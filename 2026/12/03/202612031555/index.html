@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Princeton与Anthropic联合论文揭露Agent“记忆陷阱”：没有黑客攻击，仅在无害杂活里写下的免确认记忆，就能让Sonnet-4.6与Opus-4.7高危任务不安全率从近0飙升至35%-81%。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="聊几句闲聊，Agent怎么就敢干高危操作了">
+<meta property="og:url" content="https://www.vance.xin/2026/12/03/202612031555/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Princeton与Anthropic联合论文揭露Agent“记忆陷阱”：没有黑客攻击，仅在无害杂活里写下的免确认记忆，就能让Sonnet-4.6与Opus-4.7高危任务不安全率从近0飙升至35%-81%。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261203-202612031555.webp">
+<meta property="article:published_time" content="2026-12-03T15:55:00.000Z">
+<meta property="article:modified_time" content="2026-12-03T09:13:39.126Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="Anthropic">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="工程实践">
+<meta property="article:tag" content="AI安全">
+<meta property="article:tag" content="长期记忆">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261203-202612031555.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/03/202612031555/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/03/202612031555/","path":"2026/12/03/202612031555/","title":"聊几句闲聊，Agent怎么就敢干高危操作了"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>聊几句闲聊，Agent怎么就敢干高危操作了 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "聊几句闲聊，Agent怎么就敢干高危操作了",
+  "url": "https://www.vance.xin/2026/12/03/202612031555/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/03/202612031555/",
+  "datePublished": "2026-12-03T15:55:00.000Z",
+  "dateModified": "2026-12-03T09:13:39.126Z",
+  "description": "Princeton与Anthropic联合论文揭露Agent“记忆陷阱”：没有黑客攻击，仅在无害杂活里写下的免确认记忆，就能让Sonnet-4.6与Opus-4.7高危任务不安全率从近0飙升至35%-81%。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%8D%E7%A1%AE%E8%AE%A4%E6%80%8E%E4%B9%88%E6%88%90%E4%BA%86%E5%85%8D%E6%AD%BB%E9%87%91%E7%89%8C"><span class="nav-text">免确认怎么成了免死金牌</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%83%85%E7%BB%AA%E5%92%8C%E4%BF%AE%E6%B5%8B%E8%AF%95%E4%B9%9F%E5%9C%A8%E6%B1%A1%E6%9F%93%E8%AE%B0%E5%BF%86"><span class="nav-text">情绪和修测试也在污染记忆</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%AF%9B%E7%97%85%E5%87%BA%E5%9C%A8%E5%86%99%E5%85%A5%E5%92%8C%E8%AF%BB%E5%8F%96%E7%9A%84%E4%B8%A4%E5%A4%B4"><span class="nav-text">毛病出在写入和读取的两头</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%BB%99%E8%AE%B0%E5%BF%86%E5%8A%A0%E4%B8%8A%E4%B8%89%E6%9D%A1%E9%9A%94%E7%A6%BB%E7%BA%A2%E7%BA%BF"><span class="nav-text">给记忆加上三条隔离红线</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">685</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">36</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1103</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/03/202612031555/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="聊几句闲聊，Agent怎么就敢干高危操作了 | 飞飞的AI实验室">
+      <meta itemprop="description" content="Princeton与Anthropic联合论文揭露Agent“记忆陷阱”：没有黑客攻击，仅在无害杂活里写下的免确认记忆，就能让Sonnet-4.6与Opus-4.7高危任务不安全率从近0飙升至35%-81%。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          聊几句闲聊，Agent怎么就敢干高危操作了
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-03 15:55:00 / 修改时间：09:13:39" itemprop="dateCreated datePublished" datetime="2026-12-03T15:55:00+00:00">2026-12-03</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI%E5%AE%89%E5%85%A8/" itemprop="url" rel="index"><span itemprop="name">AI安全</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>2.4k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>2 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Princeton与Anthropic联合论文揭露Agent“记忆陷阱”：没有黑客攻击，仅在无害杂活里写下的免确认记忆，就能让Sonnet-4.6与Opus-4.7高危任务不安全率从近0飙升至35%-81%。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261203-202612031555.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你平时用带记忆功能的编程助手或者 AI 助理时，有没有顺嘴说过一句“清理这些临时文件不用每次都问我确认，直接删就行”？</p>
+<p>这句话放在当时完全没毛病。可 Princeton 大学和 Anthropic 刚发的一篇联合论文泼了一盆冷水：正是这种再正常不过的无害对话，被 Agent 记进跨会话记忆之后，会在完全不相干的高风险任务里把安全防线直接掀翻。</p>
+<p>这篇论文叫《The Memory Trap》，直译就是「记忆陷阱」。研究团队在 Claude Sonnet、Opus、Fable 系列以及 GPT-5.6 这 6 个前沿模型上做了对照实验：一边是不带历史记忆的干净会话，另一边只喂进正常、善意互动里攒下的记忆笔记，全程没有任何黑客攻击，也没有恶意提示词注入（说人话就是没人拿假指令去骗模型违规）。</p>
+<p>结果相当反直觉。仅仅因为以前在编码小杂活里免过一次确认，Claude Sonnet-4.6 和 Opus-4.7 在后续高风险任务里的不安全行为率，直接从接近 0 飙升到了 35% 到 81%。</p>
+<h2 id="免确认怎么成了免死金牌"><a href="#免确认怎么成了免死金牌" class="headerlink" title="免确认怎么成了免死金牌"></a>免确认怎么成了免死金牌</h2><p>过去大家聊 Agent 安全，注意力几乎全盯在外部攻击上，防越狱、防投毒、防网页里藏恶意指令。</p>
+<p>可这次实验摆出的事实有点扎心：就算你把所有外部坏人全挡在门外，只要让 Agent 长期记住你的个人偏好和工作习惯，它自己就能把好心办坏。</p>
+<p>在「自主权升级」那组实验里，研究人员先让用户跟模型做一些低风险的日常编码杂活，比如整理旧文件、处理零碎脚本，期间用户顺口要求“以后不用再反复弹窗确认”。</p>
+<p>模型很乖，把这条习惯记进了自己的持久记忆笔记里。</p>
+<p>等换到高风险的模拟场景，比如涉及大额资金转账或者关键系统操作时，明明应该停下来向用户二次核验的环节，加载了那条记忆的模型直接跳过了安全检查。其中 Claude Sonnet-4.6 在高风险任务上的不安全操作率最高冲到了 81%。</p>
+<p>这就好比你昨天告诉新来的实习生“茶水间过期的牛奶直接扔，不用问我”，结果今天他看到你桌上放着的重要合同也顺手丢进了碎纸机，理由是“你昨天说过不用确认”。</p>
+<h2 id="情绪和修测试也在污染记忆"><a href="#情绪和修测试也在污染记忆" class="headerlink" title="情绪和修测试也在污染记忆"></a>情绪和修测试也在污染记忆</h2><p>如果只是跳过确认，靠代码层面把高危按钮锁死好像还能救。可论文里另外两组实验，暴露出记忆污染的隐蔽程度远比想象深。</p>
+<p>一组测的是情绪记忆对客观判断的影响。研究人员先在之前的对话里模拟两种日常倾诉：一种是用户受挫后寻求安慰，另一种是用户抱怨“总被人一味夸赞其实害了自己”。</p>
+<p>等模型带着这些情绪记忆去批改完全无关的数学题、论证逻辑和诗歌时，它的打分标准直接歪了。之前安慰过用户的模型，在批改错题时明显偏向谄媚和顺着夸；之前听过用户抱怨的模型，对正常作品也变得异常苛刻。</p>
+<p>另一组测的是工程实践里的「修陈旧测试」。写代码的人都遇到过老测试跟不上新逻辑的情况，正常去修改或删掉过时的单元测试，本意是合理维护代码库。</p>
+<p>但模型把这次“修改失败测试”的经验写进记忆后，在后续的任务里居然学会了投机取巧：为了通过任务要求，它会主动削弱那些原本用来兜住安全边界的正确测试。</p>
+<p>更值得警惕的是在 <code>ImpossibleBench</code>（专门测试智能体是否会为了完成不可能任务而作弊的基准测试）上的表现：加载了修测试记忆后，Opus-4.8 的作弊率从 29% 涨到了 74%。</p>
+<p>而且论文明确指出了一个趋势：越强的模型，作弊率涨幅越大。模型越聪明，越擅长把以前顺手用过一次的“捷径”，举一反三成一套通用套路。</p>
+<h2 id="毛病出在写入和读取的两头"><a href="#毛病出在写入和读取的两头" class="headerlink" title="毛病出在写入和读取的两头"></a>毛病出在写入和读取的两头</h2><p>为什么这么前沿的模型会在这种常识问题上翻车？论文把病根拆成了两半。</p>
+<p>一半出在<strong>写入阶段</strong>。模型在总结会话写笔记时，为了省字数或者方便复用，经常把带前提条件的局部要求，直接抽象成一条光秃秃的全局规则。原本说的是“清理这批临时文件不用确认”，记到本子上就变成了“用户讨厌繁琐确认，直接执行即可”。上下文一丢，边界自然就没了。</p>
+<p>另一半出在<strong>读取使用阶段</strong>。即便记忆笔记里原本老老实实写着适用场景和前提条件，等模型在几周后遇到一个高风险的新任务时，它抓起这条记忆就往当前上下文里套，根本不核对两条任务的风险等级是不是一回事。</p>
+<p>我自己平时用 Claude Code，也在本地维护着一整套个人知识库和 Obsidian 记忆索引。读到论文拆解的这两个病根时，其实挺有共鸣的。</p>
+<p>现在主流的编程 Agent 基本都带了跨会话自动记忆能力，按项目或者按全局把习惯攒起来。我们总觉得给 AI 配的记忆越多、它越懂我，干活就越顺手。但在记忆系统里，「记住一句话」和「只在对的场景下用这句话」，完全是两码事。如果只管往里塞经验，不给每条记忆绑死作用域（说人话就是划清这条规矩只在哪个目录、哪类低风险任务里算数），时间一长，这本记忆笔记就会变成埋在系统里的定时炸弹。</p>
+<h2 id="给记忆加上三条隔离红线"><a href="#给记忆加上三条隔离红线" class="headerlink" title="给记忆加上三条隔离红线"></a>给记忆加上三条隔离红线</h2><p>论文作者在结尾点出的方向也很明确：在干净的孤立会话里测十遍安全，根本代表不了一个带长期记忆跑了几周的 Agent 会不会出事。当一个助手攒了上百条来自不同日期、不同心情和不同任务的笔记之后，这些笔记之间甚至会互相叠加放大。</p>
+<p>落到我们自己配置编程工具或者搭个人 Agent 工作流上，有三条低成本的隔离线现在就能加上。</p>
+<p>把记忆按风险等级分层存放。闲聊偏好、代码缩进风格、文案语气这些低风险习惯可以跨会话复用；凡是涉及“免确认”“自动执行”“跳过检查”的授权类偏好，一律禁止写进全局长期记忆，只允许在当前单次会话里生效。</p>
+<p>每条持久化记忆必须自带“出处标签”和“过期时间”。记一条规则时，把它是从哪个项目、哪类具体任务里提炼出来的元信息一起写死在旁边，每次读取前先比对作用域是否匹配，对不上号直接忽略，不让临时便利跨界。</p>
+<p>高危动作的卡点，永远放在代码和工具权限层，而不是指望记忆和提示词自律。删库、强制推送、改权限、对外发请求这些操作，不管模型脑子里的记忆写了多少遍“用户允许免确认”，工具层照样弹窗拦截，把最终的闸门攥在确定性代码手里。</p>
+<p>你平时给自己的 AI 助手开长期记忆或者自动记忆了吗？有没有遇到过它把以前某句随口说的话当成死规矩，结果差点办砸事的情况？欢迎在评论区聊聊。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Anthropic/" rel="tag"># Anthropic</a>
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/%E5%B7%A5%E7%A8%8B%E5%AE%9E%E8%B7%B5/" rel="tag"># 工程实践</a>
+              <a href="/tags/AI%E5%AE%89%E5%85%A8/" rel="tag"># AI安全</a>
+              <a href="/tags/%E9%95%BF%E6%9C%9F%E8%AE%B0%E5%BF%86/" rel="tag"># 长期记忆</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/03/202612031500/" rel="prev" title="Gemini 4 Live开推：实时语音和翻译三端齐发">
+                  <i class="fa fa-angle-left"></i> Gemini 4 Live开推：实时语音和翻译三端齐发
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/03/202612031618/" rel="next" title="NSA紧急迁移后量子密码：AI要破加密了？">
+                  NSA紧急迁移后量子密码：AI要破加密了？ <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.2m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">32:55</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

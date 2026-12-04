@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="OpenRouter实测4种Agent跨会话记忆方案：摘要笔记用不到1%的Token追平全量历史，避开100K阶梯涨价；而追加式JSON日志反而垫底，跨会话计数得交给数据库工具。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="不到1%Token追平全量历史：Agent记忆4种方案实测">
+<meta property="og:url" content="https://www.vance.xin/2026/12/04/202612040912/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="OpenRouter实测4种Agent跨会话记忆方案：摘要笔记用不到1%的Token追平全量历史，避开100K阶梯涨价；而追加式JSON日志反而垫底，跨会话计数得交给数据库工具。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261204-agent-memory-4-designs.webp">
+<meta property="article:published_time" content="2026-12-04T09:12:00.000Z">
+<meta property="article:modified_time" content="2026-12-04T08:49:18.506Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="AI">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="OpenRouter">
+<meta property="article:tag" content="长期记忆">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261204-agent-memory-4-designs.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/04/202612040912/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/04/202612040912/","path":"2026/12/04/202612040912/","title":"不到1%Token追平全量历史：Agent记忆4种方案实测"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>不到1%Token追平全量历史：Agent记忆4种方案实测 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "不到1%Token追平全量历史：Agent记忆4种方案实测",
+  "url": "https://www.vance.xin/2026/12/04/202612040912/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/04/202612040912/",
+  "datePublished": "2026-12-04T09:12:00.000Z",
+  "dateModified": "2026-12-04T08:49:18.506Z",
+  "description": "OpenRouter实测4种Agent跨会话记忆方案：摘要笔记用不到1%的Token追平全量历史，避开100K阶梯涨价；而追加式JSON日志反而垫底，跨会话计数得交给数据库工具。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#12%E4%B8%AA%E4%BC%9A%E8%AF%9D%E9%87%8C%E5%88%B0%E5%BA%95%E6%B5%8B%E4%BA%86%E4%BB%80%E4%B9%88"><span class="nav-text">12个会话里到底测了什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#4%E7%A7%8D%E6%96%B9%E6%A1%88%E7%9A%84%E8%B4%A6%E5%8D%95%E5%92%8C%E5%BE%97%E5%88%86%E5%8F%8D%E5%B7%AE"><span class="nav-text">4种方案的账单和得分反差</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#JSON%E6%97%A5%E5%BF%97%E4%B8%BA%E4%BD%95%E6%8B%BF%E6%9C%80%E4%BD%8E%E5%88%86"><span class="nav-text">JSON日志为何拿最低分</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#Agent%E8%AE%B0%E5%BF%86%E7%9A%844%E6%9D%A1%E5%81%9A%E6%B3%95"><span class="nav-text">Agent记忆的4条做法</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">699</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">44</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1121</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/04/202612040912/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="不到1%Token追平全量历史：Agent记忆4种方案实测 | 飞飞的AI实验室">
+      <meta itemprop="description" content="OpenRouter实测4种Agent跨会话记忆方案：摘要笔记用不到1%的Token追平全量历史，避开100K阶梯涨价；而追加式JSON日志反而垫底，跨会话计数得交给数据库工具。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          不到1%Token追平全量历史：Agent记忆4种方案实测
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-04 09:12:00 / 修改时间：08:49:18" itemprop="dateCreated datePublished" datetime="2026-12-04T09:12:00+00:00">2026-12-04</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI%E5%AE%9E%E8%B7%B5/" itemprop="url" rel="index"><span itemprop="name">AI实践</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">OpenRouter实测4种Agent跨会话记忆方案：摘要笔记用不到1%的Token追平全量历史，避开100K阶梯涨价；而追加式JSON日志反而垫底，跨会话计数得交给数据库工具。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261204-agent-memory-4-designs.webp" alt="不到1%Token追平全量历史：Agent记忆4种方案实测"></p>
+<p>Hello，我是飞飞。</p>
+<p>你给自己的编程助手或个人 Agent 加跨会话记忆时，是不是也顺手把历史对话全塞进上下文里过？直觉上总觉得，现在模型动辄支持几十万上百万上下文，把过去聊过的原封不动喂回去，信息最全，肯定最稳。</p>
+<p>OpenRouter 在 2026 年 12 月 4 日发的一份实测，直接把这种直觉打穿了。他们用 12 个合成编程会话、8 个精确问答，在 Claude Haiku 5.5、GPT-6 Luna 和 DeepSeek V4.1 Flash 三款模型上对比了 4 种主流记忆方案。结果挺反常识：全量历史每次请求中位送出 97,341 个 Token，最终拿了 46 分（满分 48）；而每次只往系统提示词里塞 639 个 Token 的“摘要笔记”方案，直接拿了 47 分。</p>
+<p>用不到 1% 的 Token，追平甚至反超了全量历史。</p>
+<h2 id="12个会话里到底测了什么"><a href="#12个会话里到底测了什么" class="headerlink" title="12个会话里到底测了什么"></a>12个会话里到底测了什么</h2><p>怕一两个简单问答测不出真差距，OpenRouter 这套基准设计得挺贴近日常写代码的。</p>
+<p>他们生成了两套随机种子的 12 个连续会话，每个会话包含 24 组普通编程问答，总文本量大约 34.5 万字符，按不同分词器算在 9.5 万到 13 万 Token 之间。在这些日常对话中间，实验人员在固定位置埋了 19 条需要记住的信息、变更和干扰项。</p>
+<p>比如一条长期不变的偏好：“这个仓库只用 pnpm，别用 npm 或 yarn”；一条仓库纪律：“永远不要直接推 main，要向 develop 提 PR”；还有一次性配置，像是测试库主机名 <code>pg-stg-07.internal</code> 和端口 6543。更刁钻的是中途变更和干扰项：第 3 个会话测试框架从 Jest 换成了 Vitest，第 7 个会话开发者从里斯本搬到了柏林；中间还埋了 3 次测试环境构建内存溢出（OOM）导致的部署失败，外加 1 次生产环境的失败作为干扰。</p>
+<p>测试一共跑了 5 组对比（无记忆基线加上 4 种方案），3 个模型各跑 2 个种子，每组 8 道题共 48 次精确匹配打分。模型思考深度统一设成低档位，检索方案用 <code>mongodb/voyage-4</code> 做向量嵌入，每次取最相近的 4 条历史消息并标上会话编号。</p>
+<h2 id="4种方案的账单和得分反差"><a href="#4种方案的账单和得分反差" class="headerlink" title="4种方案的账单和得分反差"></a>4种方案的账单和得分反差</h2><p>先承认一件事，如果你只是自己偶尔用一两次，对话总共也就十几轮，全量历史确实最省心，不用写任何额外代码。但只要会话次数一多，账单和效果的反差就会立刻拉出来。</p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>48题总得分</th>
+<th>中位输入Token</th>
+<th>单次8问请求成本</th>
+<th>中位耗时</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>无记忆基线</td>
+<td>0 &#x2F; 48</td>
+<td>261</td>
+<td>$0.00007 – $0.00021</td>
+<td>2.4 秒</td>
+</tr>
+<tr>
+<td>全量历史</td>
+<td>46 &#x2F; 48</td>
+<td>97,341</td>
+<td>$0.012 – $0.066</td>
+<td>4.9 秒</td>
+</tr>
+<tr>
+<td>摘要笔记</td>
+<td>47 &#x2F; 48</td>
+<td>639</td>
+<td>$0.00011 – $0.00037</td>
+<td>3.6 秒</td>
+</tr>
+<tr>
+<td>向量检索</td>
+<td>47 &#x2F; 48</td>
+<td>785</td>
+<td>$0.00018 – $0.00051</td>
+<td>3.0 秒</td>
+</tr>
+<tr>
+<td>笔记+检索</td>
+<td>47 &#x2F; 48</td>
+<td>1,163</td>
+<td>$0.00013 – $0.00043</td>
+<td>3.6 秒</td>
+</tr>
+</tbody></table>
+<p>从结果看，46 分和 47 分在 48 道题里只差 1 分，属于正常波动，三种轻量化方案的记忆准确率和全量历史完全在一个梯队。所有的方案都准确答出了长期偏好、技术栈变更、搬家城市、主机名和上线日期。</p>
+<p>真正的鸿沟在 Token 体积和费用上。全量历史的中位输入是摘要笔记的 150 多倍，每次请求都要重新为前面 12 个会话的废话付钱。更隐蔽的是模型厂商的阶梯计价陷阱：同一份 34.5 万字符的历史，在 GPT-6 Luna 和 DeepSeek V4.1 Flash 里大约是 9.5 万 Token，到了 Claude Haiku 5.5 的分词器里变成了约 13 万 Token，刚好跨过 10 万 Token 的门槛，输入单价直接从每百万 Token 0.1 美元跳涨到 0.5 美元，翻了 5 倍。在所有方案里，只有全量历史踩中了这条涨价线。</p>
+<p>有人可能会问，摘要笔记每次会话结束都要让模型重写一遍记忆文件，这笔后台开销不算钱吗？OpenRouter 也算了这笔账：重写一次大约 $0.001 到 $0.003，12 个会话累计重写成本在 $0.015 到 $0.031 之间，跟全量历史到了第 13 个会话时单次请求的费用差不多。</p>
+<h2 id="JSON日志为何拿最低分"><a href="#JSON日志为何拿最低分" class="headerlink" title="JSON日志为何拿最低分"></a>JSON日志为何拿最低分</h2><p>整个实验里最让我意外的，是“跨会话计数”这道题：测试环境一共部署失败了几次？正确答案是 3 次。全量 30 次带记忆的运行里，这道题只对了 22 次。</p>
+<p>全量历史和单纯检索都容易翻车，GPT-6 Luna 和 DeepSeek V4.1 Flash 在第二个种子里都被干扰项带偏，把那 1 次生产环境失败也算了进去，答成了 4 次。摘要笔记的毛病则刚好相反，模型在重写时把数字给丢了，笔记里只写了“测试环境有过 OOM 失败报告”，只能回答“未知”。只有“笔记+检索”组合在 6 次运行里全对。</p>
+<p>为了修掉这个计数短板，OpenRouter 团队专门加测了第 6 种方案：让模型维护一个三段式结构化 JSON 记忆文件，分别存当前事实、规则、以及只能追加不能合并的“事件日志”。按理说，结构化追加日志应该最适合数数吧？</p>
+<p>结果这套 JSON 方案只拿了 43 分（满分 48），比纯文本摘要还要低，计数题 6 次只对了 2 次，模型分别答出了 2、1、4 和“未知（至少记录了 2 次）”。原因很现实：12 个会话下来，事件列表膨胀到了 24 到 79 条，中位输入拉高到 3,297 个 Token，写日志的后台成本涨到 $0.017 到 $0.060，而且模型每次记录同类故障的字段和写法根本不统一，真要数数的时候自己先晕了。</p>
+<h2 id="Agent记忆的4条做法"><a href="#Agent记忆的4条做法" class="headerlink" title="Agent记忆的4条做法"></a>Agent记忆的4条做法</h2><p>我自己业余也在搭个人的 AI Brain 记忆基础设施，拿 Obsidian 当唯一数据源，用 pgvector 存向量索引，对话模型和嵌入模型也是拆开配的。看到 OpenRouter 这组实测数据，很多工程上的取舍一下就透亮了：Agent 记忆就像整理随身便签和档案柜，不能什么都往兜里塞，也不能指望靠模型脑子记账。</p>
+<p>如果你想从头搭一套扛得住多轮会话的记忆系统，这 4 条做法可以直接抄作业：</p>
+<ol>
+<li><strong>从摘要笔记起步，但要管住字数和替换规则</strong>。每次会话结束用便宜的小模型重写一份简短的笔记，放进下一次的系统提示词。提示词里必须明确写上“新事实直接覆盖旧事实，不要新旧并存”，这样工具链从 Jest 换到 Vitest 时才不会精神分裂。OpenRouter 限定 250 词以内，模型实际经常写到 170 到 340 词，代码里最好加一道长度检查。</li>
+<li><strong>需要精确细节再加向量检索</strong>。摘要天生会抹掉具体的主机名、端口号、报错原文和日期。当你的场景经常要回查老对话里的精确字符串时，把历史消息切块嵌入存进向量库，检索结果注入提示词时一定要带上会话编号或日期标签，方便模型判断哪条最新。同时记得把检索出的历史消息隔离成不可信的上下文数据，防止旧对话里的工具输出被当成系统指令执行。</li>
+<li><strong>把所有计数和统计移出模型记忆</strong>。别让 LLM 在文本里数“失败了几次”或者“发过几篇文章”，哪怕用结构化 JSON 让它自己记也会漏、会重。只要涉及需要加总、计数的业务事件，直接由应用代码写进数据库表，给 Agent 暴露一个查询工具就行。</li>
+<li><strong>单次运行状态和跨会话记忆分开存</strong>。跑长任务中途崩溃、重启或等人工审批时，需要恢复的是当次运行的完整对话状态；而开启一个新会话时，只需要加载跨会话的摘要笔记。把这两份存储解耦，才不会把一次任务的中间废话永久带进以后的每次对话里。</li>
+</ol>
+<p>回过头看，很多人一上来就想上复杂的知识图谱或者全量上下文，其实把“摘要笔记 + 按需检索 + 数据库查账”这三件事拆开各干各的，90% 的日常记忆需求就已经很稳了。</p>
+<p>你平时给 Agent 写记忆模块，用的是哪种方案？有没有被上下文账单或者模型记混旧事坑过？欢迎在评论区聊聊。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/AI/" rel="tag"># AI</a>
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/OpenRouter/" rel="tag"># OpenRouter</a>
+              <a href="/tags/%E9%95%BF%E6%9C%9F%E8%AE%B0%E5%BF%86/" rel="tag"># 长期记忆</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/03/202612031850/" rel="prev" title="OpenRouter实测354个模型：调对缓存降本72%">
+                  <i class="fa fa-angle-left"></i> OpenRouter实测354个模型：调对缓存降本72%
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/04/202612040938/" rel="next" title="44万亿Token实测：Claude Code居首，换模型更省">
+                  44万亿Token实测：Claude Code居首，换模型更省 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.2m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">33:32</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

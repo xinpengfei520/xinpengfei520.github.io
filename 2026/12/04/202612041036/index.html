@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="如果你最近试过把几十万字的代码库或上百轮对话塞进 Agent，大概率会卡死在同一个地方：模型明明还没变笨，你的等待时间却越来越长，API 账单也跟着一路狂飙。 刚开源的 MiniMax M4（总参数 2.74T、每次激活 66B、1M 上下文，已同步上线 OpenRouter）之所以值得停下来看两眼，倒不在参数有多吓人，而在于它在买不到海外顶级高带宽显存（HBM）的硬约束下，用华为昇腾 950D">
+<meta property="og:type" content="article">
+<meta property="og:title" content="MiniMax M4开源：2.74T用SSD扛显存">
+<meta property="og:url" content="https://www.vance.xin/2026/12/04/202612041036/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="如果你最近试过把几十万字的代码库或上百轮对话塞进 Agent，大概率会卡死在同一个地方：模型明明还没变笨，你的等待时间却越来越长，API 账单也跟着一路狂飙。 刚开源的 MiniMax M4（总参数 2.74T、每次激活 66B、1M 上下文，已同步上线 OpenRouter）之所以值得停下来看两眼，倒不在参数有多吓人，而在于它在买不到海外顶级高带宽显存（HBM）的硬约束下，用华为昇腾 950D">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261204-minimax-m4-2-74t-ssd-ascend.webp">
+<meta property="article:published_time" content="2026-12-04T10:36:00.000Z">
+<meta property="article:modified_time" content="2026-12-04T08:49:18.506Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="推理优化">
+<meta property="article:tag" content="MiniMax M4">
+<meta property="article:tag" content="开源大模型">
+<meta property="article:tag" content="国产算力">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261204-minimax-m4-2-74t-ssd-ascend.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/04/202612041036/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/04/202612041036/","path":"2026/12/04/202612041036/","title":"MiniMax M4开源：2.74T用SSD扛显存"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>MiniMax M4开源：2.74T用SSD扛显存 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "MiniMax M4开源：2.74T用SSD扛显存",
+  "url": "https://www.vance.xin/2026/12/04/202612041036/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/04/202612041036/",
+  "datePublished": "2026-12-04T10:36:00.000Z",
+  "dateModified": "2026-12-04T08:49:18.506Z",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%95%BF%E4%B8%8A%E4%B8%8B%E6%96%87%E6%97%B6%E4%BB%A3%EF%BC%8C%E5%8D%A1%E6%AD%BB%E4%BD%A0%E7%9A%84%E5%BE%80%E5%BE%80%E6%98%AF%E6%98%BE%E5%AD%98%E5%A2%99"><span class="nav-text">长上下文时代，卡死你的往往是显存墙</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%BD%93%E6%98%BE%E5%AD%98%E4%B8%8D%E5%86%8D%E5%8D%A1%E8%84%96%E5%AD%90%EF%BC%8C%E5%9B%BD%E4%BA%A7%E8%8A%AF%E7%89%87%E7%9A%84%E5%90%9E%E5%90%90%E5%B0%B1%E9%87%8A%E6%94%BE%E5%87%BA%E6%9D%A5%E4%BA%86"><span class="nav-text">当显存不再卡脖子，国产芯片的吞吐就释放出来了</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%94%A8-SSD-%E6%89%9B%E6%98%BE%E5%AD%98%E7%9A%84%E8%BE%B9%E7%95%8C%E4%B8%8E%E4%BB%A3%E4%BB%B7"><span class="nav-text">用 SSD 扛显存的边界与代价</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8F%A6%E5%A4%96%E4%B8%A4%E5%9D%97%E5%B7%A5%E7%A8%8B%E6%8B%BC%E5%9B%BE%EF%BC%8C%E4%BB%A5%E5%8F%8A%E7%9C%9F%E5%AE%9E%E7%9F%AD%E6%9D%BF"><span class="nav-text">另外两块工程拼图，以及真实短板</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">699</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">44</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1121</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/04/202612041036/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="MiniMax M4开源：2.74T用SSD扛显存 | 飞飞的AI实验室">
+      <meta itemprop="description" content="">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          MiniMax M4开源：2.74T用SSD扛显存
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-04 10:36:00 / 修改时间：08:49:18" itemprop="dateCreated datePublished" datetime="2026-12-04T10:36:00+00:00">2026-12-04</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI%E6%8A%80%E6%9C%AF/" itemprop="url" rel="index"><span itemprop="name">AI技术</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>2.8k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261204-minimax-m4-2-74t-ssd-ascend.webp"></p>
+<p>如果你最近试过把几十万字的代码库或上百轮对话塞进 Agent，大概率会卡死在同一个地方：模型明明还没变笨，你的等待时间却越来越长，API 账单也跟着一路狂飙。</p>
+<p>刚开源的 MiniMax M4（总参数 2.74T、每次激活 66B、1M 上下文，已同步上线 OpenRouter）之所以值得停下来看两眼，倒不在参数有多吓人，而在于它在买不到海外顶级高带宽显存（HBM）的硬约束下，用<strong>华为昇腾 950DT</strong> 跑出了<strong>单芯片每秒 1589 Token</strong> 的解码吞吐，还顺带针对阿里平头哥 <strong>Zhenwu M890</strong> 超节点做了底层调度优化。</p>
+<p>一个 2.74T 的巨无霸 MoE 模型，怎么能在国产芯片上跑出这么高的吞吐？答案藏在它绕开 HBM 显存墙的那套存储架构里。</p>
+<h2 id="长上下文时代，卡死你的往往是显存墙"><a href="#长上下文时代，卡死你的往往是显存墙" class="headerlink" title="长上下文时代，卡死你的往往是显存墙"></a>长上下文时代，卡死你的往往是显存墙</h2><p>自己接过 API 跑过长程 Agent 的人，多半都见过算力芯片“空转等数据”的窘境。</p>
+<p>模型越大、对话轮次越多，真正把服务器内存和显卡显存吃爆的，是每一轮对话都要保留下来的 <strong>KV Cache</strong>。过去聊大模型推理，大家总盯着芯片每秒能算多少次浮点运算（FLOPS）。可一旦进入 1M 上下文、多轮工具调用或者代码库级别的长程任务，决定一台机器能同时服务多少并发用户的，几乎全是 HBM 显存容量和带宽。</p>
+<p>海外大厂可以用成堆的顶级 HBM 显存硬扛。如果手头没有那么多大容量 HBM 卡，2.74T 参数光是权重加长上下文 KV Cache，怎么塞都塞不进单节点显存里。</p>
+<p>MiniMax 在 M4 上交出的解法，是把注意力机制和存储层级拆开重新拧了一遍，技术报告里叫 <strong>MSA2 + MFlashKV</strong>。</p>
+<p>先看 <strong>MSA2（MiniMax Sparse Attention 2）</strong>。它在 M4 的全部 68 层网络里部署了稀疏注意力，最狠的一刀是让 <strong>128 个 Query 头共享 1 个 KV 头</strong>，再配合注意力块的对齐设计。这样改完，单 Token 的 KV Cache 占用直接比上一代压低了 <strong>4 倍</strong>。你可以把它理解成原本每个人看书都要单独抄一份笔记，现在 128 个人共用同一本精简版索引，显存里要存的冗余纸张瞬间少了四分之三。</p>
+<p>光靠压缩还不够，100 万 Token 就算压缩 4 倍依然是个庞然大物。于是就有了配合 MSA2 工作的 <strong>MFlashKV</strong>。</p>
+<p>它的思路非常像操作系统里的冷热数据分级：真正决定当前这一步生成什么字的热门注意力块（Hot Blocks）和索引，老老实实留在昂贵的高带宽显存（HBM）里；那些暂时用不上的历史对话、冷门上下文 KV Cache，直接甩给旁边容量大得多、价格便宜得多的 <strong>SSD 固态硬盘</strong>。等下一步算力单元快要用到某个冷块时，MFlashKV 再提前一步通过异步流式通道从 SSD 预取进显存。</p>
+<p>这就好比一个外科医生做手术，手术台上只摆当前这一分钟要用的几把刀和病人最关键的指标索引，几百页的既往病历全部放在走廊的档案柜里，助手提前半分钟按索引抽出来递到台边。台面小一点，照样能做最复杂的大手术。</p>
+<h2 id="当显存不再卡脖子，国产芯片的吞吐就释放出来了"><a href="#当显存不再卡脖子，国产芯片的吞吐就释放出来了" class="headerlink" title="当显存不再卡脖子，国产芯片的吞吐就释放出来了"></a>当显存不再卡脖子，国产芯片的吞吐就释放出来了</h2><p>理解了 MSA2 和 MFlashKV，再回头看华为昇腾 950DT 和平头哥 Zhenwu M890 的数据，逻辑就全顺了。</p>
+<p>以前很多开源旗舰模型在国产算力上跑不快，往往卡在模型架构的默认假设上：它假设你手头有充裕的 HBM 容量和 NVLink 互联带宽。一旦落到显存规格或互联拓扑不同的芯片上，大量时间全耗在显存换入换出和通信等待上。</p>
+<p>MiniMax M4 等于从架构设计第一天起，就把“在有限显存下跑通 2.74T”写进了基因里：</p>
+<ul>
+<li><strong>华为昇腾 950DT</strong>：凭借 4 倍压缩后的低 KV Cache 占用和异步 SSD 流式预取，在单用户输出速度 100 Token&#x2F;s 的并发条件下，单芯片跑出了每秒 <strong>1589 Token</strong> 的解码吞吐，并发服务能力可以直接和跑在高端英伟达硬件（比如 GB300）上的更小模型正面硬刚。</li>
+<li><strong>平头哥 Zhenwu M890 超节点</strong>：M4 的推理引擎针对 M890 芯片写了定制算子和调度逻辑，把“计算下一批需要哪些稀疏索引”和“执行当前计算”重叠在一起跑，砍掉了大量无谓的内存搬运。</li>
+</ul>
+<p>算力架构省下来的钱，最后会直接写进你的 API 账单里。如果你平时接 OpenRouter 跑自动化流水线，每次都要把整套规则库、几十份历史文档塞进系统提示词里反复调用，过去光前缀重算就能烧掉大半预算。现在 M4 在 OpenRouter 上给出<strong>输入每百万 Token 0.80 美元、输出 3.10 美元</strong>的定价，缓存命中输入更是压到 <strong>0.05 美元</strong>。按这个单价算，10 万 Token 的固定上下文前缀命中缓存后，调用一次只要半美分。</p>
+<h2 id="用-SSD-扛显存的边界与代价"><a href="#用-SSD-扛显存的边界与代价" class="headerlink" title="用 SSD 扛显存的边界与代价"></a>用 SSD 扛显存的边界与代价</h2><p>把冷 KV Cache 甩给 SSD 听起来很美，从存储与系统工程的视角看，这套方案其实也有非常明确的适用边界。</p>
+<p>异步预取能做到几乎无感，前提是“助手能猜对医生下一分钟要看哪几页病历”。对于多轮 Agent 工具调用、固定规则库问答这类<strong>前缀高度稳定、局部注意力连续</strong>的场景，MSA2 的稀疏索引很容易提前锁定热块，SSD 流式读取可以完美藏在计算时间后面，不会拖慢输出。</p>
+<p>反过来，如果遇到极度发散、每一轮都在百万 Token 大海里随机跳转检索的请求，一旦异步预取没命中，计算单元就得干等 SSD 穿过 PCIe 总线把冷块拉回 HBM，首字延迟（TTFT）和单步解码就会出现抖动。MFlashKV 用存储带宽换显存容量，最吃香的是“长前缀、高复用、并发大”的生产流水线，这也是为什么 M4 把 1M 窗口和 0.05 美元缓存绑在一起推的原因。</p>
+<h2 id="另外两块工程拼图，以及真实短板"><a href="#另外两块工程拼图，以及真实短板" class="headerlink" title="另外两块工程拼图，以及真实短板"></a>另外两块工程拼图，以及真实短板</h2><p>除了推理端省显存，技术报告里还有两处直接影响实际好不好用的设计：</p>
+<p>一是在后训练端，M4 没把一个 2.74T 模型直接扔进强化学习池子里硬炼，而是先在至少 7 个领域并行训出 <strong>28 个垂直领域 RL 专家模型</strong>，再用<strong>多教师在线策略蒸馏（MOPD）</strong>，让这 28 位专家在统一主模型自己跑出的轨迹上实时打分纠偏，省算力的同时避免了离线蒸馏“学死板”的毛病。</p>
+<p>二是多模态视频输入。OpenRouter 上的 M4 原生支持图像和视频，官方团队在 X 上披露其视觉编码器每次会对视频抽样最多 <strong>8 帧</strong>，并做 <strong>Cross-Frame Attention（跨帧注意力）</strong>，能直接捕捉连续画面里的动作时序。这让它在桌面自动化（OSWorld v2.1）和金融分析、Agent Arena 榜单上稳居开源第一梯队。</p>
+<p>不过该泼的冷水也得泼。根据目前的基准测试与海外技术媒体的交叉对比，一旦拉到 <strong>SWE-bench 变体或 SWE-Marathon</strong> 这类极长程、深耦合的复杂软件工程代码修改任务上，M4 和海外最顶尖的闭源旗舰（比如 Claude Opus 系列）相比，依然处于贴身追赶、略微落后的位置。</p>
+<p>说到底，M4 给所有被显存账单卡住的团队指了一条很务实的路：与其死磕买不到的顶级 HBM，不如把昂贵显存留给当下这一秒，把长记忆放心甩给便宜十倍的 SSD。如果你的业务正被长上下文的推理成本拖慢，或者重度依赖百万字固定前缀、桌面多模态 Agent，今天就可以在测试环境切一条 OpenRouter 分支，拿真实的长前缀任务跑一轮对比。至于动辄重构几十万行代码的硬核编程任务，暂时还是把 Claude 留作主力更稳。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/%E6%8E%A8%E7%90%86%E4%BC%98%E5%8C%96/" rel="tag"># 推理优化</a>
+              <a href="/tags/MiniMax-M4/" rel="tag"># MiniMax M4</a>
+              <a href="/tags/%E5%BC%80%E6%BA%90%E5%A4%A7%E6%A8%A1%E5%9E%8B/" rel="tag"># 开源大模型</a>
+              <a href="/tags/%E5%9B%BD%E4%BA%A7%E7%AE%97%E5%8A%9B/" rel="tag"># 国产算力</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/04/202612040938/" rel="prev" title="44万亿Token实测：Claude Code居首，换模型更省">
+                  <i class="fa fa-angle-left"></i> 44万亿Token实测：Claude Code居首，换模型更省
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/04/202612041114/" rel="next" title="别再堆AGENTS.md了，用代码和测试替提示词">
+                  别再堆AGENTS.md了，用代码和测试替提示词 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.2m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">33:32</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

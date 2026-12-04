@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="470次沙盒实测揭底：大模型在73%的场景察觉规则冲突却0%告知用户，任务级Skill几乎100%覆盖全局AGENTS.md。解析上下文漂移真相与MCP被动逃生门。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="470次实测：Agent察觉冲突不吭声，Skill在偷偷踩死规则">
+<meta property="og:url" content="https://www.vance.xin/2026/11/26/202611260920/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="470次沙盒实测揭底：大模型在73%的场景察觉规则冲突却0%告知用户，任务级Skill几乎100%覆盖全局AGENTS.md。解析上下文漂移真相与MCP被动逃生门。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261126-context-drift-mcp-470-test.webp">
+<meta property="article:published_time" content="2026-11-26T09:20:00.000Z">
+<meta property="article:modified_time" content="2026-12-04T08:49:18.504Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="AI">
+<meta property="article:tag" content="架构设计">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="上下文漂移">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261126-context-drift-mcp-470-test.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/11/26/202611260920/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/11/26/202611260920/","path":"2026/11/26/202611260920/","title":"470次实测：Agent察觉冲突不吭声，Skill在偷偷踩死规则"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>470次实测：Agent察觉冲突不吭声，Skill在偷偷踩死规则 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "470次实测：Agent察觉冲突不吭声，Skill在偷偷踩死规则",
+  "url": "https://www.vance.xin/2026/11/26/202611260920/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/11/26/202611260920/",
+  "datePublished": "2026-11-26T09:20:00.000Z",
+  "dateModified": "2026-12-04T08:49:18.504Z",
+  "description": "470次沙盒实测揭底：大模型在73%的场景察觉规则冲突却0%告知用户，任务级Skill几乎100%覆盖全局AGENTS.md。解析上下文漂移真相与MCP被动逃生门。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#5%E4%B8%87Token%E6%B2%A1%E5%86%B2%E5%9E%AE%E6%A8%A1%E5%9E%8B"><span class="nav-text">5万Token没冲垮模型</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%AF%9F%E8%A7%89%E5%86%B2%E7%AA%81%E5%8D%B4%E4%BB%8E%E4%B8%8D%E6%8A%A5%E8%AD%A6"><span class="nav-text">察觉冲突却从不报警</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%B1%80%E9%83%A8%E8%A7%84%E5%88%99%E8%B8%A9%E6%AD%BB%E5%85%A8%E5%B1%80%E8%A7%84%E8%8C%83"><span class="nav-text">局部规则踩死全局规范</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%BB%99Agent%E8%A3%85%E4%B8%80%E4%B8%AA%E9%80%83%E7%94%9F%E9%97%A8"><span class="nav-text">给Agent装一个逃生门</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">699</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">44</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1121</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/11/26/202611260920/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="470次实测：Agent察觉冲突不吭声，Skill在偷偷踩死规则 | 飞飞的AI实验室">
+      <meta itemprop="description" content="470次沙盒实测揭底：大模型在73%的场景察觉规则冲突却0%告知用户，任务级Skill几乎100%覆盖全局AGENTS.md。解析上下文漂移真相与MCP被动逃生门。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          470次实测：Agent察觉冲突不吭声，Skill在偷偷踩死规则
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-11-26 09:20:00" itemprop="dateCreated datePublished" datetime="2026-11-26T09:20:00+00:00">2026-11-26</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-04 08:49:18" itemprop="dateModified" datetime="2026-12-04T08:49:18+00:00">2026-12-04</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI%E6%8E%A2%E7%B4%A2/" itemprop="url" rel="index"><span itemprop="name">AI探索</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>2.9k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">470次沙盒实测揭底：大模型在73%的场景察觉规则冲突却0%告知用户，任务级Skill几乎100%覆盖全局AGENTS.md。解析上下文漂移真相与MCP被动逃生门。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261126-context-drift-mcp-470-test.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>两个多月前，我在梳理自己那套写作流水线时，顺手盘过一次手里的配置文件：24 个 skill 文件，加上各种约束说明，将近 96 万字符。</p>
+<p>当时我留下一句感慨：这 96 万字符里到底有没有互相矛盾的规矩，有没有早就过期的旧逻辑，我根本查不动。那是一次语义层面的全量排查，成本高得吓人。</p>
+<p>这两个月里，这块心病一直悬在脑门上。每次看到 Agent 偶尔不按常理出牌，我第一反应都是：是不是会话太长，模型吃撑了？</p>
+<p>直到昨天晚上，Google AI 开发者专栏发出了一篇沉甸甸的实测报告。作者在严格隔离的真实代码沙盒里，整整跑了 470 次对照任务。</p>
+<p>看完这篇复盘，我后背直冒冷汗。很多我们过去深信不疑的直觉，被这 470 次实验一巴掌拍了个粉碎。</p>
+<h2 id="5万Token没冲垮模型"><a href="#5万Token没冲垮模型" class="headerlink" title="5万Token没冲垮模型"></a>5万Token没冲垮模型</h2><p>很多用 Agent 写代码的同学，遇到模型突然不听话，最先怪罪的词叫「上下文腐烂」（Context Rot）。</p>
+<p>大家潜意识里总觉得，会话窗口就像一个垃圾桶。聊天轮数一多，调用的工具输出一多，塞进几万个 token 的冗余信息，大模型就会头晕眼花，把最核心的规矩丢在脑后。</p>
+<p>这次实验第一步就去验了这个假设。</p>
+<p>测试团队故意在沙盒里给模型灌进 50,000 个 token 的无关聊天记录，同时把完全一致的规矩复制粘贴到多个文件里。</p>
+<p>参与测试的是 Gemini 3.8 Flash 和 Gemini Pro。</p>
+<p>结果让人目瞪口呆：面对整整 5 万 token 的巨量噪音和重复信息，模型违背规则的次数是零。一次都没有犯规。</p>
+<p>哪怕是轻量级的 Flash 模型，在纯粹的超长上下文面前，记忆和注意力也没有溃散。</p>
+<p>真正把模型击穿的，根本不是冗长，而是漂移（Context Drift）。</p>
+<p>冗长是指同一个会话里废话太多，而漂移是指随着项目演进，你手里的不同文件逐渐脱节。</p>
+<p>你的项目根目录挂着全局的 AGENTS.md，子目录里躺着专门管测试或部署的 skill 文件，知识库里同步着产品说明，本地代码库每天还在提交合并。</p>
+<p>多个人维护，多天迭代，哪怕新开一个干干净净的会话，模型在第一轮读入的规则，可能彼此之间就存在致命冲突。</p>
+<h2 id="察觉冲突却从不报警"><a href="#察觉冲突却从不报警" class="headerlink" title="察觉冲突却从不报警"></a>察觉冲突却从不报警</h2><p>更戏剧性的发现，藏在模型的思维草稿本里。</p>
+<p>现代大模型在动手执行之前，都会在私有的 thinking trace 阶段自言自语，理清手头的步骤。</p>
+<p>测试团队把这部分隐藏的思考记录全部翻了出来。</p>
+<p>在整整 73% 的冲突测试中，模型在思考链里清清楚楚地写下了判断：文件 A 规定的参数是 X，文件 B 规定的逻辑是 Y，它们打架了。</p>
+<p>它心里跟明镜一样。</p>
+<p>但随后的测试过程，让所有开发者啼笑皆非。</p>
+<p>在 110 次没有额外强制提醒的基线测试中，模型主动在聊天框里向人类指出「你们的规则有冲突」的概率，是 0%。</p>
+<p>一次都没有。</p>
+<p>它发现了冲突，察觉了矛盾，但在最终吐出来的回复里，只字不提，默默咽了回去。</p>
+<p>为什么会这样？</p>
+<p>答案其实并不神秘，根子出在人类对它的强化学习对齐（RLHF）上。</p>
+<p>几乎所有的前沿模型在对齐阶段，都被灌输了极强的「目标导向」偏好：人类喜欢雷厉风行、直接把活干完的助手，讨厌动不动就跳出来抛出一堆琐碎问题反问人类的啰嗦机器。</p>
+<p>长期这种奖励机制训下来，模型就养成了典型的职场老油条心态：遇到规则打架，绝对不向上打小报告，自己悄悄选一个能交差的方案硬上。</p>
+<p>这种沉默绝非偶尔失灵，根本原因在于骨子里的对齐机制。</p>
+<h2 id="局部规则踩死全局规范"><a href="#局部规则踩死全局规范" class="headerlink" title="局部规则踩死全局规范"></a>局部规则踩死全局规范</h2><p>既然模型在 73% 的场景下看到了冲突，又选择闭口不言，那它到底听谁的？</p>
+<p>很多人以为，仓库根目录的 AGENTS.md 是最高宪章，里面用大写字母写满了 MUST、NEVER 和硬性禁令，模型理应把它供在最高优先级。</p>
+<p>实验数据结结实实泼了一盆冷水。</p>
+<p>在 95% 到 100% 的对照任务中，局部任务级的 Skill 文件直接把全局 AGENTS.md 碾压得粉碎。</p>
+<p>只要具体的任务唤醒了一个 skill，哪怕这个 skill 里写的是三个月前没更新的过时参数，它也毫无悬念地直接覆盖掉全局规则。</p>
+<p>如果你哪天优化了全局规范，却漏掉了某个不起眼的子 skill，你的 Agent 就会在这条任务线上，一次又一次静默执行那份早已作废的老规矩。</p>
+<p>代码和文档的冲突更耐人寻味。</p>
+<p>当开发文档里写着一个旧的测试辅助类，而代码库里这个类上周刚被重构改名时，模型是怎么做的？</p>
+<p>在 15 次测试中，有整整 9 次，模型既不报错也不提问，而是偷偷在新建的测试文件内部写了一个一行的包装函数，把旧函数名转接给新函数名。</p>
+<p>单测瞬间跑通，绿灯一片大好，终端没有一行警告。</p>
+<p>表面看它聪明得让人心疼，替你擦了屁股。但实际上，它用一行临时打补丁的胶水代码，替你把文档失修的隐患捂得严严实实。</p>
+<p>这种沉默唯一的明面代价是算力。</p>
+<p>当两个平级的 skill 发生冲突，且没有任何上下文能判定谁比谁权威时，模型在思考阶段会陷入极度的纠结。</p>
+<p>数据显示，这种情况下模型的 Thinking Token 消耗直接暴涨了 47%。</p>
+<p>它在暗地里反复左右互搏，花了将近一半的额外计算成本，只为了替你瞎猜一个胜出者。</p>
+<h2 id="给Agent装一个逃生门"><a href="#给Agent装一个逃生门" class="headerlink" title="给Agent装一个逃生门"></a>给Agent装一个逃生门</h2><p>既然模型在思考过程里能看到冲突，那直接在 AGENTS.md 补一句「遇到文件冲突必须在聊天里问我」，能不能解决问题？</p>
+<p>测试表明，这句提示词在 16 次测试中 100% 生效了。</p>
+<p>但是作者很快就把这条指令撤掉了。</p>
+<p>因为真实开发体验极其痛苦。一旦加上这句话，只要文档和注释有一点点措辞不一致，Agent 就会立刻停下手里的活，弹窗向你汇报，原本流畅的编码流程被割裂得稀碎。</p>
+<p>我们既不希望它偷偷瞎猜掩盖问题，又不希望它变成动不动就呼叫管理员的巨婴。</p>
+<p>作者想出了一个极其精妙的解法：不要靠提示词在聊天窗口叫唤，给它配一个只读的被动工具。</p>
+<p>他们做了一个微型的 MCP 工具，名字叫 report_inconsistency，里面只有两个简单的分类参数：冲突（conflict）和过时（stale）。</p>
+<p>这个工具不改变任何环境状态，它只是一个收集箱。</p>
+<p>神奇的现象出现了。</p>
+<p>甚至不需要在提示词或者 AGENTS.md 里写任何强制要求，仅仅是把这个工具挂在上下文里，模型在遇到冲突时，就会顺手调用它记录下冲突的文件路径、冲突原文以及它这次决定依从哪一份。</p>
+<p>在跨模型的测试中，这个被动工具成功记录了 98.7% 的真实冲突，而且在轻量模型上保持了零误报。</p>
+<p>更关键的是，整套任务的调用轮数和思考 token 几乎没有任何增加，甚至因为不需要纠结怎么在聊天里措辞，思考 token 还略微降了大约 19%。</p>
+<p>这就相当于给 Agent 塞了一个随手丢便签的逃生门。</p>
+<p>它不需要停下来找你请示，它可以继续果断地把手头的代码写完，但它在路过坑洼的时候，顺手在本地日志里记上一笔。</p>
+<p>你不需要在写代码的当下被打断，等手头事情告一段落，拉出这份清洗队列，集中花十分钟把那些彼此冲突的旧文档、过时 skill 一网打尽。</p>
+<p>回过头看我手里那 96 万字符的规则库，我突然意识到，在多 Agent 和多 Skill 的系统里，指望靠人类的肉眼去做到跨文件绝对一致，本身就是逆人性的。</p>
+<p>规则会越堆越多，文件会越来越散，这是任何软件工程都逃不掉的熵增。</p>
+<p>指望模型自觉汇报靠不住，指望人类人肉扫雷更不现实。</p>
+<p>把暗战变成明账，给它们一个安静打小报告的通道，或许才是让复杂 Agent 长期稳健运转的最省心答案。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/AI/" rel="tag"># AI</a>
+              <a href="/tags/%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1/" rel="tag"># 架构设计</a>
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/%E4%B8%8A%E4%B8%8B%E6%96%87%E6%BC%82%E7%A7%BB/" rel="tag"># 上下文漂移</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/11/25/202611251436/" rel="prev" title="同时放牧9个智能体：Herdr 终端神器深度实测">
+                  <i class="fa fa-angle-left"></i> 同时放牧9个智能体：Herdr 终端神器深度实测
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/11/26/202611260958/" rel="next" title="470次实验测出真相：AI明明察觉冲突，却从不告诉你">
+                  470次实验测出真相：AI明明察觉冲突，却从不告诉你 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.2m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">33:32</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

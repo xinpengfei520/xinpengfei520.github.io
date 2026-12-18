@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Anthropic前向部署团队调研15个项目发现14个卡在基建，数据接入最长耗5个月。本文拆解生产级Agent七层基建、第一周要齐的依赖清单及无需重基建的四类边界。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="别光卷Prompt了：Anthropic揭秘Agent卡在基建">
+<meta property="og:url" content="https://www.vance.xin/2026/12/15/202612151818/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Anthropic前向部署团队调研15个项目发现14个卡在基建，数据接入最长耗5个月。本文拆解生产级Agent七层基建、第一周要齐的依赖清单及无需重基建的四类边界。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261215-202612151818.webp">
+<meta property="article:published_time" content="2026-12-15T18:18:00.000Z">
+<meta property="article:modified_time" content="2026-12-18T07:40:19.491Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="AI Agent">
+<meta property="article:tag" content="MCP">
+<meta property="article:tag" content="Anthropic">
+<meta property="article:tag" content="工程实践">
+<meta property="article:tag" content="评测">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261215-202612151818.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/15/202612151818/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/15/202612151818/","path":"2026/12/15/202612151818/","title":"别光卷Prompt了：Anthropic揭秘Agent卡在基建"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>别光卷Prompt了：Anthropic揭秘Agent卡在基建 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "别光卷Prompt了：Anthropic揭秘Agent卡在基建",
+  "url": "https://www.vance.xin/2026/12/15/202612151818/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/15/202612151818/",
+  "datePublished": "2026-12-15T18:18:00.000Z",
+  "dateModified": "2026-12-18T07:40:19.491Z",
+  "description": "Anthropic前向部署团队调研15个项目发现14个卡在基建，数据接入最长耗5个月。本文拆解生产级Agent七层基建、第一周要齐的依赖清单及无需重基建的四类边界。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%BC%96%E7%A8%8BAgent%E4%B8%BA%E5%95%A5%E8%B7%91%E6%9C%80%E5%BF%AB"><span class="nav-text">编程Agent为啥跑最快</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8E%9F%E5%9E%8B%E8%B7%91%E9%80%9A%E5%92%8C%E4%B8%8A%E7%BA%BF%E4%B9%8B%E9%97%B4%E5%B7%AE%E4%BB%80%E4%B9%88"><span class="nav-text">原型跑通和上线之间差什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E5%85%B3%E4%B8%8D%E8%BF%87%EF%BC%8C%E5%9F%BA%E5%BB%BA%E7%99%BD%E6%90%AD"><span class="nav-text">三关不过，基建白搭</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%BC%80%E5%B7%A5%E7%AC%AC%E4%B8%80%E5%91%A8%E5%85%88%E8%A6%81%E9%BD%90%E8%BF%99%E4%BA%9B"><span class="nav-text">开工第一周先要齐这些</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E5%8E%8B%E6%A0%B9%E4%B8%8D%E7%94%A8%E8%BF%99%E4%B9%88%E9%87%8D"><span class="nav-text">什么时候压根不用这么重</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">741</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1164</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/15/202612151818/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="别光卷Prompt了：Anthropic揭秘Agent卡在基建 | 飞飞的AI实验室">
+      <meta itemprop="description" content="Anthropic前向部署团队调研15个项目发现14个卡在基建，数据接入最长耗5个月。本文拆解生产级Agent七层基建、第一周要齐的依赖清单及无需重基建的四类边界。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          别光卷Prompt了：Anthropic揭秘Agent卡在基建
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-15 18:18:00" itemprop="dateCreated datePublished" datetime="2026-12-15T18:18:00+00:00">2026-12-15</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-18 07:40:19" itemprop="dateModified" datetime="2026-12-18T07:40:19+00:00">2026-12-18</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>2.7k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>2 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Anthropic前向部署团队调研15个项目发现14个卡在基建，数据接入最长耗5个月。本文拆解生产级Agent七层基建、第一周要齐的依赖清单及无需重基建的四类边界。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261215-202612151818.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你是不是也见过这种场面：花两天搓出一个能跑的 Agent 原型，演示现场大家一片叫好，可真要把它塞进日常业务里上线，一拖就是三五个月。上周 Anthropic 刚公开过一份 13 步评测验收清单，12 月 14 日他们的一线前向部署团队又补了一篇长文，直接把话说透了：拖慢 Agent 上线的很少是模型不够聪明，而是你开工前根本没要齐的周边基建。</p>
+<p>他们内部调研了 15 位近期带队做客户部署的前向部署工程师，结果有 14 位表示开工时所需的企业基础设施压根没就绪。有一个项目光是打通数据访问就耗了约 5 个月，另一个项目光等生产级的 MCP（说人话就是让 AI 能调外部工具的插头标准）服务器就花了约 2 个月。两周能写完的提示词，硬生生在工单和审批里干等了半年。</p>
+<h2 id="编程Agent为啥跑最快"><a href="#编程Agent为啥跑最快" class="headerlink" title="编程Agent为啥跑最快"></a>编程Agent为啥跑最快</h2><p>很多人以为编程 Agent 最先爆发，是因为大模型天生擅长写代码。Anthropic 翻了自家公开接口上将近 100 万次工具调用记录，发现将近一半都落在软件工程上，而金融、销售、客服各自只占几个百分点。</p>
+<p>他们给出的解释很扎心：软件团队早就把 Agent 干活需要的三件套备齐了。现成可读的代码仓库、能直接跑命令的运行环境、写好就能验对错的自动化测试，这三样东西研发部门天天在用。可换成财务、客服、供应链这些业务部门，手里既没有标准接口，也没有能随便测的副本数据，更没有现成的判定脚本，每样都得从头找不同团队批。</p>
+<p>我平时做客户端和个人全栈项目时也常碰到这种落差：本地起个服务，接口想怎么调就怎么调；可真要接线上系统，光等接口鉴权和环境隔离就够磨掉大把时间。换到大企业里更明显，数据权限归安全部门，业务库归各自负责人，测试样本还要业务专家抽空标，需求一旦串行排队，工期直接按月往后拖。</p>
+<h2 id="原型跑通和上线之间差什么"><a href="#原型跑通和上线之间差什么" class="headerlink" title="原型跑通和上线之间差什么"></a>原型跑通和上线之间差什么</h2><p>Anthropic 用一个制造业应付账款的假想项目把这事摊开了：这个 Agent 负责核对供应商发票、采购订单和收货单，遇到对不上的异常就去查合同条款，判断是漏单、运费还是重复开票，再给出处理建议。</p>
+<p>听起来不复杂，可评测难度和普通大模型应用完全是两码事。单轮问答只要比对输入和输出；固定工作流按代码路径一步步测就行；到了 Agent 这一层，它要连续调工具、改外部状态，你必须同时备齐可调的工具、工具背后的真实数据，以及事后检查状态到底变了没有的手段。</p>
+<p>基于这个落差，Anthropic 把生产级 Agent 必须凑齐的七层基建栈拆开了。核心目的只有一句：让评测环境和生产环境走同一条路，别让“本地 90 分、线上全抓瞎”的事情发生。</p>
+<h2 id="三关不过，基建白搭"><a href="#三关不过，基建白搭" class="headerlink" title="三关不过，基建白搭"></a>三关不过，基建白搭</h2><p>把这七层按上线顺序理一遍，其实就卡在三道关口上：先能扛住并发，再有真考卷可测，最后才敢放手上线。</p>
+<p><strong>第一关是能扛并发，靠后端接口容量和 MCP 网关兜住。</strong> 企业内部系统当初大多是按人手点击设计的，限流阈值极低。平时财务点一下采购系统没事，可应付账款 Agent 一旦并发查几十张发票、失败还自动重试，瞬间就能把老系统打挂。更麻烦的是多头接入：如果发票、采购、供应商三个系统各连各的，就得做三套鉴权、过三次安全评审、写三套日志。MCP 网关把所有下游系统挡在一个统一认证入口后面，凭证存在公司密钥库里，运行时动态拉取。评测时用测试凭证，请求转去冻结副本；上线换成生产凭证，请求直接打向真实系统，Agent 代码一行不用改。</p>
+<p><strong>第二关是有真考卷，靠冻结数据副本和可观测性平台撑住。</strong> 业务专家很难在白纸上写出一整套规则，但你给他看一条具体报错，他一眼就能指出“这家供应商的小额超重向来是运费”。最省力的办法，是把系统里已结案的历史记录定时复制一份带时间戳的冻结副本，把最终人工处理结果藏起来当考卷；如果数据里混着客户隐私信息，就约定只在客户内网里跑。光有考卷还不够，100 个测试用例各跑 5 轮就是 500 次运行，靠笔记本电脑串行跑不仅慢，换台机器也复现不了，必须打包进统一隔离容器并走公司出口代理。同时，可观测性平台会把每次运行的工具调用、返回内容和对应版本号原样摊在桌面上，方便业务专家直接批注。没有这层轨迹记录有多冤？Anthropic 披露过一个真实案例：有个项目的 Agent 反复判错，摘要永远只报“部分数据不可用”。团队差点以为模型不够聪明，顺着轨迹往下一钻才发现，拉数据的工具每次调用必挂，原因仅仅是输入参数没去掉首尾空格。一行代码就能修好的小 bug，没轨迹记录的话真能让你绕好久弯路。轨迹攒多了，还能让另一套 Agent 自动归纳高频错题生成新考卷，同时留出一小部分考卷不参与训练，防止越改越偏。</p>
+<p><strong>第三关是敢放手上线，靠沙箱评测框架和发布流水线把门。</strong> 底座接稳后，你只需要一条命令，就能把冻结考卷放进沙箱批量批改。关键约束是评测期间所有写操作只记日志、绝不碰真实业务库，确保怎么测都不会弄脏线上数据。等上线之后，每次你改了一行提示词、换了新模型或动了工具参数，发布流水线自动跑一遍回归测试，分数达标才放行，不用再提心吊胆地盲飞。</p>
+<h2 id="开工第一周先要齐这些"><a href="#开工第一周先要齐这些" class="headerlink" title="开工第一周先要齐这些"></a>开工第一周先要齐这些</h2><p>Anthropic 的建议很实在：别等评测跑起来才发现缺胳膊少腿，立项第一周就该把基建请求同步发给对应团队：</p>
+<ul>
+<li>找数据与系统团队：要只读数据、接口限流额度和压测副本；</li>
+<li>找业务方：定好测试格式，先凑出 5 条手工用例就能开工；</li>
+<li>找平台与安全团队：落好 MCP 网关和隔离容器的出口策略；</li>
+<li>找合规团队：提前确认日志留存周期和内网部署要求；</li>
+<li>自己研发团队里：立刻点名一位专门搭评测脚本的工程师。</li>
+</ul>
+<p>他们还顺手划了一条很清楚的责任线：Agent 开发团队管评测框架和监控平台，系统方管接口和容量，安全合规管权限与留存，业务方管考题和专家评审时间。谁欠哪块一目了然，不会上线前互相推诿。</p>
+<h2 id="什么时候压根不用这么重"><a href="#什么时候压根不用这么重" class="headerlink" title="什么时候压根不用这么重"></a>什么时候压根不用这么重</h2><p>话说回来，把这七层全搭完，小团队光看清单就头皮发麻。Anthropic 在文章后半段自己也说得很克制：并不是所有项目一上来都要扛这套重装备。</p>
+<ul>
+<li>还在验证想法值不值得做：直接拿模拟数据最快速度搓一个能点的原型，一个像模像样的演示比十张架构图都有说服力；</li>
+<li>任务只是单次模型调用、不调外部工具：写个脚本配张表格就够测了，没必要搞环境隔离；</li>
+<li>只是让模型读静态文档：直接用现成的智能体产品就行；</li>
+<li>合规风险低、只想快速拿成果：用定时任务或简单工作流照样能解决大半问题。</li>
+</ul>
+<p>原文有句话我觉得很实用：与其一上来就想建一套包打天下的通用平台，不如先挑两三个真有价值的业务场景跑通，拿真实需求倒逼平台长出来。回头看那些动辄卡半年、最后无疾而终的 Agent 项目，多数真不是模型能力不够，而是团队把本该第一周就发出去的基建申请，拖到了演示做完之后的第三个月。</p>
+<p>你现在手头的 Agent，卡在哪一步？</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/AI-Agent/" rel="tag"># AI Agent</a>
+              <a href="/tags/MCP/" rel="tag"># MCP</a>
+              <a href="/tags/Anthropic/" rel="tag"># Anthropic</a>
+              <a href="/tags/%E5%B7%A5%E7%A8%8B%E5%AE%9E%E8%B7%B5/" rel="tag"># 工程实践</a>
+              <a href="/tags/%E8%AF%84%E6%B5%8B/" rel="tag"># 评测</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/15/202612151528/" rel="prev" title="故意留几行让你手写：Claude Code这功能反着来">
+                  <i class="fa fa-angle-left"></i> 故意留几行让你手写：Claude Code这功能反着来
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/16/202612161119/" rel="next" title="千问进国行Apple智能，第三方App只剩两条路">
+                  千问进国行Apple智能，第三方App只剩两条路 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.3m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">35:23</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

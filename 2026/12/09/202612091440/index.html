@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Anthropic实测显示，逐次工具调用评审使单票成本升89%，强制子智能体分工升55%，Claude Code已删除超80%旧系统提示词，开发者该给智能体脚手架做减法了。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="你给Agent加的评审和分工，正把成本拉高89%">
+<meta property="og:url" content="https://www.vance.xin/2026/12/09/202612091440/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Anthropic实测显示，逐次工具调用评审使单票成本升89%，强制子智能体分工升55%，Claude Code已删除超80%旧系统提示词，开发者该给智能体脚手架做减法了。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261209-unhobbling-agent-harnesses.webp">
+<meta property="article:published_time" content="2026-12-09T14:40:00.000Z">
+<meta property="article:modified_time" content="2026-12-18T07:40:19.490Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="提示词工程">
+<meta property="article:tag" content="Claude Code">
+<meta property="article:tag" content="Anthropic">
+<meta property="article:tag" content="工作流">
+<meta property="article:tag" content="Agent">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261209-unhobbling-agent-harnesses.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/09/202612091440/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/09/202612091440/","path":"2026/12/09/202612091440/","title":"你给Agent加的评审和分工，正把成本拉高89%"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>你给Agent加的评审和分工，正把成本拉高89% | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "你给Agent加的评审和分工，正把成本拉高89%",
+  "url": "https://www.vance.xin/2026/12/09/202612091440/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/09/202612091440/",
+  "datePublished": "2026-12-09T14:40:00.000Z",
+  "dateModified": "2026-12-18T07:40:19.490Z",
+  "description": "Anthropic实测显示，逐次工具调用评审使单票成本升89%，强制子智能体分工升55%，Claude Code已删除超80%旧系统提示词，开发者该给智能体脚手架做减法了。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%97%A7%E8%A1%A5%E4%B8%81%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%98%E6%88%90%E6%96%B0%E6%8B%96%E7%B4%AF"><span class="nav-text">旧补丁为什么变成新拖累</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%AE%A1%E5%BE%97%E5%A4%AA%E7%BB%86%E5%8F%8D%E8%80%8C%E6%9B%B4%E8%B4%B5%E6%9B%B4%E6%85%A2"><span class="nav-text">管得太细反而更贵更慢</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%88%AB%E6%8A%8A%E6%A8%A1%E5%9E%8B%E7%9A%84%E7%9C%BC%E7%9D%9B%E8%92%99%E4%B8%8A"><span class="nav-text">别把模型的眼睛蒙上</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BB%8A%E5%A4%A9%E5%B0%B1%E8%83%BD%E5%81%9A%E7%9A%84%E5%9B%9B%E6%AD%A5%E5%87%8F%E6%B3%95"><span class="nav-text">今天就能做的四步减法</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">741</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1164</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/09/202612091440/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="你给Agent加的评审和分工，正把成本拉高89% | 飞飞的AI实验室">
+      <meta itemprop="description" content="Anthropic实测显示，逐次工具调用评审使单票成本升89%，强制子智能体分工升55%，Claude Code已删除超80%旧系统提示词，开发者该给智能体脚手架做减法了。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          你给Agent加的评审和分工，正把成本拉高89%
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-09 14:40:00" itemprop="dateCreated datePublished" datetime="2026-12-09T14:40:00+00:00">2026-12-09</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-18 07:40:19" itemprop="dateModified" datetime="2026-12-18T07:40:19+00:00">2026-12-18</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Anthropic实测显示，逐次工具调用评审使单票成本升89%，强制子智能体分工升55%，Claude Code已删除超80%旧系统提示词，开发者该给智能体脚手架做减法了。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261209-unhobbling-agent-harnesses.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你搭智能体工作流的时候，是不是也干过同一件事：模型一跑偏，你就往提示词里补一条死规矩；生怕它改错，又在每步后面加一个评审环节。</p>
+<p>我自己的写作流水线就这么干过。今年 7 月我测过一版自动审稿流程，规定低于 80 分就打回去重写，最多三轮。结果 10 篇文章跑下来，一共触发了 64 次调用，烧掉 269.5 万 Token，最后 8 篇需要改的稿子全部卡在三轮上限停在半路。后来我干脆把打回改成最多一轮且不阻断，整条链才顺起来。</p>
+<p>12 月 8 日，Anthropic 工程师 Lance Martin 发了一篇长文，叫《Unhobbling agent harnesses》，把这件事摊开算了笔账。文章里的核心词叫 harness，说人话就是包在模型外面、替它管流程和管工具的那层脚手架。他给出的结论很反直觉：过去用来给旧模型兜底的脚手架，现在正把新版模型捆住，光冗余评审一项就能把单次任务成本拉高 89%。</p>
+<h2 id="旧补丁为什么变成新拖累"><a href="#旧补丁为什么变成新拖累" class="headerlink" title="旧补丁为什么变成新拖累"></a>旧补丁为什么变成新拖累</h2><p>要看懂这笔账，得先承认当初加这些结构并没有错。早期的模型经常干完活不检查，或者做长任务做到一半就忘了目标，开发者只能靠外部脚手架硬扶着它走。</p>
+<p>我自己在 4 月写过一个判断：每个脚手架组件，本质上都是在赌模型做不到某件事，一旦模型升级，这个赌注随时可能过期。Anthropic 这次在客服工单基准上把这笔过期成本量了出来，结果比多数人想的更扎眼。</p>
+<p>先看验证仪式。以前大家爱在提示词里写上一句「每次退款或升级工单后，务必重新查一遍订单」。在客服基准的 44 张工单上，给 Claude Opus 5.5 加上这条规矩后，模型老老实实多查了一遍，单票成本直接上涨约 23%，准确率却一点没涨。因为从 Opus 5 开始，模型本来就会自己复核结果，外部仪式纯属重复劳动。</p>
+<p>比它更贵的是冗余中间评审。早期跑长任务时，Anthropic 在建造游戏的每一步后面都挂了一个评审智能体。到了 Claude Opus 4.6 以后，他们把中间评审全拆了，只留任务结束时的一次总验收。在客服基准上，每调用一次工具就让评审模型过一遍，单票成本暴涨约 89%，准确率依然原地踏步。</p>
+<p>还有一种常见写法是强加思考标签。以前模型不会在内部推理，开发者只好写 <code>&lt;brainstorm&gt;</code> 标签或专门的 <code>think</code> 工具逼它把想法吐出来。从 Claude 4 支持原生交错思考之后，说人话就是模型能在调工具的间隙自己先想一想，再硬塞外部思考工具反而多余，在 Opus 5.5 上甚至可能触发请求被拒。</p>
+<h2 id="管得太细反而更贵更慢"><a href="#管得太细反而更贵更慢" class="headerlink" title="管得太细反而更贵更慢"></a>管得太细反而更贵更慢</h2><p>如果说旧补丁只是多花钱，那替模型规定解题步骤，就是直接压低了它的上限。你可能会问，把流程写得清清楚楚，模型不是应该更省心吗？恰恰相反。</p>
+<p>Claude Code 团队自己先动了刀子。面向 Claude Opus 5 和 Claude Fable 5，他们直接删掉了超过 80% 的系统提示词，里面包含大量以前写死的规则。比如旧版默认规定不要写代码注释，遇到本身就带详细文档字符串的项目反而会写错。新版把死规则改成了「对齐周围代码的注释密度、命名和习惯」，把判断权还给模型，编码评测分数一点没掉。</p>
+<p>Anthropic 在形式化验证费马大定理的项目上，也跑出了一组硬对比。最早一版他们用 Prove2Me 平台把任务拆法和追踪流程全定死，靠内部研究模型跑通了证明。后来团队把这套重型流程平台撤掉，只给 Fable 5.2 的早期版本留了 git 和一个 SQL 数据库，连怎么建表都不教，让主智能体自己决定怎么拆分协作。结果团队跑得更快，输出 Token 降到了原来的三分之一。</p>
+<p>这种变化也落在了工具和多智能体分工上。过去工具越窄越安全，现在模型面对 shell 或 SQL 这类通用工具，反而能自己搭出公告表、认领表和笔记表。至于很多人迷信的强制子智能体分工，客服基准给出的数据同样离谱：强迫主模型把查证工作转交给专家子智能体，单票成本反而上升约 55%。你大概也在公司见过这种场面：老板把查资料的活派给下属，下属交上来之后，老板不放心自己又重查一遍，等于一份活付了两份工钱。</p>
+<p>我自己写规则库时也踩过同款坑。博客的写作规则书攒到一百多条时，为了治「不是X是Y」的机器腔，我写过一条 grep 扫描规则。结果规则收得太宽，文章里写个正常的疑问句也被当成违规拦了下来，逼着你回头改掉原本通顺的句子。只往里加规矩、不定期回头删减的规则库，最后都会变成系统的负债。</p>
+<h2 id="别把模型的眼睛蒙上"><a href="#别把模型的眼睛蒙上" class="headerlink" title="别把模型的眼睛蒙上"></a>别把模型的眼睛蒙上</h2><p>脚手架不只是管得太多会出事，藏起真实限制同样会坑到模型。</p>
+<p>说实话，Anthropic 在客服基准上做的另一个实验更让我哭笑不得：12 张工单一个班次，只给 6000 Token 的预算并把倒计时挂在界面上。系统其实没有硬性掐断，但模型看到倒计时快见底，就开始提前停手、写交接笔记，偏偏后面根本没有接手的人。结果每个班次最后 5 张工单里，它只解决了 41%，也就是 90 张里只成了 37 张。换成 40000 Token 预算后，同样的倒计时下解决率回到 100%。</p>
+<p>时间预算也一样。很多工程里会设超时限制，却不告诉模型已经过去多久，结果模型要么盲目开新坑超时失败，要么明明还剩大把时间却草草交卷。把已用时间暴露出来之后，Opus 5.5 就能自己决定要不要多开几个并行子智能体赶进度。</p>
+<p>还有一类常见习惯，是在提示词里堆满 <code>IMPORTANT</code>、<code>MUST</code>、<code>CRITICAL</code> 这类强迫词。现在模型对系统提示词已经足够敏感，官方直接提供了 <code>effort</code> 参数来控制思考深度。客服基准里加上一句「每张工单都要格外小心」，模型就会额外去翻客户的历史退款记录，平均单票成本又多出 11%。</p>
+<h2 id="今天就能做的四步减法"><a href="#今天就能做的四步减法" class="headerlink" title="今天就能做的四步减法"></a>今天就能做的四步减法</h2><p>写到这里，并不是要把提示词和规则全删光。Anthropic 在文章末尾也给了明确边界：涉及业务硬约束和边界保护的窄工具该留还得留，只是别拿旧经验硬套新模型。</p>
+<p>结合这次发布的指南，Anthropic 把这套减法做成了几个可以直接在 Claude Code 里跑的审计命令，分别是检查提示词和技能文件的 <code>/doctor prompt-audit</code>、针对自定义智能体的 <code>/claude-api prompt-audit</code>，以及扫描代码层脚手架的 <code>/claude-api harness-audit</code>。官方在注入 8 种反模式的客服基准上跑完审计，平均单票成本降了约 23%，准确率还微升了 0.8 个百分点。</p>
+<p>这里我要诚实交代一句，这几个昨天刚出的新命令我还没来得及在本地仓库实测，上面的收益来自 Anthropic 自己的注入测试，不能直接当成所有项目的固定折扣。不过就算先不跑命令，你今天也能对照四件事检查自己的智能体代码：</p>
+<ul>
+<li><strong>撤掉中间步骤评审</strong>：只留最终交付前的一道硬验收，把具体报错信息直接丢回给模型自己改，别每调一次工具就让评审模型插一脚。</li>
+<li><strong>删掉强迫词</strong>：把提示词里的「务必」「绝对」「极其重要」清理掉，真觉得输出太浅，优先调高 <code>effort</code> 推理档位。</li>
+<li><strong>松开子智能体绑绳</strong>：把「必须委派给专家」改成「何时委派由主模型决定」，尽量让单智能体配合按需加载的技能处理上下文。</li>
+<li><strong>透传真实资源预算</strong>：把真实的超时时间和 Token 上限告诉模型，让它自己规划节奏，别让它蒙着眼跑长途。</li>
+</ul>
+<p>绕回开头我那条跑了 64 次调用的审稿流水线，以前总觉得规矩写得越厚、关卡设得越密，系统就越稳。现在看，脚手架的本分是帮模型看清目标和边界，而不是替它把每一步路都铺死。模型每升级一代，你最该做的事不是继续往里加规则，而是先问一句：去年写的这堆保险，今年是不是已经变成刹车片了？</p>
+<p>你自己的智能体或提示词里，有没有哪条当年为了防翻车写死的规矩，现在每次跑都在拖慢速度？欢迎在评论区聊聊。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/%E6%8F%90%E7%A4%BA%E8%AF%8D%E5%B7%A5%E7%A8%8B/" rel="tag"># 提示词工程</a>
+              <a href="/tags/Claude-Code/" rel="tag"># Claude Code</a>
+              <a href="/tags/Anthropic/" rel="tag"># Anthropic</a>
+              <a href="/tags/%E5%B7%A5%E4%BD%9C%E6%B5%81/" rel="tag"># 工作流</a>
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/09/202612091100/" rel="prev" title="改个字就重画？Nano Banana 3终于能拆图层和SVG了">
+                  <i class="fa fa-angle-left"></i> 改个字就重画？Nano Banana 3终于能拆图层和SVG了
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/09/202612091710/" rel="next" title="把规则拆进Skills能省94%Token，但描述偷懒就翻车">
+                  把规则拆进Skills能省94%Token，但描述偷懒就翻车 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.3m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">35:23</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Claude 对话内已支持直接生成可点击、可调参数的交互式 HTML 图表。本文拆解它与固定图表模板、Artifacts 的底层机制差异，以及响应延迟、Token 成本与沙盒稳定性等真实边界。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Claude聊天直接出交互图：比套模板强在哪">
+<meta property="og:url" content="https://www.vance.xin/2026/12/07/202612071450/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Claude 对话内已支持直接生成可点击、可调参数的交互式 HTML 图表。本文拆解它与固定图表模板、Artifacts 的底层机制差异，以及响应延迟、Token 成本与沙盒稳定性等真实边界。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261207-claude-chat-interactive-visuals.webp">
+<meta property="article:published_time" content="2026-12-07T14:50:00.000Z">
+<meta property="article:modified_time" content="2026-12-18T07:40:19.489Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="Anthropic">
+<meta property="article:tag" content="Claude">
+<meta property="article:tag" content="可视化">
+<meta property="article:tag" content="技术拆解">
+<meta property="article:tag" content="HTML">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261207-claude-chat-interactive-visuals.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/07/202612071450/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/07/202612071450/","path":"2026/12/07/202612071450/","title":"Claude聊天直接出交互图：比套模板强在哪"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>Claude聊天直接出交互图：比套模板强在哪 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Claude聊天直接出交互图：比套模板强在哪",
+  "url": "https://www.vance.xin/2026/12/07/202612071450/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/07/202612071450/",
+  "datePublished": "2026-12-07T14:50:00.000Z",
+  "dateModified": "2026-12-18T07:40:19.489Z",
+  "description": "Claude 对话内已支持直接生成可点击、可调参数的交互式 HTML 图表。本文拆解它与固定图表模板、Artifacts 的底层机制差异，以及响应延迟、Token 成本与沙盒稳定性等真实边界。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BB%8E%E5%A1%AB%E8%A1%A8%E5%88%B0%E7%8E%B0%E5%9C%BA%E5%86%99%E4%BB%A3%E7%A0%81"><span class="nav-text">从填表到现场写代码</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%87%AA%E7%94%B1%E5%BA%A6%E8%83%8C%E5%90%8E%E8%97%8F%E7%9D%80%E4%BB%80%E4%B9%88"><span class="nav-text">自由度背后藏着什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%81%8A%E5%A4%A9%E5%9B%BE%E5%92%8C%E4%BE%A7%E8%BE%B9%E6%A0%8F%E6%80%8E%E4%B9%88%E5%88%86"><span class="nav-text">聊天图和侧边栏怎么分</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E8%AF%A5%E5%9B%9E%E6%A8%A1%E6%9D%BF%E9%82%A3%E8%BE%B9"><span class="nav-text">什么时候该回模板那边</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">741</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1164</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/07/202612071450/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="Claude聊天直接出交互图：比套模板强在哪 | 飞飞的AI实验室">
+      <meta itemprop="description" content="Claude 对话内已支持直接生成可点击、可调参数的交互式 HTML 图表。本文拆解它与固定图表模板、Artifacts 的底层机制差异，以及响应延迟、Token 成本与沙盒稳定性等真实边界。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          Claude聊天直接出交互图：比套模板强在哪
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-07 14:50:00" itemprop="dateCreated datePublished" datetime="2026-12-07T14:50:00+00:00">2026-12-07</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-18 07:40:19" itemprop="dateModified" datetime="2026-12-18T07:40:19+00:00">2026-12-18</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>2.8k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Claude 对话内已支持直接生成可点击、可调参数的交互式 HTML 图表。本文拆解它与固定图表模板、Artifacts 的底层机制差异，以及响应延迟、Token 成本与沙盒稳定性等真实边界。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261207-claude-chat-interactive-visuals.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>写前端或做数据分析时，你大概也遇到过这种别扭时刻：想让 AI 帮忙解释一个复杂机制，结果它甩给你一段冷冰冰的文字，或者贴一张静态流程图，想改个参数看看变化还得自己另写代码。</p>
+<p>最近 Ado Kukic 在 Advent of Claude 系列里演示了 Claude 的一个新玩法：直接在聊天框里出可点击的交互图。很多人第一反应是“画风升级了”，但翻完 Anthropic 官方关于自定义可视化（Custom Visuals）的技术说明才发现，它压根没走画图模型，而是直接在对话框里现场写了一个微型前端网页。</p>
+<p>我还没在自己的账号里亲手跑通他演示的那个具体案例，不过把底层机制拆开后，发现它和传统图表模板拉开差距的地方，根本不在好不好看。</p>
+<h2 id="从填表到现场写代码"><a href="#从填表到现场写代码" class="headerlink" title="从填表到现场写代码"></a>从填表到现场写代码</h2><p>过去聊天机器人做图，大多走的是固定模板路线。</p>
+<p>简单说，研发团队先在前端预埋好几种样式，比如柱状图、折线图、饼图，或者接入 Mermaid 这类声明式语法。大模型要做的事情，就是根据你的提问输出一段格式固定的数据配置，前端再把数据填进对应的槽位里渲染出来。</p>
+<p>这套办法很稳，但毛病也很明显。模板框死了你能表达的形状。</p>
+<p>假如你想跟同事解释“复利在不同利率和年限下的变化曲线”，或者想演示“请求经过网关、缓存再到数据库的分支流转”，固定柱状图根本装不下这些交互逻辑。你想要的是一个能拖动的滑块、一个能点开看详情的节点，模板里没有这个按钮，模型就只能干瞪眼。</p>
+<p>Claude 这次的做法换了一条路。根据 Anthropic 的公开机制说明，它在对话里生成交互图时，底层直接让模型现场编写轻量级的 HTML、CSS、SVG 和 JavaScript 代码，再放进聊天界面内置的隔离沙盒（说白了，就是浏览器里一块受限的独立运行小房间）里跑起来，既不靠文生图模型，也不用去套预设好的模板库。</p>
+<p>遇到需要画标准数据图的时候，代码还会按需通过公共资源分发网络引入 Chart.js、D3.js 或 Tailwind CSS 这类成熟的前端库。因为本质上是一个微型网页，按钮、输入框、滑块、悬停提示和分步切换卡片都能随手写进去。</p>
+<h2 id="自由度背后藏着什么"><a href="#自由度背后藏着什么" class="headerlink" title="自由度背后藏着什么"></a>自由度背后藏着什么</h2><p>你可能已经看出来了，这种从零生成的方式，相当于把“做一张能动的图”变成了“按需临时写一个迷你前端组件”。</p>
+<p>拿生活里的场景打个比方。固定图表模板就像餐厅里的预制菜菜单，选好编号、填上人数就能端上来，出餐快，摆盘也绝对不会翻车，但你想把微辣改成麻酱风味，后厨没法配合。聊天框里直接写交互 HTML，更像是请了一位厨师站在桌边现炒现配：你想少放盐、多加两片牛肉，当场就能改锅里的火候和配料，不用被菜单上印死的套餐框住。</p>
+<p>自由度上来之后，交互图的定位也跟着变了。它不再只是把一段枯燥数字画成曲线，而是变成了一个可以试探的小型模拟沙盘。你问一个算法怎么收敛，模型能给你做出一个可调节步长的演示器；你对比两个方案的成本交叉点，它能直接放两个滑块让你自己拉着看曲线什么时候相交。</p>
+<p>不过，代码从零现写带来的工程代价也同样摆在明面上。</p>
+<p>头一笔账是时间和 Token 开销。套模板只需要模型吐出几十个字符的 JSON 数据，几乎秒开；现场写一套带样式和交互逻辑的 HTML 与脚本，生成长度动辄几百上千行，你得盯着光标多等几秒甚至十几秒，消耗的上下文额度也高出一截。</p>
+<p>再一笔账是布局和沙盒的稳定性。我平时业余用 Node.js 和前后端技术折腾“内容工厂”这类个人 Web 项目时，最头疼的就是同一套页面在电脑宽屏好好的，切到手机窄屏就容易变形。模型现写的交互 HTML 也有类似毛病：一旦遇到多栏对比或外部脚本加载超时，聊天框里就会直接出现文字叠在一块、滑块拖不动甚至半截空白的半成品。毕竟它没有经过人工测试，全靠模型单次输出碰运气。</p>
+<p>还有一笔账是数据与逻辑的可靠性。图表模板只是把你的原始数据原样画出来，只要数据没错，图就不会错。但交互 HTML 里的计算逻辑是模型现写的 JavaScript，一旦里面涉及稍微复杂的公式换算，模型在代码里写错一个边界条件，滑块拖出来的曲线看起来很丝滑，算出来的数却可能是错的。固定模板出错，最多是图画不出来，一眼就能发现；现写代码出错，是交互越丝滑，你越容易对一个算错的结果深信不疑。</p>
+<h2 id="聊天图和侧边栏怎么分"><a href="#聊天图和侧边栏怎么分" class="headerlink" title="聊天图和侧边栏怎么分"></a>聊天图和侧边栏怎么分</h2><p>聊到这，还有一个很容易混淆的地方：既然昨日刚聊过 Claude 侧边栏的 Artifacts，那对话流里直接出交互图，跟开在右侧的独立应用到底怎么分工？</p>
+<p>Anthropic 在产品设计上把这两条线的边界划得很清楚，核心区别就在“生命周期”。</p>
+<p>对话流里的自定义可视化，官方明确把它定位成“即抛型”（ephemeral）的白板工具。它的任务只有一个：就在这一轮对话里把一个概念讲透。随着你往下追问，图表可以跟着改参数、换视角，但如果不需要长期留存，它就安安静静留在那条消息记录里，不会在你的项目列表里留下一堆半成品。当然，如果你觉得某个图确实有用，平台也留了出口，可以手动下载成图片、SVG 或 HTML 文件，或者把它升级成右侧的 Artifact。</p>
+<p>右侧的 Artifacts 则更像一家正经开起来的餐厅。它有独立的侧边预览窗口、完整的版本迭代记录，支持更重的 React 组件结构，还能生成公开链接分享给团队成员或客户。昨天拆过的免 Key 直连机制，也是跑在 Artifacts 这套独立宿主环境里。</p>
+<p>把这两层放在一起看，产品逻辑就顺了：聊天流里的交互图负责“帮你当场看懂”，侧边栏的 Artifacts 负责“帮你做出能交出去用的东西”。如果所有临时演示都弹窗占掉半边屏幕，聊天的节奏会被频繁打断；反过来，如果要做一个带多页面路由和数据持久化的小工具，塞在聊天消息流里又太局促。</p>
+<h2 id="什么时候该回模板那边"><a href="#什么时候该回模板那边" class="headerlink" title="什么时候该回模板那边"></a>什么时候该回模板那边</h2><p>把机制和代价都摊开之后，选型的判断线其实很清楚。</p>
+<p>对于正在做 AI 应用开发的团队，或者每天重度用 AI 查资料的开发者来说，完全没必要因为模型能现写 HTML 就把固定图表模板全扔掉。这两者的适用边界非常明确。</p>
+<p>如果你的场景是高频、结构固定、要求数据绝对零差错的汇报，比如公司周报里的营收趋势、服务端的监控大盘、或者需要批量导出的标准化报表，老老实实走确定性的图表模板库依然是最优解。响应快、样式统一、公式写死在工程代码里不会抽风，这三点在严肃业务里比“能玩出花”重要得多。</p>
+<p>但如果是低频、结构千变万化、重在“把一个抽象逻辑讲清楚”的场景，比如技术方案评审时的状态流转演示、教学里的公式可视化、或者临时拿一份杂乱数据做几轮探索性试错，让模型在对话里现场写一段交互 HTML，体验会比来回折腾模板强上一大截。</p>
+<p>回到我自己写技术博客和做工具的日常，以后遇到需要给读者解释复杂机制的时候，先让 Claude 在对话流里生成一版可点击的交互小样来验证思路，再决定要不要把逻辑抽出来做成正式网页组件，这条中间路径确实省下了不少搭脚手架的功夫。</p>
+<p>等后面我在自己的日常项目里拿这套对话内交互图多跑几轮复杂一点的逻辑，再来看看它在实际生成里的翻车率和修改成本到底有多高。</p>
+<p>你在平时用 AI 看数据或理流程时，更习惯让它直接丢一张固定模板图，还是希望能在聊天框里自己拖着滑块调着看？</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Anthropic/" rel="tag"># Anthropic</a>
+              <a href="/tags/Claude/" rel="tag"># Claude</a>
+              <a href="/tags/%E5%8F%AF%E8%A7%86%E5%8C%96/" rel="tag"># 可视化</a>
+              <a href="/tags/%E6%8A%80%E6%9C%AF%E6%8B%86%E8%A7%A3/" rel="tag"># 技术拆解</a>
+              <a href="/tags/HTML/" rel="tag"># HTML</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/07/202612071005/" rel="prev" title="DeepSeek比Claude省50倍，那贵的差在哪">
+                  <i class="fa fa-angle-left"></i> DeepSeek比Claude省50倍，那贵的差在哪
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/07/202612071650/" rel="next" title="YouTube断供纯AI音乐分成：平台给纯AI内容画红线了？">
+                  YouTube断供纯AI音乐分成：平台给纯AI内容画红线了？ <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.3m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">35:23</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

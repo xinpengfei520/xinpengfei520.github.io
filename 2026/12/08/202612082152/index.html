@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Trail of Bits分析500多个已合入开源补丁发现，130余个合入修复中有21个改坏旧功能。文章拆解先定威胁边界、三态验证、回归排查和导览式审查四步工程流程，解决AI补丁易被打回的问题。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="130个补丁坏了21个：你让AI修完别急着提PR">
+<meta property="og:url" content="https://www.vance.xin/2026/12/08/202612082152/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Trail of Bits分析500多个已合入开源补丁发现，130余个合入修复中有21个改坏旧功能。文章拆解先定威胁边界、三态验证、回归排查和导览式审查四步工程流程，解决AI补丁易被打回的问题。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261208-202612082152-ai-patching-playbook.webp">
+<meta property="og:image" content="https://image.vance.xin/blog-diagram/20261208-202612082152-patching-flow.webp">
+<meta property="article:published_time" content="2026-12-08T21:52:00.000Z">
+<meta property="article:modified_time" content="2026-12-18T07:40:19.490Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="AI编程">
+<meta property="article:tag" content="Code Review">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="安全">
+<meta property="article:tag" content="Trail of Bits">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261208-202612082152-ai-patching-playbook.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/08/202612082152/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/08/202612082152/","path":"2026/12/08/202612082152/","title":"130个补丁坏了21个：你让AI修完别急着提PR"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>130个补丁坏了21个：你让AI修完别急着提PR | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "130个补丁坏了21个：你让AI修完别急着提PR",
+  "url": "https://www.vance.xin/2026/12/08/202612082152/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/08/202612082152/",
+  "datePublished": "2026-12-08T21:52:00.000Z",
+  "dateModified": "2026-12-18T07:40:19.490Z",
+  "description": "Trail of Bits分析500多个已合入开源补丁发现，130余个合入修复中有21个改坏旧功能。文章拆解先定威胁边界、三态验证、回归排查和导览式审查四步工程流程，解决AI补丁易被打回的问题。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88AI%E8%A1%A5%E4%B8%81%E6%80%BB%E8%A2%AB%E6%89%93%E5%9B%9E"><span class="nav-text">为什么AI补丁总被打回</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%88%E7%94%BB%E5%A8%81%E8%83%81%E8%BE%B9%E7%95%8C%E5%86%8D%E5%8A%A8%E6%89%8B"><span class="nav-text">先画威胁边界再动手</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%80%8E%E4%B9%88%E8%AF%81%E6%98%8E%E4%BF%AE%E5%A5%BD%E4%BA%86%E6%B2%A1%E4%BD%9C%E5%BC%8A"><span class="nav-text">怎么证明修好了没作弊</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%BF%87%E4%BA%86%E6%B5%8B%E8%AF%95%E4%B8%BA%E4%BD%95%E8%BF%98%E6%94%B9%E5%9D%8F%E6%97%A7%E5%8A%9F%E8%83%BD"><span class="nav-text">过了测试为何还改坏旧功能</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%80%8E%E6%A0%B7%E8%AE%A9%E7%BB%B4%E6%8A%A4%E8%80%85%E6%84%BF%E6%84%8F%E7%82%B9%E5%90%88%E5%B9%B6"><span class="nav-text">怎样让维护者愿意点合并</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%BB%99%E6%97%A5%E5%B8%B8%E5%BC%80%E5%8F%91%E7%9A%84%E5%9B%9B%E6%9D%A1%E8%90%BD%E5%9C%B0%E5%8A%A8%E4%BD%9C"><span class="nav-text">给日常开发的四条落地动作</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">741</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1164</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/08/202612082152/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="130个补丁坏了21个：你让AI修完别急着提PR | 飞飞的AI实验室">
+      <meta itemprop="description" content="Trail of Bits分析500多个已合入开源补丁发现，130余个合入修复中有21个改坏旧功能。文章拆解先定威胁边界、三态验证、回归排查和导览式审查四步工程流程，解决AI补丁易被打回的问题。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          130个补丁坏了21个：你让AI修完别急着提PR
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-08 21:52:00" itemprop="dateCreated datePublished" datetime="2026-12-08T21:52:00+00:00">2026-12-08</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-18 07:40:19" itemprop="dateModified" datetime="2026-12-18T07:40:19+00:00">2026-12-18</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.1k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Trail of Bits分析500多个已合入开源补丁发现，130余个合入修复中有21个改坏旧功能。文章拆解先定威胁边界、三态验证、回归排查和导览式审查四步工程流程，解决AI补丁易被打回的问题。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261208-202612082152-ai-patching-playbook.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>最近 Trail of Bits 公开了一份开源漏洞修补指南。他们在复盘 130 多个已经通过测试、甚至已经合进上游主分支的补丁时，发现其中有 21 个把原本正常的功能改坏了。</p>
+<p>你可能会觉得，AI 修漏洞最难的是把代码改对，其实恰恰相反。Trail of Bits 在 PHP、Node.js、SQLite 和 OpenSSL 等开源项目里合入了 500 多个安全修复，翻完数千次工程会话和约 33500 个上游提交，结论很直白：真正让 AI 补丁被打回的，是缺威胁边界、缺独立验证、缺回归排查，以及审查成本太高。</p>
+<p>这就像修车，你以为把发动机异响消掉就能交车，结果开出修理厂才发现空调不制冷了。我自己平时做客户端和个人全栈项目，也常拿 AI 工具改代码。工具越写越快，可越快越容易掉进「测试绿了、人却不敢合」的尴尬里。今天把这四道关拆开看看。</p>
+<h2 id="为什么AI补丁总被打回"><a href="#为什么AI补丁总被打回" class="headerlink" title="为什么AI补丁总被打回"></a>为什么AI补丁总被打回</h2><p>很多开发者让模型修完报错，看本地测试全绿，顺手就生成一个合并请求丢给维护者。站在审代码的人那边看，AI 交上来的补丁先是自身带着三个硬伤，紧接着还要在审查队列里卡死。</p>
+<p>最常见的是报上来的压根不算安全漏洞。模型很擅长顺着代码找异常分支，但它分不清「外部攻击者能控制的输入」和「调用方自己传错参数」。把正常使用限制当成漏洞提上去，维护者光关掉无效建议就要耗掉半天。</p>
+<p>就算问题是真的，证据链也常常是空的。模型自己改完代码，再自己补一个单元测试证明通过，说白了就是既当修车工又当质检员。审稿人既看不到故障在老代码上怎么复现，也不知道把补丁撤掉之后问题会不会回来。</p>
+<p>最让人头疼的还是修坏了别处。补丁把目标问题修掉了，却在某个角落弄坏了老用户的正常路径，整条分支只能回滚。那 130 多个已合入补丁里坏了 21 个，就是明摆着的教训。</p>
+<p>说到底，补丁能不能合入，取决于你交出去的是一份「改过的文件」，还是一张「附带路试记录的放行单」。</p>
+<h2 id="先画威胁边界再动手"><a href="#先画威胁边界再动手" class="headerlink" title="先画威胁边界再动手"></a>先画威胁边界再动手</h2><p>为了拦住无效修复，Trail of Bits 把写威胁模型放到了动笔之前。所谓威胁模型，说人话就是先列清楚软件防谁、不防谁、哪些输入是外部攻击者能碰到的。</p>
+<p>做法不复杂，在仓库根目录放一份 <code>THREAT_MODEL.md</code>，写明支持的部署环境、信任边界，以及什么情况才算产生安全影响。别小看这份文档，它相当于修车前先拿到的保养手册，把不用修的毛病提前划掉。</p>
+<p>拿密码学库 <code>liboqs</code> 和前端校验库 <code>validator.js</code> 来说，维护者拿着威胁模型清单逐条过筛子，前者直接删掉了 22 个候选告警里的 7 个、降级了 5 个，后者干脆关掉了 32 条安全建议里的 25 条。原因很简单，调用方自己传错参数不算漏洞，能被外部攻击者撬动的才算。</p>
+<p>身份认证项目 Keycloak 的维护者配合排查完一轮后，干脆立了规矩：以后每个新特性上线前都要先补一份威胁模型，把边界抢在实验功能转正前画好。</p>
+<p>哪怕你维护的只是公司里的业务仓库，让模型改代码前先读一份明确的边界清单，也能省掉大量无用功。</p>
+<h2 id="怎么证明修好了没作弊"><a href="#怎么证明修好了没作弊" class="headerlink" title="怎么证明修好了没作弊"></a>怎么证明修好了没作弊</h2><p>边界画清后，动手修补时最容易踩的坑，是让同一个 Agent 既写代码又写测试。写完再让它自测，模型往往会顺着自己写错的逻辑去凑一个能过的用例。</p>
+<p>为了切断这种「自己给自己签字」的循环，Trail of Bits 开源了 <code>patching-bugs</code> 插件，把修补流程硬拆成四个互相隔离的角色。</p>
+<p>一个角色专门在未修改的老代码上跑复现，另一个角色独立确认复现成立，复现不了直接停手，绝不硬改；确认通过后才轮到修补角色写代码，最后交给验证角色做三态比对。</p>
+<p>这三态门槛非常死：测试在原始基线代码上必须失败，打上补丁后必须通过，把补丁撤回后必须再次失败。三条线全满足，补丁才算过关。</p>
+<p>在多媒体项目 GPAC 里，维护者起初嫌弃 AI 交上来的补丁不达标。Trail of Bits 后来结合 GPAC 的架构写了份补丁技能文档，把复现方式和提交证据的格式写死，之后收到的外部贡献大多都照着这套标准走了。网络包工具 Scapy 更直接，把这条写进安全策略：所有漏洞报告必须附上老代码上的复现包，外加一组去掉恶意载荷的正常对照包。</p>
+<p>把复现、写代码、验证拆开，看似多跑了几步，实际上把维护者最烦的「假修复」挡在了门外。</p>
+<h2 id="过了测试为何还改坏旧功能"><a href="#过了测试为何还改坏旧功能" class="headerlink" title="过了测试为何还改坏旧功能"></a>过了测试为何还改坏旧功能</h2><p>就算三态验证全过，补丁还是可能在别处埋雷。前面说 130 多个已合入上游的补丁里，有 21 个弄坏了原本正常的功能，出事率超过一成半。</p>
+<p>原因不难想，安全修复常常会收紧输入校验或拦截特定标签，而原本的单元测试很少覆盖所有历史兼容的边缘用法。</p>
+<p>拿 Python 包索引 PyPI 的 <code>readme_renderer</code> 来说，维护者需要拦掉项目页面上混进来的可交互表单和按钮。如果一刀切把所有表单元素全禁掉，测试确实能防住恶意按钮，可很多项目在说明文档里用来画待办清单的「禁用复选框」也会跟着消失。最后必须在规则里专门放行这些禁用复选框，才算既堵漏洞又保住旧体验。</p>
+<p>针对这种隐蔽破坏，Trail of Bits 做了 <code>regression-hunt</code> 插件，专门排查「改坏旧功能」的回归问题。它只看真实构建出来的项目行为：修改前正常、修改后失效，且能由第二个独立 Agent 稳定复现。实测下来，这套交叉复现比单独跑 Codex 少了 25% 的误报。</p>
+<p>但工具不知道你的业务里哪些边角不能动。所以他们建议在仓库的 <code>AGENTS.md</code> 或 <code>PATCHING_GUIDELINES.md</code> 里写清「哪些旧行为必须保留」。先把底线写出来，路试才知道重点测哪一段。</p>
+<h2 id="怎样让维护者愿意点合并"><a href="#怎样让维护者愿意点合并" class="headerlink" title="怎样让维护者愿意点合并"></a>怎样让维护者愿意点合并</h2><p>最后一步最容易被技术人员忽略：代码改对了、测试全绿了、也没改坏旧功能，为什么还是在待审列表里躺好几周？</p>
+<p>问题通常出在审查体验上。你点开一个合并请求，右边滚动条缩成一小点，改动列表里躺着三四十个文件、两千行差异，连哪几行是核心修复、哪几行是顺手重构都没写，换谁看到都会默默关掉标签页，想着有空再看。</p>
+<p>Trail of Bits 摸索出一套打包交付办法，核心工具是 <code>review-walkthrough</code>。它能把最终代码差异整理成带引导的审查说明，把解释和发现直接贴在对应代码行旁边，连带测试和回归报告一起交上去。</p>
+<p>在 Scapy 的核心修复里，工程师把改动拆小，并附上和持续集成检查并排的性能基准对比，结果维护者在三周内合入了 80 个补丁，头四天就合了 13 个。面对海量积压的开源网关 LiteLLM，团队把 79 个待合并请求按安全主题归成 9 批，让维护者先审最急的一批，审查压力一下就降了下来。</p>
+<p>说白了，AI 把写补丁的成本打下来了，却没有自动降下人类审补丁的成本。谁能帮审稿人把证据摆上桌面、把大改动拆成小批次，谁的代码就先合进去。</p>
+<p><img src="https://image.vance.xin/blog-diagram/20261208-202612082152-patching-flow.webp" alt="四步工程流程"></p>
+<h2 id="给日常开发的四条落地动作"><a href="#给日常开发的四条落地动作" class="headerlink" title="给日常开发的四条落地动作"></a>给日常开发的四条落地动作</h2><p>这套做法虽说来自开源安全漏洞，放到日常业务开发里照样管用。你用 Claude Code 或 Codex 改 Bug 时，可以直接加上这四个动作：</p>
+<ul>
+<li>在仓库根目录补一份简短边界说明，写清哪些输入可信、哪些核心交互绝对不能顺手改坏。</li>
+<li>让模型修 Bug 前，先逼它写出能稳定复现问题的最小测试，确认老代码会报错再改业务代码。</li>
+<li>别让同一个会话既改代码又自夸，另开一个独立会话专门挑刺，只查修改前后有没有破坏旧功能。</li>
+<li>提合并请求前把大改动按主题拆开，附上一份改动导览和验证结果，别把理解上下文的成本丢给同事。</li>
+</ul>
+<p>当然，日常改个文案或小样式没必要硬套四套角色，真正要上高配验证的，是那些一旦改错就会静默坏掉核心路径的改动。这篇基于 Trail of Bits 官方复盘做资料解读，文中三个插件我还没在自己的仓库里实际跑过，你在让 AI 改代码提合并请求时，最常卡在复现、回归还是审查这一步？</p>
+<p>别再只盯着终端里那一行绿色的「测试通过」了。AI 把写补丁的成本打下来了，能让你在团队里放心点下合并按钮的，永远是你交出去的那张路试放行单。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/AI%E7%BC%96%E7%A8%8B/" rel="tag"># AI编程</a>
+              <a href="/tags/Code-Review/" rel="tag"># Code Review</a>
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/%E5%AE%89%E5%85%A8/" rel="tag"># 安全</a>
+              <a href="/tags/Trail-of-Bits/" rel="tag"># Trail of Bits</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/08/202612081820/" rel="prev" title="Agent写文章越写越像机器，问题出在哪">
+                  <i class="fa fa-angle-left"></i> Agent写文章越写越像机器，问题出在哪
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/09/202612091100/" rel="next" title="改个字就重画？Nano Banana 3终于能拆图层和SVG了">
+                  改个字就重画？Nano Banana 3终于能拆图层和SVG了 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.3m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">35:23</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

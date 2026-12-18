@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="OpenRouter在180次跨三模型实测中发现，Skills按需加载可省91%至94%输入Token，但描述偷懒会让弱模型5次全选错。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="把规则拆进Skills能省94%Token，但描述偷懒就翻车">
+<meta property="og:url" content="https://www.vance.xin/2026/12/09/202612091710/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="OpenRouter在180次跨三模型实测中发现，Skills按需加载可省91%至94%输入Token，但描述偷懒会让弱模型5次全选错。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261209-claude-skills-on-demand.webp">
+<meta property="article:published_time" content="2026-12-09T17:10:00.000Z">
+<meta property="article:modified_time" content="2026-12-18T07:40:19.490Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="Token优化">
+<meta property="article:tag" content="Agent">
+<meta property="article:tag" content="OpenRouter">
+<meta property="article:tag" content="Claude Skills">
+<meta property="article:tag" content="Prompt工程">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261209-claude-skills-on-demand.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/09/202612091710/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/09/202612091710/","path":"2026/12/09/202612091710/","title":"把规则拆进Skills能省94%Token，但描述偷懒就翻车"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>把规则拆进Skills能省94%Token，但描述偷懒就翻车 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "把规则拆进Skills能省94%Token，但描述偷懒就翻车",
+  "url": "https://www.vance.xin/2026/12/09/202612091710/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/09/202612091710/",
+  "datePublished": "2026-12-09T17:10:00.000Z",
+  "dateModified": "2026-12-18T07:40:19.490Z",
+  "description": "OpenRouter在180次跨三模型实测中发现，Skills按需加载可省91%至94%输入Token，但描述偷懒会让弱模型5次全选错。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E5%B1%82%E6%8C%89%E9%9C%80%E5%8A%A0%E8%BD%BD%E5%88%B0%E5%BA%95%E7%9C%81%E5%9C%A8%E5%93%AA"><span class="nav-text">三层按需加载到底省在哪</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%AE%97%E7%BE%8E%E5%85%83%E8%B4%A6%E5%8D%95%E8%A6%81%E7%9C%8B%E7%BC%93%E5%AD%98%E5%BC%80%E5%85%B3"><span class="nav-text">算美元账单要看缓存开关</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%8C%89%E9%9C%80%E5%8A%A0%E8%BD%BD%E6%9A%B4%E9%9C%B2%E7%9A%84%E4%B8%A4%E4%B8%AA%E6%96%B0%E5%9D%91"><span class="nav-text">按需加载暴露的两个新坑</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%88%91%E8%87%AA%E5%B7%B1%E6%80%8E%E4%B9%88%E7%AE%A1%E8%BF%99%E5%A0%86%E6%8A%80%E8%83%BD%E5%BA%93"><span class="nav-text">我自己怎么管这堆技能库</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BD%A0%E7%8E%B0%E5%9C%A8%E5%B0%B1%E8%83%BD%E6%9F%A5%E7%9A%84%E5%9B%9B%E4%BB%B6%E4%BA%8B"><span class="nav-text">你现在就能查的四件事</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">741</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1164</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/09/202612091710/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="把规则拆进Skills能省94%Token，但描述偷懒就翻车 | 飞飞的AI实验室">
+      <meta itemprop="description" content="OpenRouter在180次跨三模型实测中发现，Skills按需加载可省91%至94%输入Token，但描述偷懒会让弱模型5次全选错。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          把规则拆进Skills能省94%Token，但描述偷懒就翻车
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-09 17:10:00" itemprop="dateCreated datePublished" datetime="2026-12-09T17:10:00+00:00">2026-12-09</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-18 07:40:19" itemprop="dateModified" datetime="2026-12-18T07:40:19+00:00">2026-12-18</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.8k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">OpenRouter在180次跨三模型实测中发现，Skills按需加载可省91%至94%输入Token，但描述偷懒会让弱模型5次全选错。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261209-claude-skills-on-demand.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你平时让 AI 干活时，是不是也习惯把团队规范、输出模板、代码风格一股脑全塞进系统提示词里。每次发个简单提问，都要把几万字背景重新计费一遍。</p>
+<p>OpenRouter 在 12 月 9 日刚发了一份实测报告，把这件事的账算清楚了。他们搭了一个 20 个技能的测试库，在 Claude Sonnet 5.5、GPT-6 Luna 和 DeepSeek V4.1 Flash 上跑了 180 次对比实验，结果按需加载直接把发布说明任务的输入 Token 砍掉了 91% 到 94%。</p>
+<p>但我看完报告最在意的反而不是省钱，而是报告后面揭出来的两个代价。按需加载确实轻快，可只要描述偷一点懒，便宜模型当场就会选错技能，甚至连着 5 次交白卷。</p>
+<h2 id="三层按需加载到底省在哪"><a href="#三层按需加载到底省在哪" class="headerlink" title="三层按需加载到底省在哪"></a>三层按需加载到底省在哪</h2><p>一个标准的 Skill 文件夹，核心就一个带 YAML 元数据的 <code>SKILL.md</code> 文件，加上按需挂载的参考文档和脚本目录。Anthropic 把它的加载过程拆成了三步渐进式披露，说白了就是进门先看菜单目录，客人真点了那道菜，再去后厨翻具体菜谱和配料表。OpenRouter 这次用自己基于 <code>@openrouter/agent</code> 搭的加载器完整复现了一遍。</p>
+<p>第一步只读名字和简介。系统启动时，模型只能看到每个技能的 <code>name</code> 和 <code>description</code>。OpenRouter 实测往空白问题里塞进 20 个技能的元数据后，Claude Sonnet 5.5 输入从 57 涨到 1,018 Token，GPT-6 Luna 从 43 涨到 624，DeepSeek V4.1 Flash 从 64 涨到 659，算下来每个技能平时只占 29 到 48 个 Token。如果你在用 Claude Code，还能加上 <code>disable-model-invocation: true</code>，连这几十个 Token 也省掉，只靠手动斜杠命令触发。</p>
+<p>第二步才读主说明。只有用户的提问跟某个简介对上了，模型才去文件系统里把对应的 <code>SKILL.md</code> 正文拉进对话。</p>
+<p>第三步再按需翻附件。比如开发票的 <code>invoice-json</code> 技能，把商品编码和各地区税率拆在 <code>references/</code> 下面的两个独立文件里。用户不问开票，这两张表永远不会进上下文；就算要跑脚本，进上下文的也只有脚本跑完吐出来的结果，脚本源码本身不占地方。</p>
+<p>为了测出真实差距，OpenRouter 给三个模型出了四道题：写 Tidewell 4.2.0 发布说明、写服务器故障摘要、算带税率的发票 JSON，外加一道跟技能无关的 TCP 与 UDP 区别对照题。每种条件各跑 5 次，一共 180 次。</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>加载方式</th>
+<th>15次任务正确数</th>
+<th>发布说明输入Token</th>
+<th>对照题输入Token</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Claude Sonnet 5.5</td>
+<td>无技能</td>
+<td>0 &#x2F; 15</td>
+<td>148</td>
+<td>57</td>
+</tr>
+<tr>
+<td>Claude Sonnet 5.5</td>
+<td>按需加载</td>
+<td>15 &#x2F; 15</td>
+<td>3,867</td>
+<td>1,639</td>
+</tr>
+<tr>
+<td>Claude Sonnet 5.5</td>
+<td>20个全塞提示词</td>
+<td>15 &#x2F; 15</td>
+<td>41,103</td>
+<td>41,012</td>
+</tr>
+<tr>
+<td>GPT-6 Luna</td>
+<td>按需加载</td>
+<td>15 &#x2F; 15</td>
+<td>1,907</td>
+<td>759</td>
+</tr>
+<tr>
+<td>GPT-6 Luna</td>
+<td>20个全塞提示词</td>
+<td>15 &#x2F; 15</td>
+<td>30,222</td>
+<td>30,160</td>
+</tr>
+<tr>
+<td>DeepSeek V4.1 Flash</td>
+<td>按需加载</td>
+<td>12 &#x2F; 15</td>
+<td>2,656</td>
+<td>1,112</td>
+</tr>
+<tr>
+<td>DeepSeek V4.1 Flash</td>
+<td>20个全塞提示词</td>
+<td>15 &#x2F; 15</td>
+<td>30,327</td>
+<td>30,264</td>
+</tr>
+</tbody></table>
+<p>没有技能时，三个模型全是 0 分，毕竟这些规范属于虚构团队，靠猜根本猜不出来。换成按需加载后，三个模型在 45 次技能任务里全都选对了该用的技能，没有一次在 TCP 对照题上误加载，只用了全量塞入大约十分之一的输入 Token，拿到了 42 次内容正确。</p>
+<h2 id="算美元账单要看缓存开关"><a href="#算美元账单要看缓存开关" class="headerlink" title="算美元账单要看缓存开关"></a>算美元账单要看缓存开关</h2><p>看到输入 Token 降了九成多，别急着以为账单也会跟着打一折。OpenRouter 特意补了一笔美元账，实话讲，把 Token 降幅直接等同于省钱幅度很容易算错。</p>
+<p>差距全出在提示词缓存上，说白了就是模型服务商把系统提示词里重复出现的那段前缀存下来，下次请求直接复用、不再按原价重复计费。</p>
+<p>按 2026 年 11 月 3 日的公开定价，Claude Sonnet 5.5 输入每百万 Token 2 美元、输出 10 美元。因为 OpenRouter 这次测试故意没有传 <code>cache_control</code> 断点，Sonnet 跑一次全量塞入的发布说明花了 0.0835 美元，按需加载只要 0.0095 美元，差了将近九倍。</p>
+<p>可换到默认开启自动前缀缓存的 GPT-6 Luna 上，全量塞入的 30,200 多个前缀 Token 几乎全走了缓存，单次成本只有 0.00035 美元；按需加载是 0.00015 美元。钱确实省了一半多，但绝对差距远没有 Token 数量看起来那么吓人。</p>
+<p>所以如果你自己搭 Agent，真想靠按需加载把开销压到底，第一步是把技能拆出来，第二步还得顺手检查你用的那家接口到底开没开前缀缓存。对于每次都要加 <code>cache_control</code> 才能命中缓存的接口，把大段规则移出常驻提示词，省下来的钱才最实在。</p>
+<h2 id="按需加载暴露的两个新坑"><a href="#按需加载暴露的两个新坑" class="headerlink" title="按需加载暴露的两个新坑"></a>按需加载暴露的两个新坑</h2><p>把全量技能拆成按需加载，省下了上下文空间，却在这次 180 次实验里暴露出两个全量塞入时没出现的毛病。</p>
+<p>第一个坑是 <code>description</code> 成了单点故障，弱模型一猜就偏。OpenRouter 做了一个很狠的对照实验：他们把发票技能 <code>invoice-json</code> 原本写满触发场景和输出格式的简介，砍成了两个词「Billing helper.」，其余 19 个技能保持不动，里面正好有一个主题很近的干扰技能 <code>pricing-quotes</code>。</p>
+<p>重新跑 5 次开票任务，Claude Sonnet 5.5 还能靠模型底子稳稳选中 <code>invoice-json</code> 并 5 次全对；GPT-6 Luna 选对 4 次，有 1 次误选了 <code>pricing-quotes</code>；到了 DeepSeek V4.1 Flash，结果直接掉进坑里：它 5 次全部选错成 <code>pricing-quotes</code>，还一路去读根本不存在的参考文件，最后 5 次全挂，交了一张 0 分白卷。</p>
+<p>这就像路牌字写糊了，熟门熟路的老司机还能靠经验猜对路口，刚拿驾照的新手一脚油门就拐进了死胡同。你的技能库只要想省钱接小模型，<code>description</code> 就不能按强模型的理解力来写，必须把触发动作、关键名词和输出形态全钉死在门牌上。</p>
+<p>第二个坑是按需加载时，模型更容易在严格格式前后多吐废话。全量塞入的 15 次测试里，Sonnet 和 DeepSeek 都能乖乖照着规则输出。可切到按需加载后，Claude Sonnet 5.5 虽然内容全对，但 15 次里有 8 次在输出 JSON 前先把计算草稿打在了屏幕上，直接破坏了纯 JSON 约束；DeepSeek V4.1 Flash 在 5 次发布说明里也有 3 次在末行后面多加了一句解释，偏偏那句解释里又把禁止出现的词写了出来。</p>
+<p>如果你下游接了代码解析模型输出，千万别以为模型把技能加载进来了就万事大吉，该做的格式剥离和首尾校验一句都不能省。</p>
+<h2 id="我自己怎么管这堆技能库"><a href="#我自己怎么管这堆技能库" class="headerlink" title="我自己怎么管这堆技能库"></a>我自己怎么管这堆技能库</h2><p>我自己在当前博客仓库的 <code>.claude/skills/</code> 目录下维护着 13 个项目级 Skill，日常搭配 Claude Code 和 Codex 跑写作、审稿、配图和分发流水线。看着 OpenRouter 这份测试，我几乎是对照着自己踩过的坑在点头。</p>
+<p>早些时候我往全局目录里塞了 73 个技能，结果模型天天误触发。明明只是让它写个部署脚本，它顺手去调设计评审技能；文章里带了几段代码块，它又跑去触发安全审计。后来我把不常用的全卸掉，精简到 28 个，误触发才消停下来。行业里之前有人做过一组对比，把技能简介含糊写成「帮助处理代码相关的任务」时，触发准确率只有 23%；把具体语言和动作写死后，才拉回到 78%。</p>
+<p>规则文件一旦膨胀，硬塞进系统提示词也是死路一条。我这边的写作规则库 <code>WRITING_LESSONS.md</code> 已经滚到了 64 万字节，早就塞不进单次对话了。所以我们在 <code>content-writer</code> 技能里干脆定死一条规矩：任何时候都不许通读全文，动笔前先扫 5KB 的索引表，命中哪类选题再按行号跳过去只读那几条。</p>
+<p>这套本地土办法，其实跟 OpenRouter 测出来的三阶段渐进式披露是同一个思路。主说明文件只管流程骨架和路由，长篇大论全拆到 <code>references/</code> 里按需读取。目前我没有在本地拿同样 20 个技能跑三模型盲测，上面那组 91% 到 94% 的降幅和 180 次对照数据均来自 OpenRouter 原文。</p>
+<h2 id="你现在就能查的四件事"><a href="#你现在就能查的四件事" class="headerlink" title="你现在就能查的四件事"></a>你现在就能查的四件事</h2><p>不管你是在用 Claude Code、Cursor，还是在用开源框架自己拼智能体，今天花三分钟就能照着下面四步把自家仓库摸一遍。</p>
+<p>第一件事，数一数你常驻提示词里的技能数量。打开你的全局或项目技能目录看一眼，如果简介加起来已经占了两千多 Token、或者总觉得模型最近反应变慢爱乱调工具，先把一周没用过的技能移走，不常用的手动加个 <code>disable-model-invocation: true</code> 踢出首屏。</p>
+<p>第二件事，把你最常用的三个技能 <code>description</code> 念一遍。看看里面有没有「帮助处理某某任务」这种虚词，如果有，立刻补上具体触发词、输入对象和输出格式，别指望便宜模型能猜透你的心思。</p>
+<p>第三件事，检查你有没有把上万字的规范文档直接贴在 <code>SKILL.md</code> 正文里。把参考表、示例和长规则全挪进 <code>references/</code> 子目录，正文只留步骤和路径指引，让模型真需要时再去翻。</p>
+<p>第四件事，顺手在下游加一道格式校验。只要用按需加载跑 JSON 或固定模板输出，就别完全指望模型自觉闭嘴，正则剥离和首尾检查该加还得加。</p>
+<p>你现在手头的项目里攒了多少个 Skill，有没有遇到过简介写歪导致模型乱调工具的翻车现场？欢迎在评论区聊聊。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Token%E4%BC%98%E5%8C%96/" rel="tag"># Token优化</a>
+              <a href="/tags/Agent/" rel="tag"># Agent</a>
+              <a href="/tags/OpenRouter/" rel="tag"># OpenRouter</a>
+              <a href="/tags/Claude-Skills/" rel="tag"># Claude Skills</a>
+              <a href="/tags/Prompt%E5%B7%A5%E7%A8%8B/" rel="tag"># Prompt工程</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/09/202612091440/" rel="prev" title="你给Agent加的评审和分工，正把成本拉高89%">
+                  <i class="fa fa-angle-left"></i> 你给Agent加的评审和分工，正把成本拉高89%
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/09/202612091842/" rel="next" title="同款模型跑分持平，MiniMax把Token砍掉57%">
+                  同款模型跑分持平，MiniMax把Token砍掉57% <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.3m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">35:23</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Google Antigravity 把多 Agent 并发拆成 4 条路线，每 2 到 4 个工人配 1 个审查者，&#x2F;teamwork 设 4 重门禁。本文结合官方手册拆解各自边界、额度与工作区隔离代价。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="说真的，Antigravity多Agent并发别乱开">
+<meta property="og:url" content="https://www.vance.xin/2026/12/14/202612140905/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Google Antigravity 把多 Agent 并发拆成 4 条路线，每 2 到 4 个工人配 1 个审查者，&#x2F;teamwork 设 4 重门禁。本文结合官方手册拆解各自边界、额度与工作区隔离代价。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261214-antigravity-multi-agent.webp">
+<meta property="article:published_time" content="2026-12-14T09:05:14.000Z">
+<meta property="article:modified_time" content="2026-12-18T07:40:19.491Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="AI编程">
+<meta property="article:tag" content="工作流">
+<meta property="article:tag" content="Google Antigravity">
+<meta property="article:tag" content="多Agent">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261214-antigravity-multi-agent.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/14/202612140905/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/14/202612140905/","path":"2026/12/14/202612140905/","title":"说真的，Antigravity多Agent并发别乱开"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>说真的，Antigravity多Agent并发别乱开 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "说真的，Antigravity多Agent并发别乱开",
+  "url": "https://www.vance.xin/2026/12/14/202612140905/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/14/202612140905/",
+  "datePublished": "2026-12-14T09:05:14.000Z",
+  "dateModified": "2026-12-18T07:40:19.491Z",
+  "description": "Google Antigravity 把多 Agent 并发拆成 4 条路线，每 2 到 4 个工人配 1 个审查者，/teamwork 设 4 重门禁。本文结合官方手册拆解各自边界、额度与工作区隔离代价。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%88%AB%E6%8A%8A%E8%83%BD%E5%B9%B6%E5%8F%91%E5%BD%93%E6%88%90%E5%BF%85%E9%A1%BB%E5%B9%B6%E5%8F%91"><span class="nav-text">别把能并发当成必须并发</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E6%9D%A1%E5%A4%9A%E6%99%BA%E8%83%BD%E4%BD%93%E8%B7%AF%E7%BA%BF%E6%80%8E%E4%B9%88%E9%80%89"><span class="nav-text">四条多智能体路线怎么选</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%9C%9F%E6%AD%A3%E8%8A%B1%E9%92%B1%E5%92%8C%E5%87%BA%E4%BA%8B%E7%9A%84%E5%9C%B0%E6%96%B9"><span class="nav-text">真正花钱和出事的地方</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8A%A8%E6%89%8B%E5%89%8D%E5%85%88%E8%BF%87%E8%BF%99%E4%B8%A4%E6%AD%A5"><span class="nav-text">动手前先过这两步</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">741</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1164</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/14/202612140905/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="说真的，Antigravity多Agent并发别乱开 | 飞飞的AI实验室">
+      <meta itemprop="description" content="Google Antigravity 把多 Agent 并发拆成 4 条路线，每 2 到 4 个工人配 1 个审查者，&#x2F;teamwork 设 4 重门禁。本文结合官方手册拆解各自边界、额度与工作区隔离代价。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          说真的，Antigravity多Agent并发别乱开
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-14 09:05:14" itemprop="dateCreated datePublished" datetime="2026-12-14T09:05:14+00:00">2026-12-14</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-18 07:40:19" itemprop="dateModified" datetime="2026-12-18T07:40:19+00:00">2026-12-18</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>2.8k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Google Antigravity 把多 Agent 并发拆成 4 条路线，每 2 到 4 个工人配 1 个审查者，/teamwork 设 4 重门禁。本文结合官方手册拆解各自边界、额度与工作区隔离代价。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261214-antigravity-multi-agent.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>这两天刷到不少人在转 Google Antigravity 的进阶命令攻略，里面把 <code>/grill-me</code>、<code>/swarm</code>、<code>/run-workflow</code>、<code>/boost</code> 和 <code>/teamwork</code> 全列了出来。你看着一排斜杠命令很心动，恨不得明天写代码就全开起来，让十几个智能体同时替你干活。</p>
+<p>先别急着全开。我自己在 2026 年 6 月用 Antigravity IDE 的时候就吃过一次大亏。每多开一个并行 Agent，后台就额外拉起一个语言分析进程，32G 内存的 Mac 硬生生靠内存压缩和硬盘交换空间扛到了 140.20GB，系统直接弹窗告急。把官方文档逐页翻完之后我更确定，Antigravity 里这些多 Agent 命令根本不是越重越好。决定你该敲哪一个的，是你手头的活到底有多宽、多难，以及你愿不愿意为并发付那笔额度账。</p>
+<h2 id="别把能并发当成必须并发"><a href="#别把能并发当成必须并发" class="headerlink" title="别把能并发当成必须并发"></a>别把能并发当成必须并发</h2><p>很多人一看到 <code>/swarm</code> 和 <code>/teamwork</code>，第一反应就是把单兵作战升级成施工队，觉得人多肯定干得快。但在官方设计里，单会话能解决的事，硬拉一群 Agent 反而更慢、更贵。</p>
+<p>道理其实特简单，就像你明明只想下楼买瓶酱油，非要拉上三个人开个碰头会、建个群、再写份分工表。你每多加一个独立角色，上下文窗口（说人话就是模型一次能记住的对话容量）就得重装一遍，协调者还得花轮次去拆任务、派活、收结果。如果你只是想改一个独立函数、查一个报错日志，或者写一段小脚本，直接和默认主会话对话就是最省时间的做法。需要顺手丢出去一个局部旁路任务，比如搜一下代码库、调用 <code>/browser</code> 去浏览器点一遍页面验证，或者单独跑一轮测试，用后台的 Subagents（子智能体）就够了，主线程还能继续往下聊。</p>
+<p>动手前最容易被忽略的反而是 <code>/grill-me</code> 这个命令。它不开任何并行施工队，作用恰恰相反，是让 Agent 在写第一行代码之前先按住你的手，一次只问你一个问题，还会贴心地附带一个推荐答案，把边界条件和取舍提前对齐。先花两分钟把需求问透，往往比直接放出一堆并发进程事后返工省一半时间。</p>
+<h2 id="四条多智能体路线怎么选"><a href="#四条多智能体路线怎么选" class="headerlink" title="四条多智能体路线怎么选"></a>四条多智能体路线怎么选</h2><p>光看 <code>/boost</code>、<code>/swarm</code>、<code>/teamwork</code> 和 <code>/run-workflow</code> 这四个命令，你很容易以为它们只是并发规模大小的区别。其实按官方分工，它们对应的是四种完全不同的干活方式：单点死磕、横向拆包、跨天托管和脚本写死。</p>
+<p>如果你遇到的是「难，但不宽」的问题，应该选 <code>/boost</code>。注意它和 <code>/teamwork</code> 一样只对付费订阅开放。它的底层像一个三阶段攻防小组，先判断你是需要写代码的深度编码角色还是排查根因的深度调查角色，接着派出实现工人跑出初稿，再让后续的挑刺工人专门去攻破上一轮的结果、跑真实测试，最后由主编排器抽检交付。遇到多线程竞态条件（说人话就是两个并发操作抢同一份数据把状态改乱）、复杂算法优化或者牵一发动全身的重构，用 <code>/boost</code> 反复打磨比单轮对话稳得多。</p>
+<p>如果你手头的活「宽，且拆得开」，那才轮到 <code>/swarm</code> 上场。这是目前全档位用户（包括免费档）都能用的预览功能。敲下 <code>/swarm</code> 之后，你当前的会话会变成只动嘴不动手的协调者，把任务拆成互不撞车的模块，分配给 <code>@parser</code>、<code>@api-tests</code> 这类具名工人，每 2 到 4 个工人配一个专门的审查员看代码差异和跑测试，再配一个监控员盯着全员进度防止卡死。最省心的是，你还可以指定审查者跑在和干活工人不同的模型上，别让同一个模型自己写完自己夸。所有人在一块共享消息板上用 <code>@</code> 互相喊话，没活干进入休眠等待状态的成员不烧额度。</p>
+<p>要是你面对的是跨小时甚至跨好几天的仓库级迁移、复杂系统仿真或者数学证明，那就要用同样限付费档的 <code>/teamwork</code>。它会先拉着你做需求访谈、定好独立验收标准并生成提示词产物，等你确认后，总控编排器会带着探索者、干活工人，外加挑刺、质疑、审计、验收四道审查门禁按里程碑自主推进。为了防止长任务把对话塞爆，它还会在每个里程碑之间用结构化产物做交接，并支持开发、演示、基准评测三种严格程度，最严的一档甚至禁止引用第三方库和复用旧代码。</p>
+<p>至于 <code>/run-workflow</code>（对应内置的 <code>run_workflow</code> 工具），它的思路和前面几个靠自然语言协调的命令完全不同。它让你直接写一段 Python 脚本，用 <code>parallel</code>、<code>pipeline</code>、<code>phase</code> 这些原语把多 Agent 的循环、扇出和汇总逻辑彻底写死。如果你要对几十个文件逐一做同一套合规扫描，或者跑固定多阶段流水线，代码编排比靠模型临场发挥稳定得多；反过来，如果只是单个独立任务，官方也明确提醒没必要杀鸡用牛刀。</p>
+<h2 id="真正花钱和出事的地方"><a href="#真正花钱和出事的地方" class="headerlink" title="真正花钱和出事的地方"></a>真正花钱和出事的地方</h2><p>看懂了分工，还得算清楚并发背后的三笔隐性账，这也是大多数攻略不会重点提醒的地方。</p>
+<p>第一笔账是额度消耗速度。官方在 <code>/swarm</code> 文档最显眼的位置标了一句警告：每个工人都是独立的 Agent，因此蜂群模式消耗额度的速度比单会话快得多。更麻烦的是，如果某个成员在干活途中把额度跑光了，它会直接暂停，哪怕等你的额度周期刷新了也不会自己醒过来继续干，必须由你发新消息、切模型或者手动唤醒。</p>
+<p>第二笔账是文件打架和工作区清理。<code>/swarm</code> 默认让所有工人共用你当前的工作区，如果两个工人同时去改同一份代码或同时触发构建，照样会撞车。这时候协调者虽然可以给每个工人分配独立的工作副本，但一旦你移除某个工人，它的独立工作副本就会被直接删掉，所以动手清理前必须先确认改动已经合并。相比之下，<code>/teamwork</code> 更干脆，直接强制在 <code>~/teamwork_projects/</code> 下建独立目录，并把每个文件明确锁死给唯一工人，彻底避免主仓库被改乱，代价就是多了一层目录搬运。</p>
+<p>第三笔账是配置和硬件的本地负载。除了前面提到的并行语言进程吃内存，我之前还踩过 Antigravity 2.0 分家导致配置目录对不上、老配置突然读不到的坑，所以现在习惯把环境配置文件全放进版本库，绝不让预览期工具直接裸奔在主力生产环境里。另外在终端界面里，多 Agent 同时弹出授权确认时，还得靠 <code>Alt+J</code> 跳到等待批准的工人、按 <code>Ctrl+K</code> 放行，否则整个队列就会干等在那里。你在决定把任务放出去之前，最好先想清楚自己愿不愿意盯着这块看板做监工。</p>
+<h2 id="动手前先过这两步"><a href="#动手前先过这两步" class="headerlink" title="动手前先过这两步"></a>动手前先过这两步</h2><p>如果你正准备在项目里试一下 Antigravity 的多 Agent 命令，不用一上来就把全套工具链搬上生产仓库，可以先按下面两步走。</p>
+<p>第一步，先拿 <code>/grill-me</code> 跑一个需求对齐。在终端或桌面端里用它把你准备做的改动过一遍，看清哪些子任务真能独立拆开、哪些其实必须串行依赖，拆不开的活老老实实留给单会话或 <code>/boost</code>。</p>
+<p>第二步，真要开 <code>/swarm</code> 时，先挑一个只读排查或者互相独立的单元测试任务试水。比如让几个工人分别去查启动耗时或补不同模块的测试，把审查员配上，顺手在心里默算一下一轮下来烧了多少额度。</p>
+<p>多 Agent 并发从来不是免费的午餐，省下的是敲键盘的手速，多出来的是当监工的心力。你平时开并发写代码时，最先让你喊停的是多个任务改同一份文件撞车，还是跑着跑着额度先见底了？</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/AI%E7%BC%96%E7%A8%8B/" rel="tag"># AI编程</a>
+              <a href="/tags/%E5%B7%A5%E4%BD%9C%E6%B5%81/" rel="tag"># 工作流</a>
+              <a href="/tags/Google-Antigravity/" rel="tag"># Google Antigravity</a>
+              <a href="/tags/%E5%A4%9AAgent/" rel="tag"># 多Agent</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/11/202612111745/" rel="prev" title="微软新编码模型成本砍到1&#x2F;10，跑分追平GPT 6.2">
+                  <i class="fa fa-angle-left"></i> 微软新编码模型成本砍到1/10，跑分追平GPT 6.2
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/14/202612141515/" rel="next" title="GPT-6.3 Astra不涨价：24小时持久推理值不值得切">
+                  GPT-6.3 Astra不涨价：24小时持久推理值不值得切 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.3m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">35:23</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

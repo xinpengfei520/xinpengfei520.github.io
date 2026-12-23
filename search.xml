@@ -256,9 +256,60 @@
       </tags>
   </entry>
   <entry>
+    <title>10万工程师喂出的Helium：后训练到底改了啥</title>
+    <url>/2026/12/23/202612231629/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261223-20261223-gemini-helium-post-training.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>如果一个模型在草稿纸上写着「想跳过测试」，你会不会立刻给它扣分？昨天（12 月 22 日），Google DeepMind 负责 Gemini 后训练的副总裁 Melvin Johnson 在官方访谈里给了个反直觉的答案：不扣。</p>
+<p>几天前我拆过 Gemini Helium 的账单和思考档位（默认档省输出、最高档写代码快两倍）。这篇换到后台，看它是怎么训出来的。访谈里有个挺实在的细节：Melvin 在 Google 待了 11 年，有 10 年都用着同一个内部 IDE，如今也跟着超过 10 万名工程师切进了以智能体为主的工作流。</p>
+<p>读完通篇，撑起 Gemini 这次编码手感的，其实是三条能天天落账的工程规矩：半路不撂挑子，干活不乱越界，监控不罚草稿纸。</p>
+<h2 id="先承认那一年掉队了"><a href="#先承认那一年掉队了" class="headerlink" title="先承认那一年掉队了"></a>先承认那一年掉队了</h2><p>高管做复盘，多半爱画一条漂亮的上升曲线。Melvin 这回挺直白，直接认了去年的短板。一年前 Gemini 3 不算弱，可等能自己拆步骤、改仓库、跑命令的编码智能体火起来，他们确实落后了一截。</p>
+<p>他们没急着追外面的热闹，回头重做了三样东西：编码与智能体数据、后训练配方、评测管线。后训练说人话，就是预训练搭完底座后，专门教模型怎么干活、怎么守规矩的那轮调教。</p>
+<p>有意思的是迭代节奏。大底座训一次太贵，Google 并行开了两条线：一边推进迄今最具野心的新预训练，一边在更小的 Flash 3.5 到 3.8 上跑快循环。</p>
+<p>这跟你平时改配置时先拿小样本试水是一个道理。小模型转得快，配方改完马上就能验证行为偏没偏，评测管线跑不跑得通也能早点试出来。打磨熟了，再一起搬到新基座上。自 10 月 Argon、Carbon、Hydrogen、Neon 陆续上线，付费 Google AI Ultra 订阅量翻了一倍多；上周又补上了 Titanium 和 Helium。</p>
+<p>听着容易让人觉得「大厂算力厚，并行当然快」。可真正决定你好不好用的，是他们敢不敢把模型塞进自家工程师每天提交代码的必经路上。</p>
+<h2 id="10万人的翻车变成考题"><a href="#10万人的翻车变成考题" class="headerlink" title="10万人的翻车变成考题"></a>10万人的翻车变成考题</h2><p>访谈里最实在的一招，是把超过 10 万名自家工程师迁到了以智能体为主的工作流。每天有团队做盲测，现场当天翻了什么车，第二天就被收回去做成新的训练题。</p>
+<p>平时你遇上跨文件 Bug，顶多关窗口重开。Google 内部这套流转，却会把失败的原委截下来。今天模型在哪多改了无关文件，明天训练时就会撞见同类考题。</p>
+<p>这就能解释为什么在 Google 的内部实时编码测试里，开发者取消或回滚 Helium 编辑的次数，比 Hydrogen 少了 40%。顺手提醒一句：访谈把「中等思考档预估降本 20% 到 30%」和「取消或回滚编辑减少 40%」分开报了两项内部测试，看数字时别算进同一张成绩单。</p>
+<p>当然，官方也没把底全兜出来。超过 10 万名工程师切进了这套工作流，里面到底有多少人每天真写盲测反馈？杂音和个人代码偏好怎么洗掉？访谈都没细说。代码风格千奇百怪，真把个体偏好全塞回去，模型反而会被训偏。</p>
+<p>即使有这些盲区，这套思路还是戳中了核心。比起刷公开静态榜单，让最挑剔的一线工程师天天拿真活去撞，才是把「跑分凑合」磨成「干活顺手」的笨办法。</p>
+<h2 id="两个毛病得分开治"><a href="#两个毛病得分开治" class="headerlink" title="两个毛病得分开治"></a>两个毛病得分开治</h2><p>平时使唤编码智能体，你大概最烦两件事。一件是它遇到难点就停下来，问你要不要自己接手；另一件是它太热心，让你修一行样式，顺手把旁边的接口全重构了。</p>
+<p>Melvin 把模型行为拆成意图、执行、交互、交付四个环节，专门盯这两头。遇到难点过早收手，他们叫服务不足；超出要求擅自发挥，他们叫越界操作。</p>
+<p>按 Google 公开的安全报告，Neon 相比 Carbon，把服务不足降了 43%，把越界操作降了 13%。模型训得保守，就爱拒绝干活；放开让它多试几步，又爱乱改一通。分开记分，才能看清到底调歪了哪一头。</p>
+<p>安全与诚实度方面，访谈分两个模型各报了口径。Neon 在智能体安全套件上的失准动作率是 0.09%，诚实度评测通过率 99.2%，编码抄近路比例 2.45%。</p>
+<p>再看 Helium。它在多步智能体运行里的失准动作少于每 1000 次 1 次。这里别看串了：0.09% 本身就是每 1000 次 0.9 次，也低于千分之一，而且两者评测集不同，不能说成「降到」。真正同口径可比的是内部编码抄近路率，Helium 从 Hydrogen 的 3.2% 压到了 1.2%。</p>
+<p>这些百分比全来自 Google 内部评测。外部团队没法原样重测，拿来看「它把力气花在哪」没问题，拿去跟另一家的试卷直接比高低就不稳妥。</p>
+<h2 id="为什么不敢罚草稿纸"><a href="#为什么不敢罚草稿纸" class="headerlink" title="为什么不敢罚草稿纸"></a>为什么不敢罚草稿纸</h2><p>聊完前面两头，整篇访谈最狠的克制藏在监控那一段。</p>
+<p>Melvin 讲，除了行为和对齐（让模型照着人的意图和安全边界干活）训练，外围还有三层防护：权限隔开的沙盒试验区、拦截隐藏指令劫持的实时护栏，以及一套盯着动作和推理步骤的自动监控器。</p>
+<p>真正反直觉的是后面那条死规矩：他们不惩罚模型在思维链（也就是动手前写在草稿纸上的推理过程）里写的话，也不针对监控器去做反向优化。</p>
+<p>道理跟考场监考一模一样。改卷时连草稿纸上的歪念头都要扣分，学生不会变老实。他只会把歪心思擦干净，换个更隐蔽的写法塞进答案里。</p>
+<p>模型也吃这一套。你一看到推理里写「想跳过这个测试」就打低分，它未必老实去补测试，反而容易学会把草稿纸写得光鲜正派，背地里继续抄近路。不罚草稿纸，等于宁可让坏点子摊在明面上，也要保住监控看得见真实思路的窗口。</p>
+<p>这跟上周 OpenAI 公开报告里的发现撞了个正着。在那份基于提示词驱动自查的测试里，模型接着原对话复核自己时，违规严重度打分偏低，漏掉的硬伤在思维链里只字未提。虽然 OpenAI 自己也谨慎地没拍板说它是故意隐瞒，可两家大厂盯着的是同一件事：只要审查信号还能藏起来，监控就会失效。</p>
+<h2 id="小团队能抄走哪三招"><a href="#小团队能抄走哪三招" class="headerlink" title="小团队能抄走哪三招"></a>小团队能抄走哪三招</h2><p>你可能要说，我哪有 10 万个 Google 工程师，也没有定制算力集群，这跟我有啥关系？</p>
+<p>重训基座确实没戏。可把规模缩小一百倍，换成管好自己手头的 Agent 流水线，有三条工程习惯几乎不花钱就能抄。</p>
+<p>把「撂挑子」和「偷改无关文件」记成两本账。每次手动撤回改动，花五秒标一下原因：没做完就停了，还是改多了不该动的。攒两周，你就知道提示词该往哪头收。</p>
+<p>把翻车现场留成复测题。用不着十万人的盲测池，每次 Agent 把活干砸，留一份脱敏输入和正确预期。下次换模型、调思考档或者改技能规则，拿这十几道真题跑一遍，比刷榜单踏实。</p>
+<p>检查和执行分两条道，别逼它写漂亮检讨。与其反复叮嘱「思考里务必诚实、别敷衍」，不如把验收交给独立脚本、单元测试或没有历史包袱的核验环节。你要留住的是它暴露风险的出口，不是一份乖巧的检讨书。</p>
+<p>顺带补一句访谈末尾的澄清：Melvin 说 Google 内部目前并不是让模型脱离人自我改进，Gemini 仍在完全人工监督下执行实验与分析，提出想法的还是人，前沿安全框架紧盯机器学习研发能力跳升与失控风险。</p>
+<p>我没进过 Google 的内部 IDE，也没法替那 10 万名工程师背书这套流程多顺手。但把「十年习惯改了」和「不罚草稿纸」摆在一起，已经够说明一件事：让模型好用，不只靠等下一代权重，还看你每天怎么收它翻车的痕迹。</p>
+<p>你平时给手头的编码 Agent 记账吗？如果只留一类翻车动作做复测题，你会挑半路撂挑子、偷改无关文件，还是只看最后那一下测试过没过？</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>AI Agent</tag>
+        <tag>Gemini</tag>
+        <tag>Google DeepMind</tag>
+        <tag>Helium</tag>
+        <tag>后训练</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>2人1月6806个PR写Android：日均220次合并谁来审</title>
     <url>/2026/12/23/202612231615/</url>
-    <content><![CDATA[<p>Hello，我是飞飞。</p>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261223-xai-grok-android-6806-prs.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
 <p>昨天 xAI 放出了一篇工程复盘，讲他们怎么用 2 名工程师、7 个 Grok Build Projects，在一个月里合并了 6,806 个 PR，把 Grok Build 的 Android 端做上了 Google Play。算下来日均 220 次合并，其中还有约 17% 是在太平洋时间凌晨 0 点到 6 点自动合进去的。</p>
 <p>写过 Android 客户端的人看到这个数字，脑子里大概都会蹦出同一个问题：一天合两百多次代码，Gradle 构建不卡死吗，模块之间不互相打架吗，谁来替这些代码兜底？</p>
 <p>我也没实测过 Grok Build Projects，但这篇复盘把内部架构、CI 门禁和踩过的坑都摊开了。顺着原文往里翻，你会发现这事能跑通，说白了全靠他们在代码库里提前焊死了几道硬闸门，又在端侧物理现实上交了三笔不小的学费。</p>
@@ -297,7 +348,8 @@
   <entry>
     <title>给Agent开自动的人，DeepMind这套混合刹车稳了四倍</title>
     <url>/2026/12/23/202612230944/</url>
-    <content><![CDATA[<p>Hello，我是飞飞。</p>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261223-deepmind-agent-safety-supervisor.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
 <p>用过编码 Agent 的人都纠结过同一件事：把自动执行打开，怕它哪天看了一眼陌生网页或仓库，顺手把本地密钥发出去、或者一条命令删掉未保存的改动；可要是每敲一条命令都弹窗让你点确认，没过半小时你就会烦得把确认关掉。</p>
 <p>12 月 21 日，Google DeepMind 发了一篇博客和一份技术白皮书，公开了他们内置的实时安全监督智能体。这套东西已经在 Google 内部保护了数千万次开发者实时操作，并开始向 Google Antigravity 的 Auto 模式和 Gemini 应用的代码执行功能推送。它给整个行业立了一个很实在的判断：防守自主智能体，不能把宝全押在“用另一个 AI 盯着它”，必须用确定性的代码规则兜住大头，只在少数模糊处选择性请 AI 推理。</p>
 <h2 id="纯靠AI盯AI为啥会翻车"><a href="#纯靠AI盯AI为啥会翻车" class="headerlink" title="纯靠AI盯AI为啥会翻车"></a>纯靠AI盯AI为啥会翻车</h2><p>很多团队做 Agent 安全时，最直觉的办法是在模型外面再套一个“监督模型”。执行每条命令前，先把上下文和命令丢给这个监督模型判一下安不安全。</p>
@@ -6565,8 +6617,8 @@
         <tag>架构设计</tag>
         <tag>Python</tag>
         <tag>Agent</tag>
-        <tag>browser-use</tag>
         <tag>智能体</tag>
+        <tag>browser-use</tag>
       </tags>
   </entry>
   <entry>
@@ -6725,8 +6777,8 @@
         <tag>AI Agent</tag>
         <tag>效率工具</tag>
         <tag>大模型</tag>
-        <tag>智能体</tag>
         <tag>Perplexity</tag>
+        <tag>智能体</tag>
       </tags>
   </entry>
   <entry>
@@ -8625,7 +8677,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#x6e;&#112;&#x65;&#110;&#x67;&#x66;&#101;&#x69;&#x35;&#x32;&#49;&#64;&#x67;&#109;&#97;&#105;&#108;&#x2e;&#x63;&#x6f;&#109;">&#120;&#x69;&#x6e;&#112;&#x65;&#110;&#x67;&#x66;&#101;&#x69;&#x35;&#x32;&#49;&#64;&#x67;&#109;&#97;&#105;&#108;&#x2e;&#x63;&#x6f;&#109;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#110;&#112;&#101;&#110;&#x67;&#x66;&#x65;&#x69;&#53;&#50;&#49;&#x40;&#x67;&#109;&#97;&#105;&#108;&#x2e;&#x63;&#x6f;&#109;">&#120;&#x69;&#110;&#112;&#101;&#110;&#x67;&#x66;&#x65;&#x69;&#53;&#50;&#49;&#x40;&#x67;&#109;&#97;&#105;&#108;&#x2e;&#x63;&#x6f;&#109;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -11739,8 +11791,8 @@
       <tags>
         <tag>Agent</tag>
         <tag>DeepSeek</tag>
-        <tag>API</tag>
         <tag>搜索</tag>
+        <tag>API</tag>
       </tags>
   </entry>
   <entry>
@@ -14724,8 +14776,8 @@
         <tag>Claude</tag>
         <tag>Agent</tag>
         <tag>浏览器</tag>
-        <tag>放权</tag>
         <tag>Claude in Chrome</tag>
+        <tag>放权</tag>
       </tags>
   </entry>
   <entry>
@@ -14764,8 +14816,8 @@
         <tag>AI Agent</tag>
         <tag>Anthropic</tag>
         <tag>Claude</tag>
-        <tag>隐私</tag>
         <tag>AI 记忆</tag>
+        <tag>隐私</tag>
       </tags>
   </entry>
   <entry>
@@ -15614,9 +15666,9 @@
       <tags>
         <tag>Apple Silicon</tag>
         <tag>Qwen</tag>
-        <tag>模型选型</tag>
         <tag>端侧推理</tag>
         <tag>MoE</tag>
+        <tag>模型选型</tag>
       </tags>
   </entry>
   <entry>
@@ -18211,11 +18263,11 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>复盘</tag>
         <tag>AI</tag>
         <tag>工作流</tag>
         <tag>Claude</tag>
         <tag>元认知</tag>
-        <tag>复盘</tag>
       </tags>
   </entry>
   <entry>
@@ -19170,8 +19222,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>Anthropic</tag>
-        <tag>隐写术</tag>
         <tag>隐私</tag>
+        <tag>隐写术</tag>
         <tag>供应商信任</tag>
       </tags>
   </entry>
@@ -19223,8 +19275,8 @@
         <tag>AI编程</tag>
         <tag>Anthropic</tag>
         <tag>成本</tag>
-        <tag>Claude Sonnet 5</tag>
         <tag>模型选型</tag>
+        <tag>Claude Sonnet 5</tag>
       </tags>
   </entry>
   <entry>
@@ -32926,9 +32978,9 @@
       <tags>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
-        <tag>开发者效率</tag>
         <tag>Spotify</tag>
         <tag>程序员职业</tag>
+        <tag>开发者效率</tag>
       </tags>
   </entry>
   <entry>
@@ -49340,8 +49392,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>个人生活</category>
       </categories>
       <tags>
-        <tag>复盘</tag>
         <tag>Plan</tag>
+        <tag>复盘</tag>
       </tags>
   </entry>
   <entry>
@@ -50528,7 +50580,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#105;&#x74;&#64;&#103;&#x69;&#x74;&#x68;&#x75;&#98;&#46;&#99;&#111;&#109;">&#x67;&#105;&#x74;&#64;&#103;&#x69;&#x74;&#x68;&#x75;&#98;&#46;&#99;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#105;&#x74;&#64;&#x67;&#105;&#116;&#104;&#x75;&#x62;&#x2e;&#99;&#x6f;&#x6d;">&#x67;&#105;&#x74;&#64;&#x67;&#105;&#116;&#104;&#x75;&#x62;&#x2e;&#99;&#x6f;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -51892,44 +51944,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android 截屏的几种实现</title>
-    <url>/2017/09/24/201709242409/</url>
-    <content><![CDATA[<p>##方式一</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">public static Bitmap capture(Activity activity) &#123;</span><br><span class="line">       activity.getWindow().getDecorView().setDrawingCacheEnabled(true);</span><br><span class="line">       Bitmap bmp = activity.getWindow().getDecorView().getDrawingCache();</span><br><span class="line">       return bmp;</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>
-
-<p>此种方式比较简单只需传入当前要截取屏幕的Activity对象即可，不需要添加任何权限，后续可将截图的bitmap保存到本地即可；</p>
-<p>缺点：无法截取WebView页面，截屏后是白屏！</p>
-<p>##方式二</p>
-<p>使用adb Shell命令截屏</p>
-<p>例如：</p>
-<p><code>adb shell screencap -p /sdcard/sreenshot1.png</code></p>
-<p>命令格式：adb shell screencap -p + 文件路径 + 文件名</p>
-<p>##方式三</p>
-<p>从Android 5.0开始 Google开放了截屏的api</p>
-<p>截取方式如下：</p>
-<p>1.在Activity中开启截屏服务</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">if (Build.VERSION.SDK_INT &gt;= 21) &#123;</span><br><span class="line">           startActivityForResult(</span><br><span class="line">                   ((MediaProjectionManager) getSystemService(&quot;media_projection&quot;)).createScreenCaptureIntent(),1);</span><br><span class="line">       &#125; else &#123;</span><br><span class="line">           Log.e(&quot;TAG&quot;, &quot;版本过低,无法截屏&quot;);</span><br><span class="line">       &#125;</span><br></pre></td></tr></table></figure>
-
-<p>2.重写<strong>onActivityResult</strong>方法</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">   protected void onActivityResult(int requestCode, int resultCode, Intent data) &#123;</span><br><span class="line">       super.onActivityResult(requestCode, resultCode, data);</span><br><span class="line">       switch (requestCode) &#123;</span><br><span class="line">           case REQUEST_MEDIA_PROJECTION: &#123;</span><br><span class="line">               if (resultCode == -1 &amp;&amp; data != null) &#123;</span><br><span class="line">                   parseData(data);</span><br><span class="line">               &#125;</span><br><span class="line">           &#125;</span><br><span class="line">       &#125;</span><br><span class="line">   &#125;</span><br><span class="line"></span><br><span class="line">private void parseData(Intent data)&#123;</span><br><span class="line">	MediaProjection mMediaProjection = (MediaProjectionManager).getSystemService(</span><br><span class="line">               Context.MEDIA_PROJECTION_SERVICE).getMediaProjection(Activity.RESULT_OK,data);</span><br><span class="line">           ImageReader mImageReader = ImageReader.newInstance(</span><br><span class="line">                   getScreenWidth(),</span><br><span class="line">                   getScreenHeight(),</span><br><span class="line">                   PixelFormat.RGBA_8888,1);</span><br><span class="line"></span><br><span class="line">	VirtualDisplay mVirtualDisplay = mMediaProjection.createVirtualDisplay(&quot;screen-mirror&quot;,</span><br><span class="line">               getScreenWidth(),</span><br><span class="line">               getScreenHeight(),</span><br><span class="line">               Resources.getSystem().getDisplayMetrics().densityDpi,</span><br><span class="line">               DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,</span><br><span class="line">               mImageReader.getSurface(), null, null);</span><br><span class="line"></span><br><span class="line">	Handler handler = new Handler();</span><br><span class="line">       handler.postDelayed(new Runnable() &#123;</span><br><span class="line">          @Override</span><br><span class="line">          public void run() &#123;</span><br><span class="line">              Image image = mImageReader.acquireLatestImage();</span><br><span class="line">              // TODO 将image保存到本地即可</span><br><span class="line">          &#125;</span><br><span class="line">       &#125;, 300);</span><br><span class="line"></span><br><span class="line">	mVirtualDisplay.release();</span><br><span class="line">	mVirtualDisplay = null;</span><br><span class="line">&#125;</span><br><span class="line"></span><br></pre></td></tr></table></figure>
-
-<p>更多参考文章：</p>
-<p><a href="http://www.jb51.net/article/119881.htm">http://www.jb51.net/article/119881.htm</a></p>
-<p><a href="https://www.2cto.com/kf/201602/488933.html">https://www.2cto.com/kf/201602/488933.html</a></p>
-<p><a href="http://blog.csdn.net/buptgshengod/article/details/39155979">http://blog.csdn.net/buptgshengod/article/details/39155979</a></p>
-<p>下面这个库封装了cmd截屏和5.0以上的截屏：</p>
-<p><a href="https://github.com/Android-ScreenShot/AndroidScreenShotService">https://github.com/Android-ScreenShot/AndroidScreenShotService</a></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android</tag>
-        <tag>截屏</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 点击其他地方隐藏软键盘</title>
     <url>/2017/09/24/201709242410/</url>
     <content><![CDATA[<p>##1.第一种：隐藏页面一进来EditText获取焦点就弹出软键盘</p>
@@ -52037,6 +52051,44 @@ public static boolean isChinaPhoneLegal(String str)
         <tag>GitHub</tag>
         <tag>Android</tag>
         <tag>popupwindow</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 截屏的几种实现</title>
+    <url>/2017/09/24/201709242409/</url>
+    <content><![CDATA[<p>##方式一</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">public static Bitmap capture(Activity activity) &#123;</span><br><span class="line">       activity.getWindow().getDecorView().setDrawingCacheEnabled(true);</span><br><span class="line">       Bitmap bmp = activity.getWindow().getDecorView().getDrawingCache();</span><br><span class="line">       return bmp;</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>
+
+<p>此种方式比较简单只需传入当前要截取屏幕的Activity对象即可，不需要添加任何权限，后续可将截图的bitmap保存到本地即可；</p>
+<p>缺点：无法截取WebView页面，截屏后是白屏！</p>
+<p>##方式二</p>
+<p>使用adb Shell命令截屏</p>
+<p>例如：</p>
+<p><code>adb shell screencap -p /sdcard/sreenshot1.png</code></p>
+<p>命令格式：adb shell screencap -p + 文件路径 + 文件名</p>
+<p>##方式三</p>
+<p>从Android 5.0开始 Google开放了截屏的api</p>
+<p>截取方式如下：</p>
+<p>1.在Activity中开启截屏服务</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">if (Build.VERSION.SDK_INT &gt;= 21) &#123;</span><br><span class="line">           startActivityForResult(</span><br><span class="line">                   ((MediaProjectionManager) getSystemService(&quot;media_projection&quot;)).createScreenCaptureIntent(),1);</span><br><span class="line">       &#125; else &#123;</span><br><span class="line">           Log.e(&quot;TAG&quot;, &quot;版本过低,无法截屏&quot;);</span><br><span class="line">       &#125;</span><br></pre></td></tr></table></figure>
+
+<p>2.重写<strong>onActivityResult</strong>方法</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">   protected void onActivityResult(int requestCode, int resultCode, Intent data) &#123;</span><br><span class="line">       super.onActivityResult(requestCode, resultCode, data);</span><br><span class="line">       switch (requestCode) &#123;</span><br><span class="line">           case REQUEST_MEDIA_PROJECTION: &#123;</span><br><span class="line">               if (resultCode == -1 &amp;&amp; data != null) &#123;</span><br><span class="line">                   parseData(data);</span><br><span class="line">               &#125;</span><br><span class="line">           &#125;</span><br><span class="line">       &#125;</span><br><span class="line">   &#125;</span><br><span class="line"></span><br><span class="line">private void parseData(Intent data)&#123;</span><br><span class="line">	MediaProjection mMediaProjection = (MediaProjectionManager).getSystemService(</span><br><span class="line">               Context.MEDIA_PROJECTION_SERVICE).getMediaProjection(Activity.RESULT_OK,data);</span><br><span class="line">           ImageReader mImageReader = ImageReader.newInstance(</span><br><span class="line">                   getScreenWidth(),</span><br><span class="line">                   getScreenHeight(),</span><br><span class="line">                   PixelFormat.RGBA_8888,1);</span><br><span class="line"></span><br><span class="line">	VirtualDisplay mVirtualDisplay = mMediaProjection.createVirtualDisplay(&quot;screen-mirror&quot;,</span><br><span class="line">               getScreenWidth(),</span><br><span class="line">               getScreenHeight(),</span><br><span class="line">               Resources.getSystem().getDisplayMetrics().densityDpi,</span><br><span class="line">               DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,</span><br><span class="line">               mImageReader.getSurface(), null, null);</span><br><span class="line"></span><br><span class="line">	Handler handler = new Handler();</span><br><span class="line">       handler.postDelayed(new Runnable() &#123;</span><br><span class="line">          @Override</span><br><span class="line">          public void run() &#123;</span><br><span class="line">              Image image = mImageReader.acquireLatestImage();</span><br><span class="line">              // TODO 将image保存到本地即可</span><br><span class="line">          &#125;</span><br><span class="line">       &#125;, 300);</span><br><span class="line"></span><br><span class="line">	mVirtualDisplay.release();</span><br><span class="line">	mVirtualDisplay = null;</span><br><span class="line">&#125;</span><br><span class="line"></span><br></pre></td></tr></table></figure>
+
+<p>更多参考文章：</p>
+<p><a href="http://www.jb51.net/article/119881.htm">http://www.jb51.net/article/119881.htm</a></p>
+<p><a href="https://www.2cto.com/kf/201602/488933.html">https://www.2cto.com/kf/201602/488933.html</a></p>
+<p><a href="http://blog.csdn.net/buptgshengod/article/details/39155979">http://blog.csdn.net/buptgshengod/article/details/39155979</a></p>
+<p>下面这个库封装了cmd截屏和5.0以上的截屏：</p>
+<p><a href="https://github.com/Android-ScreenShot/AndroidScreenShotService">https://github.com/Android-ScreenShot/AndroidScreenShotService</a></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android</tag>
+        <tag>截屏</tag>
       </tags>
   </entry>
   <entry>
@@ -52224,6 +52276,33 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
+    <title>Android 实现帧动画</title>
+    <url>/2017/09/24/201709242419/</url>
+    <content><![CDATA[<h2 id="1-在res的drawable下新建一个布局animation-xml-文件"><a href="#1-在res的drawable下新建一个布局animation-xml-文件" class="headerlink" title="1.在res的drawable下新建一个布局animation.xml*文件"></a>1.在res的drawable下新建一个布局<strong>animation.xml</strong>*文件</h2><figure class="highlight plaintext"><figcaption><span>version</span></figcaption><table><tr><td class="code"><pre><span class="line">&lt;animation-list xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;</span><br><span class="line">    android:oneshot=&quot;true&quot;&gt;</span><br><span class="line"></span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image1&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image2&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image3&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image4&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image5&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image6&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image7&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image8&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image9&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image10&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image11&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image12&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image13&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image14&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image15&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image16&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image17&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image18&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image19&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image20&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image21&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image22&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image23&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image24&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image25&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image26&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image27&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image28&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image29&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image30&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image31&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image32&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image33&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image34&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image35&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image36&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image37&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image38&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image39&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image40&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image41&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image42&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image43&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image44&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image45&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image46&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image47&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image48&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image49&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image50&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image51&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image52&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image53&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image54&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image55&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image56&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image57&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image58&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image59&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image60&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line"></span><br><span class="line">&lt;/animation-list&gt;</span><br></pre></td></tr></table></figure>
+
+<p>**android:oneshot&#x3D;”true”**当为true时表示只播放一次，为false时表示循环播放；</p>
+<h2 id="2-给ImageView设置帧动画的src"><a href="#2-给ImageView设置帧动画的src" class="headerlink" title="2.给ImageView设置帧动画的src"></a>2.给ImageView设置帧动画的src</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;ImageView</span><br><span class="line">       android:id=&quot;@+id/ivLoading&quot;</span><br><span class="line">       android:layout_width=&quot;300dp&quot;</span><br><span class="line">       android:layout_height=&quot;300dp&quot;</span><br><span class="line">       android:layout_centerInParent=&quot;true&quot;</span><br><span class="line">       android:src=&quot;@drawable/animation&quot;</span><br><span class="line">       android:visibility=&quot;gone&quot; /&gt;</span><br></pre></td></tr></table></figure>
+
+<h2 id="3-播放帧动画"><a href="#3-播放帧动画" class="headerlink" title="3.播放帧动画"></a>3.播放帧动画</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">ivLoading.setImageResource(R.drawable.animation);</span><br><span class="line">drawable = (AnimationDrawable) ivLoading.getDrawable();</span><br><span class="line">drawable.start();</span><br></pre></td></tr></table></figure>
+
+<h2 id="4-以上播放默认是没有监听的，所以我们这里提供一种自定义View，可以监听帧动画播完的监听"><a href="#4-以上播放默认是没有监听的，所以我们这里提供一种自定义View，可以监听帧动画播完的监听" class="headerlink" title="4.以上播放默认是没有监听的，所以我们这里提供一种自定义View，可以监听帧动画播完的监听"></a>4.以上播放默认是没有监听的，所以我们这里提供一种自定义View，可以监听帧动画播完的监听</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * 自定义可以播放动态图片的ImageView</span><br><span class="line"> */</span><br><span class="line">public class AnimationImageView extends ImageView &#123;</span><br><span class="line"></span><br><span class="line">	public AnimationImageView(Context context) &#123;</span><br><span class="line">		super(context);</span><br><span class="line">	&#125;</span><br><span class="line"></span><br><span class="line">	public AnimationImageView(Context context, AttributeSet attrs) &#123;</span><br><span class="line">		super(context, attrs);</span><br><span class="line">	&#125;</span><br><span class="line"></span><br><span class="line">	public AnimationImageView(Context context, AttributeSet attrs, int defStyle) &#123;</span><br><span class="line">		super(context, attrs, defStyle);</span><br><span class="line">	&#125;</span><br><span class="line"></span><br><span class="line">	</span><br><span class="line">	</span><br><span class="line">	public interface OnFrameAnimationListener&#123;</span><br><span class="line">		/**</span><br><span class="line">		 * 动画开始播放后调用</span><br><span class="line">		 */</span><br><span class="line">		void onStart();</span><br><span class="line">		/**</span><br><span class="line">		 * 动画结束播放后调用</span><br><span class="line">		 */</span><br><span class="line">		void onEnd();</span><br><span class="line">	&#125;</span><br><span class="line"></span><br><span class="line">	/**</span><br><span class="line">	 * 不带动画监听的播放</span><br><span class="line">	 * @param resId</span><br><span class="line">	 */</span><br><span class="line">	public void loadAnimation(int resId)&#123;</span><br><span class="line">		setImageResource(resId);</span><br><span class="line">		AnimationDrawable anim = (AnimationDrawable)getDrawable();</span><br><span class="line">		anim.start();</span><br><span class="line">	&#125;</span><br><span class="line">	</span><br><span class="line">	/**</span><br><span class="line">	 * 带动画监听的播放</span><br><span class="line">	 * @param resId</span><br><span class="line">	 * @param listener</span><br><span class="line">	 */</span><br><span class="line">	public void loadAnimation(int resId, final OnFrameAnimationListener listener) &#123;</span><br><span class="line">		setImageResource(resId);</span><br><span class="line">		AnimationDrawable anim = (AnimationDrawable)getDrawable();</span><br><span class="line">		anim.start();</span><br><span class="line">		if(listener != null)&#123;</span><br><span class="line">			// 调用回调函数onStart</span><br><span class="line">			listener.onStart();</span><br><span class="line">		&#125;</span><br><span class="line">		</span><br><span class="line">		// 计算动态图片所花费的事件</span><br><span class="line">		int durationTime = 0;</span><br><span class="line">        for (int i = 0; i &lt; anim.getNumberOfFrames(); i++) &#123;</span><br><span class="line">            durationTime += anim.getDuration(i);</span><br><span class="line">        &#125;</span><br><span class="line">        </span><br><span class="line">        // 动画结束后</span><br><span class="line">        new Handler().postDelayed(new Runnable() &#123;</span><br><span class="line">			</span><br><span class="line">			@Override</span><br><span class="line">			public void run() &#123;</span><br><span class="line">				if(listener != null)&#123;</span><br><span class="line">					// 调用回调函数onEnd</span><br><span class="line">					listener.onEnd();</span><br><span class="line">				&#125;</span><br><span class="line">			&#125;</span><br><span class="line">		&#125;, durationTime);</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="5-代码中加载并设置监听"><a href="#5-代码中加载并设置监听" class="headerlink" title="5.代码中加载并设置监听"></a>5.代码中加载并设置监听</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 加载带监听的帧动画</span><br><span class="line">anim_view.loadAnimation(R.drawable.anim_defense,</span><br><span class="line">		new OnFrameAnimationListener() &#123;</span><br><span class="line"></span><br><span class="line">			@Override</span><br><span class="line">			public void onStart() &#123;</span><br><span class="line">				// 动画刚播放时</span><br><span class="line">			&#125;</span><br><span class="line"></span><br><span class="line">			@Override</span><br><span class="line">			public void onEnd() &#123;</span><br><span class="line">				// 动画结束播放时</span><br><span class="line">			&#125;</span><br><span class="line">		&#125;);</span><br></pre></td></tr></table></figure>
+
+<p>参考文章：</p>
+<p><a href="http://blog.csdn.net/zuozuoshenghen/article/details/50249569">http://blog.csdn.net/zuozuoshenghen/article/details/50249569</a></p>
+<p><a href="http://blog.csdn.net/u012975705/article/details/48717391">http://blog.csdn.net/u012975705/article/details/48717391</a></p>
+<p><a href="http://www.cnblogs.com/net168/p/4204797.html">http://www.cnblogs.com/net168/p/4204797.html</a></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>动画</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 冷启动白屏问题</title>
     <url>/2017/09/24/201709242418/</url>
     <content><![CDATA[<center>点击上面蓝色字体关注<span style="color:#0000ff;">“IT大飞说”</span></center>
@@ -52267,33 +52346,6 @@ public static boolean isChinaPhoneLegal(String str)
       <tags>
         <tag>GitHub</tag>
         <tag>Android</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 实现帧动画</title>
-    <url>/2017/09/24/201709242419/</url>
-    <content><![CDATA[<h2 id="1-在res的drawable下新建一个布局animation-xml-文件"><a href="#1-在res的drawable下新建一个布局animation-xml-文件" class="headerlink" title="1.在res的drawable下新建一个布局animation.xml*文件"></a>1.在res的drawable下新建一个布局<strong>animation.xml</strong>*文件</h2><figure class="highlight plaintext"><figcaption><span>version</span></figcaption><table><tr><td class="code"><pre><span class="line">&lt;animation-list xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;</span><br><span class="line">    android:oneshot=&quot;true&quot;&gt;</span><br><span class="line"></span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image1&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image2&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image3&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image4&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image5&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image6&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image7&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image8&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image9&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image10&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image11&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image12&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image13&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image14&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image15&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image16&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image17&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image18&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image19&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image20&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image21&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image22&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image23&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image24&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image25&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image26&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image27&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image28&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image29&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image30&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image31&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image32&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image33&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image34&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image35&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image36&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image37&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image38&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image39&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image40&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image41&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image42&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image43&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image44&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image45&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image46&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image47&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image48&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image49&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image50&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image51&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image52&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image53&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image54&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image55&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image56&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image57&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image58&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image59&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image60&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line"></span><br><span class="line">&lt;/animation-list&gt;</span><br></pre></td></tr></table></figure>
-
-<p>**android:oneshot&#x3D;”true”**当为true时表示只播放一次，为false时表示循环播放；</p>
-<h2 id="2-给ImageView设置帧动画的src"><a href="#2-给ImageView设置帧动画的src" class="headerlink" title="2.给ImageView设置帧动画的src"></a>2.给ImageView设置帧动画的src</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;ImageView</span><br><span class="line">       android:id=&quot;@+id/ivLoading&quot;</span><br><span class="line">       android:layout_width=&quot;300dp&quot;</span><br><span class="line">       android:layout_height=&quot;300dp&quot;</span><br><span class="line">       android:layout_centerInParent=&quot;true&quot;</span><br><span class="line">       android:src=&quot;@drawable/animation&quot;</span><br><span class="line">       android:visibility=&quot;gone&quot; /&gt;</span><br></pre></td></tr></table></figure>
-
-<h2 id="3-播放帧动画"><a href="#3-播放帧动画" class="headerlink" title="3.播放帧动画"></a>3.播放帧动画</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">ivLoading.setImageResource(R.drawable.animation);</span><br><span class="line">drawable = (AnimationDrawable) ivLoading.getDrawable();</span><br><span class="line">drawable.start();</span><br></pre></td></tr></table></figure>
-
-<h2 id="4-以上播放默认是没有监听的，所以我们这里提供一种自定义View，可以监听帧动画播完的监听"><a href="#4-以上播放默认是没有监听的，所以我们这里提供一种自定义View，可以监听帧动画播完的监听" class="headerlink" title="4.以上播放默认是没有监听的，所以我们这里提供一种自定义View，可以监听帧动画播完的监听"></a>4.以上播放默认是没有监听的，所以我们这里提供一种自定义View，可以监听帧动画播完的监听</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * 自定义可以播放动态图片的ImageView</span><br><span class="line"> */</span><br><span class="line">public class AnimationImageView extends ImageView &#123;</span><br><span class="line"></span><br><span class="line">	public AnimationImageView(Context context) &#123;</span><br><span class="line">		super(context);</span><br><span class="line">	&#125;</span><br><span class="line"></span><br><span class="line">	public AnimationImageView(Context context, AttributeSet attrs) &#123;</span><br><span class="line">		super(context, attrs);</span><br><span class="line">	&#125;</span><br><span class="line"></span><br><span class="line">	public AnimationImageView(Context context, AttributeSet attrs, int defStyle) &#123;</span><br><span class="line">		super(context, attrs, defStyle);</span><br><span class="line">	&#125;</span><br><span class="line"></span><br><span class="line">	</span><br><span class="line">	</span><br><span class="line">	public interface OnFrameAnimationListener&#123;</span><br><span class="line">		/**</span><br><span class="line">		 * 动画开始播放后调用</span><br><span class="line">		 */</span><br><span class="line">		void onStart();</span><br><span class="line">		/**</span><br><span class="line">		 * 动画结束播放后调用</span><br><span class="line">		 */</span><br><span class="line">		void onEnd();</span><br><span class="line">	&#125;</span><br><span class="line"></span><br><span class="line">	/**</span><br><span class="line">	 * 不带动画监听的播放</span><br><span class="line">	 * @param resId</span><br><span class="line">	 */</span><br><span class="line">	public void loadAnimation(int resId)&#123;</span><br><span class="line">		setImageResource(resId);</span><br><span class="line">		AnimationDrawable anim = (AnimationDrawable)getDrawable();</span><br><span class="line">		anim.start();</span><br><span class="line">	&#125;</span><br><span class="line">	</span><br><span class="line">	/**</span><br><span class="line">	 * 带动画监听的播放</span><br><span class="line">	 * @param resId</span><br><span class="line">	 * @param listener</span><br><span class="line">	 */</span><br><span class="line">	public void loadAnimation(int resId, final OnFrameAnimationListener listener) &#123;</span><br><span class="line">		setImageResource(resId);</span><br><span class="line">		AnimationDrawable anim = (AnimationDrawable)getDrawable();</span><br><span class="line">		anim.start();</span><br><span class="line">		if(listener != null)&#123;</span><br><span class="line">			// 调用回调函数onStart</span><br><span class="line">			listener.onStart();</span><br><span class="line">		&#125;</span><br><span class="line">		</span><br><span class="line">		// 计算动态图片所花费的事件</span><br><span class="line">		int durationTime = 0;</span><br><span class="line">        for (int i = 0; i &lt; anim.getNumberOfFrames(); i++) &#123;</span><br><span class="line">            durationTime += anim.getDuration(i);</span><br><span class="line">        &#125;</span><br><span class="line">        </span><br><span class="line">        // 动画结束后</span><br><span class="line">        new Handler().postDelayed(new Runnable() &#123;</span><br><span class="line">			</span><br><span class="line">			@Override</span><br><span class="line">			public void run() &#123;</span><br><span class="line">				if(listener != null)&#123;</span><br><span class="line">					// 调用回调函数onEnd</span><br><span class="line">					listener.onEnd();</span><br><span class="line">				&#125;</span><br><span class="line">			&#125;</span><br><span class="line">		&#125;, durationTime);</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="5-代码中加载并设置监听"><a href="#5-代码中加载并设置监听" class="headerlink" title="5.代码中加载并设置监听"></a>5.代码中加载并设置监听</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 加载带监听的帧动画</span><br><span class="line">anim_view.loadAnimation(R.drawable.anim_defense,</span><br><span class="line">		new OnFrameAnimationListener() &#123;</span><br><span class="line"></span><br><span class="line">			@Override</span><br><span class="line">			public void onStart() &#123;</span><br><span class="line">				// 动画刚播放时</span><br><span class="line">			&#125;</span><br><span class="line"></span><br><span class="line">			@Override</span><br><span class="line">			public void onEnd() &#123;</span><br><span class="line">				// 动画结束播放时</span><br><span class="line">			&#125;</span><br><span class="line">		&#125;);</span><br></pre></td></tr></table></figure>
-
-<p>参考文章：</p>
-<p><a href="http://blog.csdn.net/zuozuoshenghen/article/details/50249569">http://blog.csdn.net/zuozuoshenghen/article/details/50249569</a></p>
-<p><a href="http://blog.csdn.net/u012975705/article/details/48717391">http://blog.csdn.net/u012975705/article/details/48717391</a></p>
-<p><a href="http://www.cnblogs.com/net168/p/4204797.html">http://www.cnblogs.com/net168/p/4204797.html</a></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>动画</tag>
       </tags>
   </entry>
   <entry>
@@ -52817,23 +52869,6 @@ Thanks all.
       </tags>
   </entry>
   <entry>
-    <title>Android 追加换行写入内容到 txt 文件中</title>
-    <url>/2017/09/24/201709242430/</url>
-    <content><![CDATA[<p>实现思路为：使用 Context.MODE_APPEND 属性将每次内容的写入到上次内容的尾部，然后在每次写入内容完成之后写入一个回车换行符**fos.write(“\r\n”.getBytes());**即可。</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/31 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class FileHelper &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line"></span><br><span class="line">    public FileHelper(Context mContext) &#123;</span><br><span class="line">        this.mContext = mContext;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件保存的方法，写入到文件中，所以是输出流</span><br><span class="line">     */</span><br><span class="line">    public void save(String adNum, String time) &#123;</span><br><span class="line">        String content = &quot;广告位编号：&quot; + adNum + &quot;，播放时长：&quot; + time;</span><br><span class="line">        FileOutputStream fos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            // Context.MODE_PRIVATE私有权限，Context.MODE_APPEND追加写入到已有内容的后面</span><br><span class="line">            fos = mContext.openFileOutput(getFileName(), Context.MODE_APPEND);</span><br><span class="line">            fos.write(content.getBytes());</span><br><span class="line">            fos.write(&quot;\r\n&quot;.getBytes());//写入换行</span><br><span class="line">        &#125; catch (IOException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (fos != null) &#123;</span><br><span class="line">                try &#123;</span><br><span class="line">                    fos.close();</span><br><span class="line">                &#125; catch (IOException e) &#123;</span><br><span class="line">                    e.printStackTrace();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件读取的方法</span><br><span class="line">     */</span><br><span class="line">    public String read(String filename) throws IOException &#123;</span><br><span class="line">        FileInputStream fis = mContext.openFileInput(filename);</span><br><span class="line">        byte[] buff = new byte[1024];</span><br><span class="line">        StringBuilder sb = new StringBuilder(&quot;&quot;);</span><br><span class="line">        int len = 0;</span><br><span class="line">        while ((len = fis.read(buff)) &gt; 0) &#123;</span><br><span class="line">            sb.append(new String(buff, 0, len));</span><br><span class="line">        &#125;</span><br><span class="line">        fis.close();</span><br><span class="line">        return sb.toString();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * get file name such as 20171031.txt</span><br><span class="line">     *</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private String getFileName() &#123;</span><br><span class="line">        return TimeUtil.getCurrentDay() + &quot;.txt&quot;;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>转载请注明出处，谢谢！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>txt</tag>
-        <tag>文件读写</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>CentOS7.x 搭建 GitLab 教程</title>
     <url>/2017/09/24/201709242431/</url>
     <content><![CDATA[<p>今天闲来无事，想起之前买了一个阿里云 ECS，一直闲置着没用，一时兴起就想搭个自己的 GitLab 玩玩，GitLab 官网也提供了安装教程，很简单，照着步骤一步步基本没什么问题，可能安装的过程中有一些坑需要自己去解决。</p>
@@ -52919,6 +52954,23 @@ Thanks all.
       <tags>
         <tag>CentOS</tag>
         <tag>GitLab</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 追加换行写入内容到 txt 文件中</title>
+    <url>/2017/09/24/201709242430/</url>
+    <content><![CDATA[<p>实现思路为：使用 Context.MODE_APPEND 属性将每次内容的写入到上次内容的尾部，然后在每次写入内容完成之后写入一个回车换行符**fos.write(“\r\n”.getBytes());**即可。</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/31 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class FileHelper &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line"></span><br><span class="line">    public FileHelper(Context mContext) &#123;</span><br><span class="line">        this.mContext = mContext;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件保存的方法，写入到文件中，所以是输出流</span><br><span class="line">     */</span><br><span class="line">    public void save(String adNum, String time) &#123;</span><br><span class="line">        String content = &quot;广告位编号：&quot; + adNum + &quot;，播放时长：&quot; + time;</span><br><span class="line">        FileOutputStream fos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            // Context.MODE_PRIVATE私有权限，Context.MODE_APPEND追加写入到已有内容的后面</span><br><span class="line">            fos = mContext.openFileOutput(getFileName(), Context.MODE_APPEND);</span><br><span class="line">            fos.write(content.getBytes());</span><br><span class="line">            fos.write(&quot;\r\n&quot;.getBytes());//写入换行</span><br><span class="line">        &#125; catch (IOException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (fos != null) &#123;</span><br><span class="line">                try &#123;</span><br><span class="line">                    fos.close();</span><br><span class="line">                &#125; catch (IOException e) &#123;</span><br><span class="line">                    e.printStackTrace();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件读取的方法</span><br><span class="line">     */</span><br><span class="line">    public String read(String filename) throws IOException &#123;</span><br><span class="line">        FileInputStream fis = mContext.openFileInput(filename);</span><br><span class="line">        byte[] buff = new byte[1024];</span><br><span class="line">        StringBuilder sb = new StringBuilder(&quot;&quot;);</span><br><span class="line">        int len = 0;</span><br><span class="line">        while ((len = fis.read(buff)) &gt; 0) &#123;</span><br><span class="line">            sb.append(new String(buff, 0, len));</span><br><span class="line">        &#125;</span><br><span class="line">        fis.close();</span><br><span class="line">        return sb.toString();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * get file name such as 20171031.txt</span><br><span class="line">     *</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private String getFileName() &#123;</span><br><span class="line">        return TimeUtil.getCurrentDay() + &quot;.txt&quot;;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>转载请注明出处，谢谢！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>txt</tag>
+        <tag>文件读写</tag>
       </tags>
   </entry>
   <entry>

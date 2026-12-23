@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css?v=d08ae4b7">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Meta发布30B稠密多模态模型Muse Glimmer 1.5，Apache 2.0开源权重且DeepSWE跑出74.1分，但24GB显卡装不下完整1M上下文，长输入预填充与事实性短板也需看清。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Meta开源30B多模态：24G显卡真能本地跑吗">
+<meta property="og:url" content="https://www.vance.xin/2026/12/19/202612191938/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Meta发布30B稠密多模态模型Muse Glimmer 1.5，Apache 2.0开源权重且DeepSWE跑出74.1分，但24GB显卡装不下完整1M上下文，长输入预填充与事实性短板也需看清。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261219-muse-glimmer-1-5-local-gpu.webp">
+<meta property="article:published_time" content="2026-12-19T19:38:00.000Z">
+<meta property="article:modified_time" content="2026-12-23T08:12:34.917Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="本地部署">
+<meta property="article:tag" content="开源模型">
+<meta property="article:tag" content="模型选型">
+<meta property="article:tag" content="Meta">
+<meta property="article:tag" content="Muse Glimmer">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261219-muse-glimmer-1-5-local-gpu.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/19/202612191938/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/19/202612191938/","path":"2026/12/19/202612191938/","title":"Meta开源30B多模态：24G显卡真能本地跑吗"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>Meta开源30B多模态：24G显卡真能本地跑吗 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Meta开源30B多模态：24G显卡真能本地跑吗",
+  "url": "https://www.vance.xin/2026/12/19/202612191938/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/19/202612191938/",
+  "datePublished": "2026-12-19T19:38:00.000Z",
+  "dateModified": "2026-12-23T08:12:34.917Z",
+  "description": "Meta发布30B稠密多模态模型Muse Glimmer 1.5，Apache 2.0开源权重且DeepSWE跑出74.1分，但24GB显卡装不下完整1M上下文，长输入预填充与事实性短板也需看清。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#30B%E7%A8%A0%E5%AF%86%E5%85%88%E8%B5%A2%E5%9C%A8%E9%97%A8%E6%A7%9B"><span class="nav-text">30B稠密先赢在门槛</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#24G%E6%98%BE%E5%8D%A1%E5%A1%9E%E5%BE%97%E4%B8%8B1M%E5%90%97"><span class="nav-text">24G显卡塞得下1M吗</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%95%BF%E4%B8%8A%E4%B8%8B%E6%96%87%E5%8D%A1%E5%9C%A8%E9%A2%84%E5%A1%AB%E5%85%85"><span class="nav-text">长上下文卡在预填充</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#34%E5%88%86%E8%B7%91%E5%B9%B3%E4%B8%8D%E4%BA%86%E4%BA%91%E7%AB%AF%E4%B8%BB%E5%8A%9B"><span class="nav-text">34分跑平不了云端主力</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BB%80%E4%B9%88%E6%83%85%E5%86%B5%E5%80%BC%E5%BE%97%E6%9C%AC%E5%9C%B0%E6%8A%98%E8%85%BE"><span class="nav-text">什么情况值得本地折腾</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">752</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1172</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/19/202612191938/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="Meta开源30B多模态：24G显卡真能本地跑吗 | 飞飞的AI实验室">
+      <meta itemprop="description" content="Meta发布30B稠密多模态模型Muse Glimmer 1.5，Apache 2.0开源权重且DeepSWE跑出74.1分，但24GB显卡装不下完整1M上下文，长输入预填充与事实性短板也需看清。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          Meta开源30B多模态：24G显卡真能本地跑吗
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-19 19:38:00" itemprop="dateCreated datePublished" datetime="2026-12-19T19:38:00+00:00">2026-12-19</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-23 08:12:34" itemprop="dateModified" datetime="2026-12-23T08:12:34+00:00">2026-12-23</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.4k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Meta发布30B稠密多模态模型Muse Glimmer 1.5，Apache 2.0开源权重且DeepSWE跑出74.1分，但24GB显卡装不下完整1M上下文，长输入预填充与事实性短板也需看清。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261219-muse-glimmer-1-5-local-gpu.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你今天大概率刷到了 Meta 新出的 <strong>Muse Glimmer 1.5</strong>：30B 稠密、Apache 2.0 开源、还号称“单张消费级显卡或 Mac 本地就能跑出强编码和智能体能力”。上午刚看完动辄需要 80GB Hopper 显卡的 Mistral 5，下午突然冒出这么个小家伙，换谁都会第一时间低头看一眼桌上的 24G 显卡或者 MacBook 内存条：这回是不是终于能把编码助手彻底搬回本地断网运行了？</p>
+<p>先别急着拉镜像，我手头这轮也还没把权重拉下来做本地实测，这篇就按 Meta 官方技术报告和公开基准数据，把它的显存脚标、长上下文速度和能力短板一笔一笔摊开算清楚。</p>
+<h2 id="30B稠密先赢在门槛"><a href="#30B稠密先赢在门槛" class="headerlink" title="30B稠密先赢在门槛"></a>30B稠密先赢在门槛</h2><p>先把最直观的门槛摆出来。过去一年开源榜单前排的模型越来越大，DeepSeek V4.1 Flash、Kimi K3.1 Pro 这些动辄千亿甚至万亿总参数的混合专家模型（说人话就是模型里养着一堆专家子网络，每次干活只叫醒其中几个，虽然算得快，但所有专家的权重都得老老实实躺在显存里），个人开发者根本没法在桌面机器上整套托管。</p>
+<p>Muse Glimmer 1.5 走的是 30B 稠密路线，每次推理所有参数一起上阵，胜在总盘子足够小，而且原生支持文本、图片和视频输入，上下文窗口给到了 100 万 token。在官方最高思考档（xhigh）的成绩单里，它最拿得出手的是修代码能力：软件工程基准 DeepSWE v1.1 拿到 74.1 分，比上一代 Muse Glimmer 1.0 的 4.4 分翻了十几倍，也明显压过体量相近的 Qwen4-35B-A3B（63.0 分）；另外在终端敲命令（Terminal-Bench 4.1-AA，34.9 分）和看屏幕操作桌面（OSWorld v2.1，32.1 分）上，也算迈过了能干活的及格线。</p>
+<p>更实在的一点在开源协议。上午聊的 Mistral 5 虽然也叫开源权重，但协议里卡了一条“年营收超十亿美元或对外卖接口必须单独签商业授权”的红线。Meta 这次直接给了干净的 Apache 2.0，而且同步开源了本地推理引擎 <code>muse-inference</code>，加上 <code>llama.cpp</code>、vLLM 和 Unsloth GGUF 生态的快速跟进，个人折腾或者中小团队往内网塞，法律和工具链上的障碍确实少了一大截。</p>
+<h2 id="24G显卡塞得下1M吗"><a href="#24G显卡塞得下1M吗" class="headerlink" title="24G显卡塞得下1M吗"></a>24G显卡塞得下1M吗</h2><p>不过看到“单张消费级显卡跑 100 万上下文”时，先别急着下单，官方技术报告里的显存表格底下藏着两行小字脚标。</p>
+<p>Meta 这次随权重放出了两个 4-bit 量化版本（量化说白了就是把高精度小数权重压成 4 位整数，用一点点精度换显存空间）。按官方数据，在开启 4-bit 上下文缓存压缩（把对话历史占用的显存也压成 4 位）的前提下，INT4 版本装下模型权重加 1M 上下文缓存大约需要 <strong>22.1 GiB</strong>（16 项基准平均精度损失 2.0%），针对 NVIDIA Blackwell 架构优化的 NVFP4 版本大约需要 <strong>21.8 GiB</strong>（精度损失 1.3%）。</p>
+<p>单看 22 GiB 这个数字，很多人会觉得手里的 24GB RTX 4090 稳了。但脚标明确写着：这两个数字<strong>不含约 2.5 到 3.5 GiB 的运行时计算与激活缓冲区</strong>。两笔账加在一起，实际占用在 <strong>24.3 到 25.6 GiB</strong> 之间，正好把 24GB 显存顶爆。</p>
+<p>所以 Meta 在同一行脚标里自己交代了真实边界：24GB 显卡纯本地跑，最多只塞得下 <strong>512K 上下文</strong>；如果硬要跑满 1M 上下文，就必须把视觉编码器卸载到 CPU 内存里凑合。真想不打折扣地在单卡上跑满 1M 多模态上下文，门槛其实是 <strong>32GB 显存或统一内存</strong>，对应的是 RTX 5090 或者 32GB 内存以上的 Mac M4&#x2F;M5。</p>
+<table>
+<thead>
+<tr>
+<th>量化方案</th>
+<th>适用硬件</th>
+<th>权重 + 1M 缓存</th>
+<th>平均精度损失</th>
+<th>24GB 显卡真实上限</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>INT4</td>
+<td>Mac &#x2F; 老款 N 卡 &#x2F; A 卡 &#x2F; CPU</td>
+<td>~22.1 GiB</td>
+<td>2.0%</td>
+<td>512K 或视觉卸载 CPU</td>
+</tr>
+<tr>
+<td>NVFP4</td>
+<td>RTX 50 系等 Blackwell 显卡</td>
+<td>~21.8 GiB</td>
+<td>1.3%</td>
+<td>512K 或视觉卸载 CPU</td>
+</tr>
+</tbody></table>
+<h2 id="长上下文卡在预填充"><a href="#长上下文卡在预填充" class="headerlink" title="长上下文卡在预填充"></a>长上下文卡在预填充</h2><p>就算你的设备跨过了 32GB 门槛，本地跑编码智能体还有一个很容易被忽略的暗坑：看着它往外吐字挺快，真正卡死你的是“读题时间”。打个比方，解码就像厨师炒菜出锅的速度，预填充则是他每次下锅前先把你递过去的三页菜谱和食材从头盘一遍的时间，菜谱越厚，你在灶台前干等的时间就越长。</p>
+<p>Meta 这次给模型配了 DFlash-2 投机采样草稿模型（先用一个小模型快速打草稿猜词，再让大模型一次性核对提速），在 RTX 5090（NVFP4）上确实跑出了很漂亮的数字：128 token 短输入时解码高达 258.6 tok&#x2F;s，哪怕输入拉到 128K token，解码依然有 162.1 tok&#x2F;s，预填充也有 6.8K tok&#x2F;s，塞进一份中型代码库大概不到 20 秒就能开始吐字。</p>
+<p>但如果你用的是笔记本，比如官方重点演示的 <strong>Apple M5 Max</strong>，画风就完全不同了。M5 Max 的解码速度在 45.8 到 55.6 tok&#x2F;s 之间，写短代码看流式输出确实挺顺滑；可一旦输入膨胀到 128K token，它的预填充速度会掉到 <strong>812 tok&#x2F;s</strong>。</p>
+<p>你算一下时间就知道有多煎熬：128K token 除以每秒 812 个，意味着每次你把一个稍大一点的项目上下文喂给它，光等它“读完题目”吐出第一个字，就要盯着屏幕干等<strong>两分半钟</strong>。写过 Agent 的人都知道，改一个稍微复杂点的 Bug，模型往往要读目录、跑单测、看报错、再改代码，来回四五轮起步。如果每进一轮你都要对着闪烁的光标干等两分半钟，不出半小时你就会老老实实把配置切回云端接口。</p>
+<h2 id="34分跑平不了云端主力"><a href="#34分跑平不了云端主力" class="headerlink" title="34分跑平不了云端主力"></a>34分跑平不了云端主力</h2><p>回到模型本身的能力边界。Meta 博客开头说 30B 稠密模型打出了过去千亿参数才有的表现，这句话放在跟同代小模型对比时成立，放到全行业榜单里就得打个折扣看。</p>
+<p>在 Artificial Analysis Intelligence Index v5.0.2 这张综合智力榜上，Muse Glimmer 1.5 开到最高思考档（xhigh）拿了 <strong>34 分</strong>，总共消耗 <strong>88.65M 输出 token</strong>。同一张图里，Qwen4-35B-A3B 拿了 25 分却烧掉 174.6M 输出 token。也就是说，Muse Glimmer 1.5 的确做到了更少的废话、更高的单次推理效率，比同体积的开源对手强出一截。</p>
+<p>但跟你在云端常用的主力模型比，差距依然摆在台面上：DeepSeek V4.1 Flash 在同一张榜上是 <strong>41 分</strong>，Mistral 5 Flash 是 <strong>40.4 分</strong>，Kimi K3.1 Pro 是 <strong>47 分</strong>。更需要注意的一个细节是事实性测试 <strong>AA-Omniscience v1.1</strong>，Muse Glimmer 1.5 的得分只有 <strong>-5.9</strong>，甚至低于得分 +2.0 的 Qwen4-35B-A3B。这说明 30B 稠密模型为了把有限的参数容量优先塞给编码逻辑和多模态工具调用，客观世界知识储备和“不知道就老实说”的克制力是做了取舍的。它更像一个只背熟了工具手册、但不太看通识百科的专职修理工：拿来做本地代码重构、看报错截图定位 UI 问题很顺手；真要指望它像云端旗舰那样兼任全能顾问，它胡说八道起来比谁都自信。</p>
+<h2 id="什么情况值得本地折腾"><a href="#什么情况值得本地折腾" class="headerlink" title="什么情况值得本地折腾"></a>什么情况值得本地折腾</h2><p>我平时写业务代码和折腾个人项目，主力还是在 Cursor、Claude Code 和 Codex 之间切着跑，走云端低价 API 居多。前两天我刚算过一笔账，DeepSeek V4.1 Flash 靠着高比例的提示词缓存命中，跑完一次中等复杂度的编码任务成本大概也就 0.13 美元。相比花两万块买一张 32GB 显存的显卡，纯算经济账，个人开发者很难靠省 API 费把硬件回本。</p>
+<p>所以 Muse Glimmer 1.5 真正打中的，其实是省接口费之外的三种刚需。一种是代码和界面截图绝对不能出内网的隐私项目，Apache 2.0 协议配上 30B 体积，小团队用一台桌面工作站就能搭起带看图能力的私有编码节点；另一种是高铁、飞机或者常断网环境下的离线开发备份，512K 上下文在 24GB 显卡或大内存 Mac 上已经足够应付单模块调试；还有一种是想在本地跑通“看屏幕录像、查前端渲染效果、调工具改代码”的端到端自动化，这比上一代实用了不止一个量级。</p>
+<p>等社区的 <code>llama.cpp</code> 和 Ollama 量化包把多模态与投机采样彻底跑稳，我打算找一台大内存机器实测一轮真实项目的首字延迟和工具调用成功率，到时候再把完整数据发出来。你现在手头跑本地模型用的是多大显存的设备，最卡你的到底是内存容量还是首字等待时间？欢迎在评论区聊聊。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/%E6%9C%AC%E5%9C%B0%E9%83%A8%E7%BD%B2/" rel="tag"># 本地部署</a>
+              <a href="/tags/%E5%BC%80%E6%BA%90%E6%A8%A1%E5%9E%8B/" rel="tag"># 开源模型</a>
+              <a href="/tags/%E6%A8%A1%E5%9E%8B%E9%80%89%E5%9E%8B/" rel="tag"># 模型选型</a>
+              <a href="/tags/Meta/" rel="tag"># Meta</a>
+              <a href="/tags/Muse-Glimmer/" rel="tag"># Muse Glimmer</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/19/202612191051/" rel="prev" title="Gemini Helium省40%输出，你先别急着全切">
+                  <i class="fa fa-angle-left"></i> Gemini Helium省40%输出，你先别急着全切
+                </a>
+            </div>
+            <div class="post-nav-item">
+                <a href="/2026/12/19/202612192204/" rel="next" title="OpenAI发GPT-Live-1.2：开视频真不多扣额度吗">
+                  OpenAI发GPT-Live-1.2：开视频真不多扣额度吗 <i class="fa fa-angle-right"></i>
+                </a>
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.4m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">35:54</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

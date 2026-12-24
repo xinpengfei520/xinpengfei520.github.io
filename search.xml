@@ -256,6 +256,83 @@
       </tags>
   </entry>
   <entry>
+    <title>Claude项目能互发消息了，别急着全开绿灯</title>
+    <url>/2026/12/24/202612241011/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261224-202612241011.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你平时同时开着后端、客户端和文档几个项目干活时，大概率烦过同一件事。</p>
+<p>刚在一个窗口改完接口字段，还得切去另一个窗口，把同样的上下文重新粘贴一遍。这两天 Anthropic 给 Claude 的 Projects 放出了项目间互发消息的测试功能，很多人一看就乐了，终于不用当人肉传话筒。</p>
+<p>先别急着把你手上的仓库全连起来。</p>
+<p>这个 12 月 22 日刚开放的 beta 功能我还没上手实测，这两天把官方说明和几篇报道对了一遍，发现大家最容易踩的坑，往往出现在连得太顺手的那一刻。它省掉了你切窗口的手，却也容易顺手拿掉你把关的那双眼睛。</p>
+<h2 id="先分清两套互发消息"><a href="#先分清两套互发消息" class="headerlink" title="先分清两套互发消息"></a>先分清两套互发消息</h2><p>刷消息流的时候，你可能同时看到两种说法。</p>
+<p>一种说 Claude 网页和桌面端的 Projects 能互发消息了，另一种又在聊终端里查在线会话、发消息的工具（<code>ListAgents</code> 和 <code>SendMessage</code>）。说白了，这是两套完全不同的产品面，连消息走的路子都不一样。</p>
+<p>12 月 22 日面向 Pro、Max 和 Ultra 开放的，是新版协调型 Projects 的跨项目消息 beta。企业版和团队版目前还没用上。你可以把它当成云端的多线程协作空间，项目之间发消息走的是云端，而且默认就是开着的。</p>
+<p>终端里的 Claude Code 走的是另一条路。</p>
+<p>它从 v2.1.224 开始就支持跨会话消息，让你用 <code>@</code> 会话名或者大白话，叫醒另一个开着的终端窗口。你在同一台电脑（macOS、Linux 或 WSL2）开的本地会话，传话走的是本机通信管道（inbox socket，原生 Windows 用命名管道），压根不上 Anthropic 服务器。只有跨机器或者连云端会话，才会走远程控制通道。</p>
+<p>为什么非得先把这两套拆开？很多人看到“能互发消息”，要不以为全在本地转，要不担心内网代码全传云端了。路子没分清，后面配权限肯定乱套。</p>
+<p>我把两边已公开的关键差别列成一张小表，你可以直接对照着看：</p>
+<table>
+<thead>
+<tr>
+<th>对比项</th>
+<th>云端 Projects 跨项目消息</th>
+<th>终端 Claude Code 跨会话消息</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>开放范围</td>
+<td>12 月 22 日 beta，Pro&#x2F;Max&#x2F;Ultra 可用</td>
+<td>v2.1.224 起可用，企业&#x2F;个人终端都适用</td>
+</tr>
+<tr>
+<td>传输路径</td>
+<td>云端多线程协作空间</td>
+<td>同机走本地管道，跨机才走远程通道</td>
+</tr>
+<tr>
+<td>默认开关</td>
+<td>默认开启，首次弹窗三选一</td>
+<td>通过 <code>crossSessionInbound</code> 三档控制</td>
+</tr>
+<tr>
+<td>传递内容</td>
+<td>自然语言指令、问题与回复</td>
+<td>纯文本摘要，不带历史&#x2F;环境变量&#x2F;文件</td>
+</tr>
+</tbody></table>
+<h2 id="传话到底传了什么？"><a href="#传话到底传了什么？" class="headerlink" title="传话到底传了什么？"></a>传话到底传了什么？</h2><p>听到“跨项目打通”，你可能会捏把汗，怕它把两份代码仓库和指令全揉进一个大上下文。按现在的官方说明，没这么粗暴。</p>
+<p>新版 Projects 里，项目和项目还是各过各的。文件、指令和工作区都不会合并。</p>
+<p>它干的活更像跨楼层传纸条。你在接口项目里说一句“告诉移动端项目，v2 接口上线了”，或者把一段报错堆栈甩给客户端项目让它看看怎么改，Claude 就把话递过去。对面处理完，回复再回到你当前这个窗口。</p>
+<p>终端跨会话消息把边界画得更死。</p>
+<p>它只传纯文本摘要，不带完整聊天记录、环境变量和原始文件。而且消息只在工具调用的间隙送达，不会把一条正在跑的命令劈成两半。</p>
+<p>安全护栏也拦得挺实在。对面发来的纯文本，不能替你自动点掉权限确认框，不能改你的配置文件，也不能当成斜杠命令直接执行。官方还加了限流、去重和未读队列上限，免得两个会话你一言我一语聊成死循环。</p>
+<p>如果你日常同时写手机端、后端和个人小工具，这种“只传结论、不并仓库”的设计其实挺克制。就像给两个独立部门各发了台对讲机，能问进度、递清单，但不会顺手把两间屋子的承重墙砸通。</p>
+<h2 id="全开绿灯的三笔隐形账"><a href="#全开绿灯的三笔隐形账" class="headerlink" title="全开绿灯的三笔隐形账"></a>全开绿灯的三笔隐形账</h2><p>对讲机确实省事。可你不先定规矩，麻烦往往过几天才冒出来。</p>
+<p>头一笔是审校门被你自己拆了。Projects 跨项目消息首次触发时，会弹三个选项：仅允许一次（Allow once）、总是允许（Always allow）和拒绝（Deny）。赶进度的时候，人见着弹窗很容易顺手点“总是允许”，一对项目从此建起长期双向通道。</p>
+<p>以前你手动复制粘贴虽然烦，可起码过了一道你的眼睛。哪句话过时了、哪个前提还没敲定，你扫一眼就拦下了。通道一旦永久放开，省掉的是切窗口的手，放过去的却是两边还没核实的半成品猜测。想收回授权也行，去项目设置的 General 页面关掉“Let this project and other projects message each other”，以前存下来的配对会一并清掉。</p>
+<p>终端侧也有个入站总闸，叫 <code>crossSessionInbound</code>。三个档位直白得很：<code>accept</code> 是直接接收排队，<code>hold</code> 是先拦下来等你点头，<code>refuse</code> 是直接全丢掉。敏感仓库不想被旁边的试验窗口打扰，设成 <code>hold</code> 或 <code>refuse</code> 比事后补救管用。</p>
+<p>第二笔更容易被忽略：消息通道不是文件锁。</p>
+<p>打个比方，后端会话刚改完接口，发消息通知前端去改解析。只要两个会话还挂在同一个没隔离的本地目录里，前端正往共享类型文件加字段，后端同时也在改同一份文件。后保存的那边直接覆盖前边的改动，传话传得再准也白搭。按官方提醒，并发改动得老老实实配 Git worktree。说人话就是给同一份仓库多开一个互不打架的独立工作目录。传话归传话，改文件归改文件。</p>
+<p>最后一笔是真金白银的额度账。协调型 Projects 靠并行云端线程跑，每个被叫起来的线程，本质上都是一次完整会话。以前你手动贴几行字心里有数，现在一句话就能拉着几个项目来回聊，订阅额度掉得会明显更快。</p>
+<h2 id="一条能直接抄的工单写法"><a href="#一条能直接抄的工单写法" class="headerlink" title="一条能直接抄的工单写法"></a>一条能直接抄的工单写法</h2><p>看懂上面这三笔账，用法其实就收拢成一件事：把对讲机当工单窗口用，别当群聊用。</p>
+<p>如果你让两个项目“自己对齐一下”，这种敞口指令最容易翻车。两边既没有停下来的边界，也搞不清谁说了算，你一句我一句来回猜，额度跟着一轮轮往上跳，最后还可能把错误结论传进另一个仓库。</p>
+<p>换成工单写法就干净多了：“通知移动端项目，v2 接口已上线，字段变更以这条摘要为准，只核对是否影响请求解析，不直接改业务代码。”边界写死，对面答完就收工。</p>
+<p>遇到低频、好核对的交接，比如接口字段定稿通知、丢一段报错日志查原因、让文档站翻翻哪几页还写着旧地址，放心让它传话。遇上反复推敲的重构，或者跨仓库排查大 bug，宁可多花两秒钟点一次 <code>Allow once</code>（终端用 <code>hold</code>），也别把“总是允许”点成默认动作。</p>
+<h2 id="现在该怎么调开关"><a href="#现在该怎么调开关" class="headerlink" title="现在该怎么调开关"></a>现在该怎么调开关</h2><p>把多个项目连起来，确实能帮你省掉不少复制粘贴的体力活。今天如果你正在用 Pro、Max 或 Ultra 方案，顺手去项目设置里瞄一眼那个默认打开的互发开关，心里有数哪些项目处于可被呼叫的状态。用终端版 Claude Code 的话，也可以顺手确认一下自己的 <code>crossSessionInbound</code> 是哪个档。</p>
+<p>你手头同时开着的几个项目里，最想先打通哪两个的传话？是后端和前端，还是主业务和文档站？不管连哪两个，记住一条就够了：对讲机是替你传话的，最后那道审校门，别轻易交出去。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>AI编程</tag>
+        <tag>Claude Code</tag>
+        <tag>工作流</tag>
+        <tag>Claude</tag>
+        <tag>多仓库协作</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>用AI盯AI的注意了：METR查出监工自己都在撒谎</title>
     <url>/2026/12/23/202612231918/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261223-202612231918.webp" alt="cover"></p>
@@ -8749,7 +8826,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#x69;&#110;&#x70;&#x65;&#110;&#x67;&#102;&#101;&#105;&#53;&#x32;&#x31;&#x40;&#x67;&#x6d;&#x61;&#x69;&#x6c;&#x2e;&#x63;&#x6f;&#x6d;">&#x78;&#x69;&#110;&#x70;&#x65;&#110;&#x67;&#102;&#101;&#105;&#53;&#x32;&#x31;&#x40;&#x67;&#x6d;&#x61;&#x69;&#x6c;&#x2e;&#x63;&#x6f;&#x6d;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#x6e;&#x70;&#x65;&#x6e;&#x67;&#102;&#101;&#x69;&#x35;&#50;&#x31;&#64;&#x67;&#x6d;&#x61;&#105;&#x6c;&#46;&#x63;&#111;&#x6d;">&#120;&#x69;&#x6e;&#x70;&#x65;&#x6e;&#x67;&#102;&#101;&#x69;&#x35;&#50;&#x31;&#64;&#x67;&#x6d;&#x61;&#105;&#x6c;&#46;&#x63;&#111;&#x6d;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -12046,10 +12123,10 @@
         <category>工具</category>
       </categories>
       <tags>
+        <tag>Chrome</tag>
         <tag>ChatGPT</tag>
         <tag>Agent</tag>
         <tag>浏览器</tag>
-        <tag>Chrome</tag>
       </tags>
   </entry>
   <entry>
@@ -12667,8 +12744,8 @@
         <tag>AI</tag>
         <tag>Anthropic</tag>
         <tag>Claude</tag>
-        <tag>订阅</tag>
         <tag>成本</tag>
+        <tag>订阅</tag>
       </tags>
   </entry>
   <entry>
@@ -12895,8 +12972,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>订阅</tag>
         <tag>成本</tag>
+        <tag>订阅</tag>
         <tag>A16Z</tag>
         <tag>消费者</tag>
       </tags>
@@ -21183,10 +21260,10 @@
       </categories>
       <tags>
         <tag>RAG</tag>
+        <tag>AI入门</tag>
         <tag>知识库</tag>
         <tag>NotebookLM</tag>
         <tag>扣子</tag>
-        <tag>AI入门</tag>
       </tags>
   </entry>
   <entry>
@@ -50652,7 +50729,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#x69;&#x74;&#64;&#103;&#105;&#x74;&#104;&#117;&#98;&#46;&#x63;&#x6f;&#109;">&#x67;&#x69;&#x74;&#64;&#103;&#105;&#x74;&#104;&#117;&#98;&#46;&#x63;&#x6f;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#116;&#64;&#103;&#x69;&#x74;&#104;&#x75;&#98;&#46;&#99;&#x6f;&#x6d;">&#103;&#x69;&#116;&#64;&#103;&#x69;&#x74;&#104;&#x75;&#98;&#46;&#99;&#x6f;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -51332,20 +51409,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android Base64 和 Bitmap 相互转换类</title>
-    <url>/2017/09/24/201709242351/</url>
-    <content><![CDATA[<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.util.Base64;</span><br><span class="line"></span><br><span class="line">import java.io.ByteArrayOutputStream;</span><br><span class="line">import java.io.IOException;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/4/7 :)</span><br><span class="line"> * Function:Base64和Bitmap相互转换类</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class Base64BitmapUtil &#123;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * bitmap转为base64</span><br><span class="line">     *</span><br><span class="line">     * @param bitmap</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    public static String bitmapToBase64(Bitmap bitmap) &#123;</span><br><span class="line"></span><br><span class="line">        String result = null;</span><br><span class="line">        ByteArrayOutputStream baos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            if (bitmap != null) &#123;</span><br><span class="line">                baos = new ByteArrayOutputStream();</span><br><span class="line">                bitmap.compress(Bitmap.CompressFormat.JPEG, 100, baos);</span><br><span class="line"></span><br><span class="line">                baos.flush();</span><br><span class="line">                baos.close();</span><br><span class="line"></span><br><span class="line">                byte[] bitmapBytes = baos.toByteArray();</span><br><span class="line">                result = Base64.encodeToString(bitmapBytes, Base64.DEFAULT);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; catch (IOException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            try &#123;</span><br><span class="line">                if (baos != null) &#123;</span><br><span class="line">                    baos.flush();</span><br><span class="line">                    baos.close();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125; catch (IOException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * base64转为bitmap</span><br><span class="line">     *</span><br><span class="line">     * @param base64Data</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    public static Bitmap base64ToBitmap(String base64Data) &#123;</span><br><span class="line">        byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);</span><br><span class="line">        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Base64</tag>
-        <tag>Bitmap</tag>
-        <tag>utils</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android EasyPermission 优雅地实现动态权限申请</title>
     <url>/2017/09/24/201709242352/</url>
     <content><![CDATA[<p>Google开源的动态权限适配库，用起来比较简洁和清晰，总体还不错，如果喜欢链式调用的就用 <strong>RxPermission</strong> 或者 <strong>AndPermission</strong> 都是不错的选择。</p>
@@ -51573,8 +51636,8 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>GitHub</tag>
-        <tag>utils</tag>
         <tag>MD5</tag>
+        <tag>utils</tag>
       </tags>
   </entry>
   <entry>
@@ -51611,6 +51674,20 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>GitHub</tag>
         <tag>OTG</tag>
         <tag>USB</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android Base64 和 Bitmap 相互转换类</title>
+    <url>/2017/09/24/201709242351/</url>
+    <content><![CDATA[<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.util.Base64;</span><br><span class="line"></span><br><span class="line">import java.io.ByteArrayOutputStream;</span><br><span class="line">import java.io.IOException;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/4/7 :)</span><br><span class="line"> * Function:Base64和Bitmap相互转换类</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class Base64BitmapUtil &#123;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * bitmap转为base64</span><br><span class="line">     *</span><br><span class="line">     * @param bitmap</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    public static String bitmapToBase64(Bitmap bitmap) &#123;</span><br><span class="line"></span><br><span class="line">        String result = null;</span><br><span class="line">        ByteArrayOutputStream baos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            if (bitmap != null) &#123;</span><br><span class="line">                baos = new ByteArrayOutputStream();</span><br><span class="line">                bitmap.compress(Bitmap.CompressFormat.JPEG, 100, baos);</span><br><span class="line"></span><br><span class="line">                baos.flush();</span><br><span class="line">                baos.close();</span><br><span class="line"></span><br><span class="line">                byte[] bitmapBytes = baos.toByteArray();</span><br><span class="line">                result = Base64.encodeToString(bitmapBytes, Base64.DEFAULT);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; catch (IOException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            try &#123;</span><br><span class="line">                if (baos != null) &#123;</span><br><span class="line">                    baos.flush();</span><br><span class="line">                    baos.close();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125; catch (IOException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * base64转为bitmap</span><br><span class="line">     *</span><br><span class="line">     * @param base64Data</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    public static Bitmap base64ToBitmap(String base64Data) &#123;</span><br><span class="line">        byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);</span><br><span class="line">        return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>utils</tag>
+        <tag>Base64</tag>
+        <tag>Bitmap</tag>
       </tags>
   </entry>
   <entry>
@@ -51784,9 +51861,9 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
+        <tag>Plugin</tag>
         <tag>GitHub</tag>
         <tag>Android Studio</tag>
-        <tag>Plugin</tag>
       </tags>
   </entry>
   <entry>
@@ -51990,32 +52067,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android 点亮屏幕并解锁</title>
-    <url>/2017/09/24/201709242408/</url>
-    <content><![CDATA[<blockquote>
-<p>需求：现在在做一个app要求有唤醒屏幕并解锁的需求，参考了网上的许多的博客，感觉前篇一律，有的手机上好使，在有的手机上不好使，参考了微信的视频呼叫唤醒屏幕，可以点亮手机屏幕，对于有上滑手势解锁的手机只能点亮屏幕不能解锁屏幕，后来经过尝试，当前应用中有一个<strong>锁屏弹起界面</strong> 的权限，默认是关闭的，打开这个权限之后就可以点亮屏幕并弹出界面了(有上滑手势解锁的手机)，后台经过尝试现在可以点亮屏幕并解锁了…</p>
-</blockquote>
-<p>##代码如下：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">    * 唤醒手机屏幕并解锁</span><br><span class="line">    */</span><br><span class="line">   public static void wakeUpAndUnlock() &#123;</span><br><span class="line">       // 获取电源管理器对象</span><br><span class="line">       PowerManager pm = (PowerManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(Context.POWER_SERVICE);</span><br><span class="line">       boolean screenOn = pm.isScreenOn();</span><br><span class="line">       if (!screenOn) &#123;</span><br><span class="line">           // 获取PowerManager.WakeLock对象,后面的参数|表示同时传入两个值,最后的是LogCat里用的Tag</span><br><span class="line">           PowerManager.WakeLock wl = pm.newWakeLock(</span><br><span class="line">                   PowerManager.ACQUIRE_CAUSES_WAKEUP |</span><br><span class="line">                           PowerManager.SCREEN_BRIGHT_WAKE_LOCK, &quot;bright&quot;);</span><br><span class="line">           wl.acquire(10000); // 点亮屏幕</span><br><span class="line">           wl.release(); // 释放</span><br><span class="line">       &#125;</span><br><span class="line">       // 屏幕解锁</span><br><span class="line">       KeyguardManager keyguardManager = (KeyguardManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(KEYGUARD_SERVICE);</span><br><span class="line">       KeyguardManager.KeyguardLock keyguardLock = keyguardManager.newKeyguardLock(&quot;unLock&quot;);</span><br><span class="line">       // 屏幕锁定</span><br><span class="line">       keyguardLock.reenableKeyguard();</span><br><span class="line">       keyguardLock.disableKeyguard(); // 解锁</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>
-
-<p>注意：好多写法都是<code>wl.acquire()</code> 这样写的，在有的手机上不好使，后来我这样写<code>wl.acquire(10000); // 点亮屏幕</code>然后就好使了，我的理解是这样的：是不是时间太短了，刚唤醒屏幕就释放掉了会有问题，由于水平有限不对的地方请指出。</p>
-<p>测试机型：xiaomi 5, OPPO R9s plus.</p>
-<p>其他机型请自测。</p>
-<p>##不要忘了添加如下权限</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;uses-permission android:name=&quot;android.permission.WAKE_LOCK&quot; /&gt;</span><br><span class="line">   &lt;uses-permission android:name=&quot;android.permission.DISABLE_KEYGUARD&quot; /&gt;</span><br></pre></td></tr></table></figure>
-
-<p>Thanks.</p>
-<p>参考文章：<a href="http://blog.csdn.net/glen1943/article/details/8671793">http://blog.csdn.net/glen1943/article/details/8671793</a></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 截屏的几种实现</title>
     <url>/2017/09/24/201709242409/</url>
     <content><![CDATA[<p>##方式一</p>
@@ -52074,6 +52125,32 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>GitHub</tag>
         <tag>Android</tag>
         <tag>软键盘</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 点亮屏幕并解锁</title>
+    <url>/2017/09/24/201709242408/</url>
+    <content><![CDATA[<blockquote>
+<p>需求：现在在做一个app要求有唤醒屏幕并解锁的需求，参考了网上的许多的博客，感觉前篇一律，有的手机上好使，在有的手机上不好使，参考了微信的视频呼叫唤醒屏幕，可以点亮手机屏幕，对于有上滑手势解锁的手机只能点亮屏幕不能解锁屏幕，后来经过尝试，当前应用中有一个<strong>锁屏弹起界面</strong> 的权限，默认是关闭的，打开这个权限之后就可以点亮屏幕并弹出界面了(有上滑手势解锁的手机)，后台经过尝试现在可以点亮屏幕并解锁了…</p>
+</blockquote>
+<p>##代码如下：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">    * 唤醒手机屏幕并解锁</span><br><span class="line">    */</span><br><span class="line">   public static void wakeUpAndUnlock() &#123;</span><br><span class="line">       // 获取电源管理器对象</span><br><span class="line">       PowerManager pm = (PowerManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(Context.POWER_SERVICE);</span><br><span class="line">       boolean screenOn = pm.isScreenOn();</span><br><span class="line">       if (!screenOn) &#123;</span><br><span class="line">           // 获取PowerManager.WakeLock对象,后面的参数|表示同时传入两个值,最后的是LogCat里用的Tag</span><br><span class="line">           PowerManager.WakeLock wl = pm.newWakeLock(</span><br><span class="line">                   PowerManager.ACQUIRE_CAUSES_WAKEUP |</span><br><span class="line">                           PowerManager.SCREEN_BRIGHT_WAKE_LOCK, &quot;bright&quot;);</span><br><span class="line">           wl.acquire(10000); // 点亮屏幕</span><br><span class="line">           wl.release(); // 释放</span><br><span class="line">       &#125;</span><br><span class="line">       // 屏幕解锁</span><br><span class="line">       KeyguardManager keyguardManager = (KeyguardManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(KEYGUARD_SERVICE);</span><br><span class="line">       KeyguardManager.KeyguardLock keyguardLock = keyguardManager.newKeyguardLock(&quot;unLock&quot;);</span><br><span class="line">       // 屏幕锁定</span><br><span class="line">       keyguardLock.reenableKeyguard();</span><br><span class="line">       keyguardLock.disableKeyguard(); // 解锁</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>
+
+<p>注意：好多写法都是<code>wl.acquire()</code> 这样写的，在有的手机上不好使，后来我这样写<code>wl.acquire(10000); // 点亮屏幕</code>然后就好使了，我的理解是这样的：是不是时间太短了，刚唤醒屏幕就释放掉了会有问题，由于水平有限不对的地方请指出。</p>
+<p>测试机型：xiaomi 5, OPPO R9s plus.</p>
+<p>其他机型请自测。</p>
+<p>##不要忘了添加如下权限</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;uses-permission android:name=&quot;android.permission.WAKE_LOCK&quot; /&gt;</span><br><span class="line">   &lt;uses-permission android:name=&quot;android.permission.DISABLE_KEYGUARD&quot; /&gt;</span><br></pre></td></tr></table></figure>
+
+<p>Thanks.</p>
+<p>参考文章：<a href="http://blog.csdn.net/glen1943/article/details/8671793">http://blog.csdn.net/glen1943/article/details/8671793</a></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android</tag>
       </tags>
   </entry>
   <entry>
@@ -54408,8 +54485,8 @@ Thanks all.
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Plugin</tag>
         <tag>Chrome</tag>
+        <tag>Plugin</tag>
       </tags>
   </entry>
 </search>

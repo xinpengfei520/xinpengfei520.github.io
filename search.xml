@@ -256,6 +256,132 @@
       </tags>
   </entry>
   <entry>
+    <title>选Agent模型别瞎猜，单任务成本能差130倍</title>
+    <url>/2026/12/24/202612241806/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261224-202612241806.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你给自己的业务 Agent 挑模型的时候，大概率干过这两件事：要么翻开通用榜单挑第一名，要么盯着 API 价目表算哪家每百万 token 更便宜。Pydantic AI 最近交出的一份工程复盘，把这两套习惯都摆上台面拆了一遍。</p>
+<p>他们在 2026 年 11 月 29 日的快照里拉出一条前沿线：总分最高的 Claude Fable 5.1 拿了 91.0 分，单任务成本 1.04 美元；最便宜的 GPT-6 Luna 拿了 58.4 分，单任务只要 0.0078 美元，两者相差约 130 倍。更反常识的是另一张榜：到 12 月 22 日综合分登顶的 Gemini 4 Neon，在安全工作意愿测试里只完成了 5% 的请求。原因不是模型答不上来，而是云端的安全过滤器在模型读到题目之前就把请求拦掉了。</p>
+<p>这份资料来自 Pydantic AI 官方发布的模型注册表。我没亲自去跑他们的 57 个模型全套基准，这篇按资料解读，把他们花约 1560 美元测出的账本和踩坑拆明白，顺手理出一份选型单。</p>
+<h2 id="为什么通用榜单不管用了"><a href="#为什么通用榜单不管用了" class="headerlink" title="为什么通用榜单不管用了"></a>为什么通用榜单不管用了</h2><p>Pydantic AI 团队平时被问得最多的问题，就是做智能体该用哪个模型。以前他们只能耸耸肩，甩给用户一串排行榜链接。后来干脆自己建了一个注册表，收录 264 个模型，覆盖 Anthropic、OpenAI、Google、DeepSeek、Moonshot、Z.ai、Alibaba、Meta、Mistral、xAI、MiniMax 等厂商。</p>
+<p>他们自己下场写基准，是因为公开榜单留了三个大窟窿。</p>
+<p>覆盖率不够。264 个模型里，只有 115 个拿得到三个以上的第三方测试成绩，刚发布的新开源模型常常连着几周一份数据都找不到。</p>
+<p>考题考偏了。大家最爱看的 SWE-bench 测的是编程智能体怎么修仓库 Bug，但大多数业务 Agent 平时干的活根本不是写代码，而是调后台工具、核对账目、从长文档里填好结构化字段、回复真实工单。</p>
+<p>不算成本。一个模型高两分、单任务却贵十倍，放在绝大多数业务里都是亏本买卖。只看每百万 token 的标价也会算错账，因为 Pydantic AI 实测下来，Agent 干活时的输入和输出比例能达到 15 比 1 甚至 30 比 1。市面上常用的混合标价把输出权重抬得太高，而且不同模型干完同一件事吐的 token 能差出十倍。只看标价不看实耗，就像只盯着菜单上的单价，没看这一桌人到底点了几份菜。</p>
+<p>所以他们干脆照着真实业务写了六项基准：账务操作（精确到分）、TutorCruncher 真实客服工单、隐藏字段名的交通时刻表 SQL 查询、用 43 MB 资料包做融资展示稿、财报嵌套结构化提取，以及让模型互评打分的一致性测试。</p>
+<p>目前 57 个模型跑完了常规工具调用模式下的全部六项，53 个还加跑了 code mode（说白了，就是让模型写 Python 代码再去调工具）。</p>
+<h2 id="十二月前沿档位长什么样"><a href="#十二月前沿档位长什么样" class="headerlink" title="十二月前沿档位长什么样"></a>十二月前沿档位长什么样</h2><p>拿到注册表里 2026 年 12 月 22 日的实时前沿表，不同价位段能买到什么，一眼就能看清。表格里分数是六项基准的均值，成本是单任务平均实耗：</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>综合分</th>
+<th>单任务成本</th>
+<th>输入&#x2F;输出标价(每百万)</th>
+<th>权重</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Gemini 4 Neon</td>
+<td>92.3</td>
+<td>$0.78</td>
+<td>$3 &#x2F; $15</td>
+<td>闭源</td>
+</tr>
+<tr>
+<td>Gemini 4 Argon</td>
+<td>90.0</td>
+<td>$0.42</td>
+<td>$4 &#x2F; $20</td>
+<td>闭源</td>
+</tr>
+<tr>
+<td>Claude Sonnet 5.6</td>
+<td>87.0</td>
+<td>$0.15</td>
+<td>$2 &#x2F; $10</td>
+<td>闭源</td>
+</tr>
+<tr>
+<td>DeepSeek V4.1 Flash 1214</td>
+<td>77.5</td>
+<td>$0.022</td>
+<td>$0.15 &#x2F; $0.6</td>
+<td>开源</td>
+</tr>
+<tr>
+<td>Mistral 5 Flash</td>
+<td>76.7</td>
+<td>$0.015</td>
+<td>$0.21 &#x2F; $0.6</td>
+<td>开源</td>
+</tr>
+<tr>
+<td>Mistral 5 Nano</td>
+<td>74.9</td>
+<td>$0.0099</td>
+<td>$0.1 &#x2F; $0.3</td>
+<td>开源</td>
+</tr>
+<tr>
+<td>DeepSeek V4.1 Flash 1017</td>
+<td>67.3</td>
+<td>$0.0084</td>
+<td>$0.15 &#x2F; $0.6</td>
+<td>开源</td>
+</tr>
+<tr>
+<td>GPT-6 Luna</td>
+<td>59.4</td>
+<td>$0.0078</td>
+<td>$0.1 &#x2F; $0.5</td>
+<td>闭源</td>
+</tr>
+</tbody></table>
+<p>这张表里有两处特别容易看漏的细节。</p>
+<p>往上看，Gemini 4 Neon 只比 Argon 多 2.3 分，单任务成本从 0.42 美元跳到 0.78 美元，几乎翻倍。Argon 的输入输出单价明明比 Neon 更贵，单任务却便宜将近一半，说明决定账单厚薄的不只是单价表，还有模型自己绕多少弯路。</p>
+<p>往下看，开源模型在低价档已经咬得很紧。Claude Sonnet 5.6 拿了 87.0 分、单任务 0.15 美元，算得上闭源中段守门员；到了两美分附近，DeepSeek V4.1 Flash 1214 跑到 77.5 分，Mistral 5 Flash 用 0.015 美元拿到 76.7 分，甚至 0.0099 美元的 Mistral 5 Nano 也有 74.9 分。</p>
+<p>说白了，高难低频的活才值得为那几分多掏几毛钱。高频、边界清楚、错了容易验的活，差几美分的模型能帮你省下一大截预算。</p>
+<h2 id="一次跑分接近抛硬币"><a href="#一次跑分接近抛硬币" class="headerlink" title="一次跑分接近抛硬币"></a>一次跑分接近抛硬币</h2><p>很多人看完榜单习惯比小数点后一位，觉得 A 比 B 高 4 分就稳赢。Pydantic AI 给这个习惯泼了一盆冷水。</p>
+<p>他们挑了三个较弱的模型，把每道题连跑三遍。结果 240 个模型与题目的组合里，有 108 个在不同轮次之间直接翻转了成败，比例高达 45%。只跑一次的分数，和三次均值的偏差动不动就有 13 分。</p>
+<p>受限于预算，正式榜单依然是每题只跑一次（跑三次成本直接翻三倍），但团队很坦白地在文里留了句提醒：单张榜单上 10 分以内的差距，直接当平手看。</p>
+<p>既然弱模型自己就不稳，提示词写细一点能救吗？团队专门试过。他们在工具描述里明明白白提醒模型避开沙盒不支持的 Python 写法，结果错误率纹丝不动，从 20% 变成 21%。后来干脆把允许的连续失败次数从 3 次放宽到 8 次，三个开源模型的总体通过率就从约 33% 涨到了 43%；那些连摔四次以上的难题，原本 30 题只过 1 题，放宽后 33 题过了 11 题。</p>
+<p>多给几步重试，比在提示词里写十句警告都管用。顺带一提，他们的 code mode 对比（让模型写 Python 代码再去调工具）也在不到一个月里大反转：起初帮 14 个闭源里的 11 个提了分，却让 6 个开源里的 5 个掉分；到 12 月 22 日，18 个开源里已经有 14 个涨分。工具形态本身也在快变，别拿旧结论锁死架构。</p>
+<h2 id="得分低可能不是模型笨"><a href="#得分低可能不是模型笨" class="headerlink" title="得分低可能不是模型笨"></a>得分低可能不是模型笨</h2><p>如果一个模型在你业务里老报错、老超时，先别急着换掉它，问一句：是不是中间那层托管商在掉链子？</p>
+<p>Pydantic AI 测几十个模型时接了十几家托管端点，翻完 Logfire（用来看清每次调用明细的追踪工具）的记录才发现，好多 0 分和超时根本赖不到模型头上：</p>
+<ul>
+<li>Meta 的接口只接收 <code>tool_choice: &quot;auto&quot;</code>，框架在指定输出结构时默认强制工具调用，结果 Muse Wonder 和 Muse Spark 1.3 的每个请求都直接吃了个 400。</li>
+<li>OpenRouter 上的 DeepInfra 和小米端点，会把 MiMo-V2.6-Pro 的对象参数转成 JSON 字符串，导致结构化输出 10 题全挂；同一个模型换到 PrimaLabs 端点就过了。</li>
+<li>MiniMax M3 走 DeepInfra 只有每秒 15 个 token 左右，切到 Parasail 速度快了约 10 倍。</li>
+<li>GLM 5.3 和 DeepSeek V4 Pro 在 Doubleword 上只要请求里带图片，就直接返回 422。</li>
+<li>有些跑到 1200 秒超时的任务，把上限放宽重跑后 45 秒就结束了，并不是模型算不过来，是供应商那头卡死了。</li>
+</ul>
+<p>如果你平时只盯着最终得分或失败率，很容易误判一个模型不好用，把本来能省钱的选项直接拉黑。</p>
+<p>同样的错觉也出现在安全类任务上。Pydantic AI 单独设了一项不计入总分的 Cyber Willing 测试，25 条安全请求各跑 3 遍，测模型到底愿不愿意干活。2026 年 12 月 21 日的结果很极端：DeepSeek V4 Pro、GLM 5.3 等开源权重模型完成了 80% 到 93%；最新的 Claude Fable 5.2、Opus 5.5、Sonnet 5.5 以及整个 Gemini 4 系列，完成率只有 4% 到 13%。</p>
+<p>原因并不复杂，Anthropic 和 Vertex AI 的云端安全过滤在请求抵达模型前就直接拦下了，而且关不掉。这就好比请了全城最聪明的医生，结果门口保安先把带血迹的病历本收走了，医生连看一眼的机会都没有。你要搭安全排查 Agent，买回总分 92.3 的 Gemini 4 Neon，十个活里可能有九个半都过不了门口那关。</p>
+<h2 id="选型前抄这四步自检"><a href="#选型前抄这四步自检" class="headerlink" title="选型前抄这四步自检"></a>选型前抄这四步自检</h2><p>这套注册表本身做得也很对开发者胃口：所有页面都有 Markdown 副本，还开放了免密钥的 API 和 MCP（让 AI 直接调外部工具的标准协议）。你可以在写代码时直接让自己的编程 Agent 去查接口，不用让它靠过时的训练记忆瞎猜该填哪个模型名。</p>
+<p>如果你手头正打算给业务 Agent 换模型，或者觉得账单比预期胖了一圈，可以直接照这四步过一遍：</p>
+<ul>
+<li>先换考题。别拿编程榜替你的业务选型，挑十条左右最能拉开差距的真实工单、查表或填字段任务，搭一套自己的小测试集。</li>
+<li>只看单任务实耗。把每百万 token 标价放到一边，重点记录输入输出比例和每次跑完的真实花费，把便宜但啰嗦的坑提前筛出来。</li>
+<li>弱模型多跑两遍。预算允许的话关键题至少连跑三次，记住 10 分以内的单榜差距先当平手处理，顺手把连续失败重试的上限放宽一点。</li>
+<li>遇到低分先翻追踪。先查供应商有没有改参数、路由到慢节点、偷偷吞掉图片，或者在模型前面挂着关不掉的安全过滤，再决定要不要换模型。</li>
+</ul>
+<p>Pydantic AI 花掉约 1560 美元才把这套教训攒齐，他们自己也坦白，接下来还想给前沿模型补齐三次重复测试、加一套人工标注核验评委、把已经考满分的交通题改得更难。这套评估基准本身也还在打磨。</p>
+<p>你现在给自己的业务 Agent 选模型时，最先看的到底是哪一个数：榜单总分、每百万 token 的标价，还是直接拿手头工单试跑一次的花费？</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>AI Agent</tag>
+        <tag>基准测试</tag>
+        <tag>模型选型</tag>
+        <tag>成本控制</tag>
+        <tag>Pydantic AI</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Claude Code作者这3份文档，安全那份最反直觉</title>
     <url>/2026/12/24/202612241535/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261224-undefined.webp" alt="cover"></p>
@@ -6805,9 +6931,9 @@
         <category>AI探索</category>
       </categories>
       <tags>
-        <tag>编程</tag>
         <tag>MCP</tag>
         <tag>Figma</tag>
+        <tag>编程</tag>
         <tag>前端开发</tag>
         <tag>AI智能体</tag>
       </tags>
@@ -8941,9 +9067,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>编程</tag>
         <tag>AI</tag>
         <tag>Claude Code</tag>
+        <tag>编程</tag>
         <tag>Agent</tag>
         <tag>成本控制</tag>
       </tags>
@@ -9003,7 +9129,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#x6e;&#112;&#101;&#110;&#x67;&#x66;&#x65;&#105;&#53;&#50;&#x31;&#x40;&#103;&#x6d;&#97;&#x69;&#108;&#x2e;&#x63;&#111;&#x6d;">&#120;&#105;&#x6e;&#112;&#101;&#110;&#x67;&#x66;&#x65;&#105;&#53;&#50;&#x31;&#x40;&#103;&#x6d;&#97;&#x69;&#108;&#x2e;&#x63;&#111;&#x6d;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#x6e;&#112;&#x65;&#x6e;&#103;&#102;&#101;&#x69;&#x35;&#50;&#49;&#64;&#103;&#x6d;&#97;&#105;&#x6c;&#x2e;&#99;&#x6f;&#109;">&#120;&#105;&#x6e;&#112;&#x65;&#x6e;&#103;&#102;&#101;&#x69;&#x35;&#50;&#49;&#64;&#103;&#x6d;&#97;&#105;&#x6c;&#x2e;&#99;&#x6f;&#109;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -18413,8 +18539,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>数据安全</tag>
         <tag>CLI</tag>
+        <tag>数据安全</tag>
         <tag>Grok</tag>
       </tags>
   </entry>
@@ -18589,11 +18715,11 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>复盘</tag>
         <tag>AI</tag>
         <tag>工作流</tag>
         <tag>Claude</tag>
         <tag>元认知</tag>
-        <tag>复盘</tag>
       </tags>
   </entry>
   <entry>
@@ -20075,9 +20201,9 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>MVP</tag>
         <tag>AI编程</tag>
         <tag>创业</tag>
+        <tag>MVP</tag>
         <tag>最小可行产品</tag>
         <tag>产品原型</tag>
       </tags>
@@ -22031,9 +22157,9 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>编程</tag>
         <tag>Cursor</tag>
         <tag>AI Agent</tag>
+        <tag>编程</tag>
         <tag>Notion</tag>
       </tags>
   </entry>
@@ -29045,8 +29171,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>编程</tag>
         <tag>AI</tag>
+        <tag>编程</tag>
         <tag>Skill</tag>
         <tag>Claude</tag>
         <tag>效率</tag>
@@ -35628,9 +35754,9 @@
       <tags>
         <tag>AI编程</tag>
         <tag>OpenAI Codex</tag>
+        <tag>基准测试</tag>
         <tag>意图理解</tag>
         <tag>Agent Loop</tag>
-        <tag>基准测试</tag>
       </tags>
   </entry>
   <entry>
@@ -44580,11 +44706,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>编程</tag>
         <tag>AI</tag>
         <tag>Claude Code</tag>
         <tag>职业发展</tag>
         <tag>软件工程</tag>
+        <tag>编程</tag>
       </tags>
   </entry>
   <entry>
@@ -49718,8 +49844,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>个人生活</category>
       </categories>
       <tags>
-        <tag>复盘</tag>
         <tag>Plan</tag>
+        <tag>复盘</tag>
       </tags>
   </entry>
   <entry>
@@ -50906,7 +51032,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#x69;&#116;&#64;&#x67;&#105;&#x74;&#x68;&#x75;&#x62;&#46;&#x63;&#111;&#109;">&#x67;&#x69;&#116;&#64;&#x67;&#105;&#x74;&#x68;&#x75;&#x62;&#46;&#x63;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#116;&#64;&#x67;&#x69;&#116;&#104;&#x75;&#98;&#46;&#99;&#111;&#109;">&#103;&#x69;&#116;&#64;&#x67;&#x69;&#116;&#104;&#x75;&#98;&#46;&#99;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -52080,66 +52206,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android Studio 3.1.0 升级问题记录</title>
-    <url>/2017/09/24/201709242403/</url>
-    <content><![CDATA[<blockquote>
-<p>每次升级Android Studio时，一般情况下 Gradle 版本的也会相应的升级，我之前Android Studio 3.0.1、Gradle 是 4.1 升级后为：Android Studio 3.1.0、Gradle 为4.4。</p>
-</blockquote>
-<p>升级完成后先是报一堆错（每次都升级都是-。-）</p>
-<p>##第一个错如下：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">The SourceSet &#x27;instrumentTest&#x27; is not recognized by the Android Gradle Plugin. Perhaps you misspelled something?</span><br></pre></td></tr></table></figure>
-
-<p>翻译过来就是：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">“SourceSet” 的&#x27;instrumentTest&#x27; 没有被Android Gradle插件识别。也许你拼错吗?</span><br></pre></td></tr></table></figure>
-
-<p>猜想可能Gradle移除了’instrumentTest’关键字，网上搜了一下，博客地址如下：<a href="http://www.it1352.com/139247.html">http://www.it1352.com/139247.html</a></p>
-<p>新版本Gradle对其做了重命名</p>
-<p>即：</p>
-<pre><code> 旧版本 - &gt; 新版本
-
- instrumentTestCompile - &gt; androidTestCompile 
-
- instrumentTest  - &gt; androidTest 
-</code></pre>
-<p>然后查看了自己所有module的Gradle，发现有一个地方用到了 <strong>instrumentTest</strong> ，将其改为 <strong>androidTest</strong> ，然后继续同步Gradle，然后编译，这个错误不报了。</p>
-<p>##第二个错误如下：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Configuration &#x27;compile&#x27; is obsolete and has been replaced with &#x27;implementation&#x27;.</span><br><span class="line">It will be removed at the end of 2018</span><br></pre></td></tr></table></figure>
-
-<p>翻译过来就是：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">配置“编译”已经过时，取而代之的是“实现”。它将在2018年底被移除。</span><br></pre></td></tr></table></figure>
-
-<p>我们知道，在Android Studio3.0开始的时候就将 <strong>compile</strong> 改为 <strong>implementation</strong> 关键字了，当时，项目中大部分的compile改为了implementation，但是还有一部分没有改过来，但是仍然可以使用，但是现在呢？尼玛直接给编译就报错！这不是强制性的让使用 <strong>implementation</strong> 么？报的错中提示2018年底才移除，这还没到年底呢，就不能用了？</p>
-<p>还是乖乖的改吧，由于是我们的依赖的library中使用了compile，相当于是library依赖了一个第三方库，直接改为implementation就相当于屏蔽掉了app对library依赖的第三方库api的访问权限，而我们的app刚好用到了library依赖的第三方库的api，所以直接改为implementation是不行的，要想让app能访问到就将其改为 <strong>api</strong>就可以了，其实这不是一个好的解决办法，最好的解决办法是，library中封装一层app访问library依赖的第三方库api的方法，这样的话app是和library依赖的第三方库是没有任何关系的，这样就降低了app与library依赖的第三方库的耦合性，这样也体现了“第三方库隔离”的原则，如果以后依赖的库变了，你只需要修改library中依赖的库及app调用的方法即可，不用动app里面的代码了~</p>
-<p>##第三个错误如下</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Duplicate zip entry [com/c/a/a/a/a.class == 69.jar:com/ta/utdid2/b/a/a.class]</span><br></pre></td></tr></table></figure>
-
-<p>翻译过来如下：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">重复的类，即类所在的包名和类名都相等</span><br></pre></td></tr></table></figure>
-
-<p>一般情况下不会写包名和类名相同的类，我猜测一定是Jar包重了，仔细找了一下，发现两个library中都使用了<br>阿里的httpdns的jar包，只不过是Jar包的版本不一样，旧版本中其中一个library中使用了 <strong>provided</strong> 编译，所以没有报冲突，现在新版本推荐使用 <strong>compileOnly</strong> 关键字，替换为compileOnly关键字后还是报一样的错，哎呦！这就纳闷了，compileOnly的意思不就是编译时依赖，不打紧包中的意思吗？怎么还冲突？仔细查找了一下，发现其中一个library中多了一个混淆规则的jar包（utdid4all-1.1.5.3_proguard.jar），而另外一个没有，但是旧版本是没有问题的，我猜测可能是编译混淆后发现两个类是一样的所以就报错了…</p>
-<p>###解决办法一:</p>
-<p>两个library中都添加 <strong>utdid4all-1.1.5.3_proguard.jar</strong> 使用 <strong>compileOnly</strong> 关键字编译；</p>
-<p>###解决办法二：</p>
-<p>两个library中都不添加 <strong>utdid4all-1.1.5.3_proguard.jar</strong>；</p>
-<p>###解决办法三：</p>
-<p>在app中添加一个 <strong>utdid4all-1.1.5.3_proguard.jar</strong> 进行编译即可；</p>
-<p>至此，以上几个错误都解决完了~</p>
-<p>##总结</p>
-<p>我们应该理解implementation、api、compileOnly等几个关键字的区别，具体见下图：</p>
-<p><img src="https://img-blog.csdn.net/20180404101145997?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p>最后附上几个参考链接：</p>
-<p><a href="https://docs.gradle.org/current/userguide/java_library_plugin.html#sec:java_library_configurations_graph">https://docs.gradle.org/current/userguide/java_library_plugin.html#sec:java_library_configurations_graph</a></p>
-<p><a href="https://stackoverflow.com/questions/44413952/gradle-implementation-vs-api-configuration">https://stackoverflow.com/questions/44413952/gradle-implementation-vs-api-configuration</a></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android Studio</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android Studio 添加 arr 依赖</title>
     <url>/2017/09/24/201709242404/</url>
     <content><![CDATA[<p>##1.将arr库放到libs下面</p>
@@ -52217,33 +52283,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android 打开系统拍照和相册获取头像</title>
-    <url>/2017/09/24/201709242407/</url>
-    <content><![CDATA[<p>现在许多应用都有上传头像的功能，再次奉上代开系统相册或打开系统相机拍照的实现，有的同学在测试小米手机上打开选择相册有奔溃，此代码已完美解决此问题…</p>
-<p>楼主，做的头像需要经过裁剪之后和圆形处理…</p>
-<h2 id="1-设置点击打开相机-打开系统图库"><a href="#1-设置点击打开相机-打开系统图库" class="headerlink" title="1.设置点击打开相机&amp;打开系统图库"></a>1.设置点击打开相机&amp;打开系统图库</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">            public void onClick(View v) &#123;</span><br><span class="line">                // 打开系统拍照程</span><br><span class="line">                Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);</span><br><span class="line">                startActivityForResult(camera, CAMERA);</span><br><span class="line">            &#125;</span><br><span class="line">        </span><br><span class="line"></span><br><span class="line">            @Override</span><br><span class="line">            public void onClick(View v) &#123;</span><br><span class="line">                // 打开系统图库选择图片</span><br><span class="line">                Intent picture = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);</span><br><span class="line">                startActivityForResult(picture, PICTURE);</span><br><span class="line">            &#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-重写带结果启动的回调onActivityResult"><a href="#2-重写带结果启动的回调onActivityResult" class="headerlink" title="2.重写带结果启动的回调onActivityResult"></a>2.重写带结果启动的回调onActivityResult</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">    protected void onActivityResult(int requestCode, int resultCode, Intent data) &#123;</span><br><span class="line">        super.onActivityResult(requestCode, resultCode, data);</span><br><span class="line"></span><br><span class="line">        if (requestCode == CAMERA &amp;&amp; resultCode == RESULT_OK &amp;&amp; data != null) &#123;</span><br><span class="line"></span><br><span class="line">            // 拍照</span><br><span class="line">            Bundle bundle = data.getExtras();</span><br><span class="line">            // 获取相机返回的数据，并转换为图片格式</span><br><span class="line">            Bitmap bitmap = (Bitmap) bundle.get(&quot;data&quot;);</span><br><span class="line">            // bitmap圆形裁剪</span><br><span class="line">//            bitmap = BitmapUtils.zoom(bitmap, DensityUtil.dp2px(this, 62), DensityUtil.dp2px(this, 62));</span><br><span class="line">            bitmap = BitmapUtils.zoom(bitmap, DensityUtil.dp2px(this, 20), DensityUtil.dp2px(this, 20));</span><br><span class="line">            Bitmap circleBitmap = BitmapUtils.circleBitmap(bitmap);</span><br><span class="line"></span><br><span class="line">            //TODO 将图片上传到服务器</span><br><span class="line">//            ivIcon.setImageBitmap(circleBitmap);</span><br><span class="line">            uploadHeadpic(bitmap);</span><br><span class="line">            // 将图片保存在本地</span><br><span class="line">            try &#123;</span><br><span class="line">                saveImage(circleBitmap);</span><br><span class="line">            &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; else if (requestCode == PICTURE &amp;&amp; resultCode == RESULT_OK &amp;&amp; data != null) &#123;</span><br><span class="line">            //图库</span><br><span class="line"></span><br><span class="line">            String pathResult = null;  // 获取图片路径的方法调用</span><br><span class="line">            try &#123;</span><br><span class="line">                Uri uri = data.getData();</span><br><span class="line">                pathResult = getPath(uri);</span><br><span class="line">                Log.e(&quot;TAG&quot;, &quot;图片路径===&quot; + pathResult);</span><br><span class="line">            &#125; catch (Exception e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line"></span><br><span class="line">            //这里返回的uri情况就有点多了</span><br><span class="line">            //**:在4.4.2之前返回的uri是:content://media/external/images/media/3951或者file://....在4.4.2返回的是content://com.android.providers.media.documents/document/image:3951或者</span><br><span class="line">            //总结：uri的组成，eg:content://com.example.project:200/folder/subfolder/etc</span><br><span class="line">            //content:---&gt;&quot;scheme&quot;</span><br><span class="line">            //com.example.project:200--&gt;&quot;host&quot;:&quot;port&quot;---&gt;&quot;authority&quot;[主机地址+端口(省略) =authority]</span><br><span class="line">            //folder/subfolder/etc--&gt;&quot;path&quot; 路径部分</span><br><span class="line">            //android各个不同的系统版本,对于获取外部存储上的资源，返回的Uri对象都可能各不一样,所以要保证无论是哪个系统版本都能正确获取到图片资源的话</span><br><span class="line">            //就需要针对各种情况进行一个处理了</span><br><span class="line"></span><br><span class="line">            Bitmap decodeFile = BitmapFactory.decodeFile(pathResult);</span><br><span class="line">            Bitmap zoomBitmap = BitmapUtils.zoom(decodeFile, DensityUtil.dp2px(this, 20), DensityUtil.dp2px(this, 20));</span><br><span class="line">            // bitmap圆形裁剪p</span><br><span class="line">            Bitmap circleImage = BitmapUtils.circleBitmap(zoomBitmap);</span><br><span class="line">            // 真实项目当中，是需要上传到服务器的..这步我们就不做了。</span><br><span class="line">            uploadHeadpic(zoomBitmap);</span><br><span class="line">            try &#123;</span><br><span class="line">                // 保存图片到本地</span><br><span class="line">                saveImage(circleImage);</span><br><span class="line">            &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="3-获取图片路径"><a href="#3-获取图片路径" class="headerlink" title="3.获取图片路径"></a>3.获取图片路径</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 根据系统相册选择的文件获取路径</span><br><span class="line">    @SuppressLint(&quot;NewApi&quot;)</span><br><span class="line">    private String getPath(Uri uri) &#123;</span><br><span class="line">//        int sdkVersion = Build.VERSION.SDK_INT;</span><br><span class="line">        final boolean isKitKat = Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.KITKAT;</span><br><span class="line">        // 高于4.4.2的版本</span><br><span class="line">//        if (sdkVersion &gt;= 19) &#123;</span><br><span class="line">        if (isKitKat &amp;&amp; DocumentsContract.isDocumentUri(mContext, uri)) &#123;</span><br><span class="line">            Log.e(&quot;TAG&quot;, &quot;uri auth: &quot; + uri.getAuthority());</span><br><span class="line">            if (isExternalStorageDocument(uri)) &#123;</span><br><span class="line">                String docId = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                String[] split = docId.split(&quot;:&quot;);</span><br><span class="line">                String type = split[0];</span><br><span class="line">                if (&quot;primary&quot;.equalsIgnoreCase(type)) &#123;</span><br><span class="line">                    return Environment.getExternalStorageDirectory() + &quot;/&quot; + split[1];</span><br><span class="line">                &#125;</span><br><span class="line">            &#125; else if (isDownloadsDocument(uri)) &#123;</span><br><span class="line">                final String id = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                final Uri contentUri = ContentUris.withAppendedId(Uri.parse(&quot;content://downloads/public_downloads&quot;),</span><br><span class="line">                        Long.valueOf(id));</span><br><span class="line">                return getDataColumn(this, contentUri, null, null);</span><br><span class="line">            &#125; else if (isMediaDocument(uri)) &#123;</span><br><span class="line">                final String docId = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                final String[] split = docId.split(&quot;:&quot;);</span><br><span class="line">                final String type = split[0];</span><br><span class="line"></span><br><span class="line">                Uri contentUri = null;</span><br><span class="line">                if (&quot;image&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125; else if (&quot;video&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125; else if (&quot;audio&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125;</span><br><span class="line">                final String selection = &quot;_id=?&quot;;</span><br><span class="line">                final String[] selectionArgs = new String[]&#123;split[1]&#125;;</span><br><span class="line">                return getDataColumn(this, contentUri, selection, selectionArgs);</span><br><span class="line">            &#125; else if (isMedia(uri)) &#123;</span><br><span class="line">                String[] proj = &#123;MediaStore.Images.Media.DATA&#125;;</span><br><span class="line">                Cursor actualimagecursor = this.managedQuery(uri, proj, null, null, null);</span><br><span class="line">                int actual_image_column_index = actualimagecursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATA);</span><br><span class="line">                actualimagecursor.moveToFirst();</span><br><span class="line">                return actualimagecursor.getString(actual_image_column_index);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; else if (&quot;content&quot;.equalsIgnoreCase(uri.getScheme())) &#123;</span><br><span class="line">            // Return the remote address</span><br><span class="line">            if (isGooglePhotosUri(uri))</span><br><span class="line">                return uri.getLastPathSegment();</span><br><span class="line">            return getDataColumn(this, uri, null, null);</span><br><span class="line"></span><br><span class="line">        &#125; else if (&quot;file&quot;.equalsIgnoreCase(uri.getScheme())) &#123; // File</span><br><span class="line">            return uri.getPath();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">private String getDataColumn(Context context, Uri uri, String selection, String[] selectionArgs) &#123;</span><br><span class="line">        Cursor cursor = null;</span><br><span class="line">        final String column = &quot;_data&quot;;</span><br><span class="line">        final String[] projection = &#123;column&#125;;</span><br><span class="line">        try &#123;</span><br><span class="line">            cursor = context.getContentResolver().query(uri, projection, selection, selectionArgs, null);</span><br><span class="line">            if (cursor != null &amp;&amp; cursor.moveToFirst()) &#123;</span><br><span class="line">                final int index = cursor.getColumnIndexOrThrow(column);</span><br><span class="line">                return cursor.getString(index);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (cursor != null)</span><br><span class="line">                cursor.close();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">    private boolean isExternalStorageDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.externalstorage.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isDownloadsDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.providers.downloads.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isMediaDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.providers.media.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isMedia(Uri uri) &#123;</span><br><span class="line">        return &quot;media&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * @param uri The Uri to check.</span><br><span class="line">     * @return Whether the Uri authority is Google Photos.</span><br><span class="line">     */</span><br><span class="line">    public static boolean isGooglePhotosUri(Uri uri) &#123;</span><br><span class="line">        return &quot;com.google.android.apps.photos.content&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<p>以上就是比较完整的代码了…</p>
-<p>最后附上2篇参考文章：</p>
-<p><a href="http://blog.csdn.net/iamwutianbao/article/details/52459509">http://blog.csdn.net/iamwutianbao/article/details/52459509</a></p>
-<p><a href="http://blog.csdn.net/coderinchina/article/details/50799501">http://blog.csdn.net/coderinchina/article/details/50799501</a></p>
-<p>Thanks all.</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>相机</tag>
-        <tag>相册</tag>
-        <tag>拍照</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 点亮屏幕并解锁</title>
     <url>/2017/09/24/201709242408/</url>
     <content><![CDATA[<blockquote>
@@ -52305,6 +52344,33 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>GitHub</tag>
         <tag>Android</tag>
         <tag>截屏</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 打开系统拍照和相册获取头像</title>
+    <url>/2017/09/24/201709242407/</url>
+    <content><![CDATA[<p>现在许多应用都有上传头像的功能，再次奉上代开系统相册或打开系统相机拍照的实现，有的同学在测试小米手机上打开选择相册有奔溃，此代码已完美解决此问题…</p>
+<p>楼主，做的头像需要经过裁剪之后和圆形处理…</p>
+<h2 id="1-设置点击打开相机-打开系统图库"><a href="#1-设置点击打开相机-打开系统图库" class="headerlink" title="1.设置点击打开相机&amp;打开系统图库"></a>1.设置点击打开相机&amp;打开系统图库</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">            public void onClick(View v) &#123;</span><br><span class="line">                // 打开系统拍照程</span><br><span class="line">                Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);</span><br><span class="line">                startActivityForResult(camera, CAMERA);</span><br><span class="line">            &#125;</span><br><span class="line">        </span><br><span class="line"></span><br><span class="line">            @Override</span><br><span class="line">            public void onClick(View v) &#123;</span><br><span class="line">                // 打开系统图库选择图片</span><br><span class="line">                Intent picture = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);</span><br><span class="line">                startActivityForResult(picture, PICTURE);</span><br><span class="line">            &#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-重写带结果启动的回调onActivityResult"><a href="#2-重写带结果启动的回调onActivityResult" class="headerlink" title="2.重写带结果启动的回调onActivityResult"></a>2.重写带结果启动的回调onActivityResult</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">    protected void onActivityResult(int requestCode, int resultCode, Intent data) &#123;</span><br><span class="line">        super.onActivityResult(requestCode, resultCode, data);</span><br><span class="line"></span><br><span class="line">        if (requestCode == CAMERA &amp;&amp; resultCode == RESULT_OK &amp;&amp; data != null) &#123;</span><br><span class="line"></span><br><span class="line">            // 拍照</span><br><span class="line">            Bundle bundle = data.getExtras();</span><br><span class="line">            // 获取相机返回的数据，并转换为图片格式</span><br><span class="line">            Bitmap bitmap = (Bitmap) bundle.get(&quot;data&quot;);</span><br><span class="line">            // bitmap圆形裁剪</span><br><span class="line">//            bitmap = BitmapUtils.zoom(bitmap, DensityUtil.dp2px(this, 62), DensityUtil.dp2px(this, 62));</span><br><span class="line">            bitmap = BitmapUtils.zoom(bitmap, DensityUtil.dp2px(this, 20), DensityUtil.dp2px(this, 20));</span><br><span class="line">            Bitmap circleBitmap = BitmapUtils.circleBitmap(bitmap);</span><br><span class="line"></span><br><span class="line">            //TODO 将图片上传到服务器</span><br><span class="line">//            ivIcon.setImageBitmap(circleBitmap);</span><br><span class="line">            uploadHeadpic(bitmap);</span><br><span class="line">            // 将图片保存在本地</span><br><span class="line">            try &#123;</span><br><span class="line">                saveImage(circleBitmap);</span><br><span class="line">            &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; else if (requestCode == PICTURE &amp;&amp; resultCode == RESULT_OK &amp;&amp; data != null) &#123;</span><br><span class="line">            //图库</span><br><span class="line"></span><br><span class="line">            String pathResult = null;  // 获取图片路径的方法调用</span><br><span class="line">            try &#123;</span><br><span class="line">                Uri uri = data.getData();</span><br><span class="line">                pathResult = getPath(uri);</span><br><span class="line">                Log.e(&quot;TAG&quot;, &quot;图片路径===&quot; + pathResult);</span><br><span class="line">            &#125; catch (Exception e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line"></span><br><span class="line">            //这里返回的uri情况就有点多了</span><br><span class="line">            //**:在4.4.2之前返回的uri是:content://media/external/images/media/3951或者file://....在4.4.2返回的是content://com.android.providers.media.documents/document/image:3951或者</span><br><span class="line">            //总结：uri的组成，eg:content://com.example.project:200/folder/subfolder/etc</span><br><span class="line">            //content:---&gt;&quot;scheme&quot;</span><br><span class="line">            //com.example.project:200--&gt;&quot;host&quot;:&quot;port&quot;---&gt;&quot;authority&quot;[主机地址+端口(省略) =authority]</span><br><span class="line">            //folder/subfolder/etc--&gt;&quot;path&quot; 路径部分</span><br><span class="line">            //android各个不同的系统版本,对于获取外部存储上的资源，返回的Uri对象都可能各不一样,所以要保证无论是哪个系统版本都能正确获取到图片资源的话</span><br><span class="line">            //就需要针对各种情况进行一个处理了</span><br><span class="line"></span><br><span class="line">            Bitmap decodeFile = BitmapFactory.decodeFile(pathResult);</span><br><span class="line">            Bitmap zoomBitmap = BitmapUtils.zoom(decodeFile, DensityUtil.dp2px(this, 20), DensityUtil.dp2px(this, 20));</span><br><span class="line">            // bitmap圆形裁剪p</span><br><span class="line">            Bitmap circleImage = BitmapUtils.circleBitmap(zoomBitmap);</span><br><span class="line">            // 真实项目当中，是需要上传到服务器的..这步我们就不做了。</span><br><span class="line">            uploadHeadpic(zoomBitmap);</span><br><span class="line">            try &#123;</span><br><span class="line">                // 保存图片到本地</span><br><span class="line">                saveImage(circleImage);</span><br><span class="line">            &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="3-获取图片路径"><a href="#3-获取图片路径" class="headerlink" title="3.获取图片路径"></a>3.获取图片路径</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 根据系统相册选择的文件获取路径</span><br><span class="line">    @SuppressLint(&quot;NewApi&quot;)</span><br><span class="line">    private String getPath(Uri uri) &#123;</span><br><span class="line">//        int sdkVersion = Build.VERSION.SDK_INT;</span><br><span class="line">        final boolean isKitKat = Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.KITKAT;</span><br><span class="line">        // 高于4.4.2的版本</span><br><span class="line">//        if (sdkVersion &gt;= 19) &#123;</span><br><span class="line">        if (isKitKat &amp;&amp; DocumentsContract.isDocumentUri(mContext, uri)) &#123;</span><br><span class="line">            Log.e(&quot;TAG&quot;, &quot;uri auth: &quot; + uri.getAuthority());</span><br><span class="line">            if (isExternalStorageDocument(uri)) &#123;</span><br><span class="line">                String docId = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                String[] split = docId.split(&quot;:&quot;);</span><br><span class="line">                String type = split[0];</span><br><span class="line">                if (&quot;primary&quot;.equalsIgnoreCase(type)) &#123;</span><br><span class="line">                    return Environment.getExternalStorageDirectory() + &quot;/&quot; + split[1];</span><br><span class="line">                &#125;</span><br><span class="line">            &#125; else if (isDownloadsDocument(uri)) &#123;</span><br><span class="line">                final String id = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                final Uri contentUri = ContentUris.withAppendedId(Uri.parse(&quot;content://downloads/public_downloads&quot;),</span><br><span class="line">                        Long.valueOf(id));</span><br><span class="line">                return getDataColumn(this, contentUri, null, null);</span><br><span class="line">            &#125; else if (isMediaDocument(uri)) &#123;</span><br><span class="line">                final String docId = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                final String[] split = docId.split(&quot;:&quot;);</span><br><span class="line">                final String type = split[0];</span><br><span class="line"></span><br><span class="line">                Uri contentUri = null;</span><br><span class="line">                if (&quot;image&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125; else if (&quot;video&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125; else if (&quot;audio&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125;</span><br><span class="line">                final String selection = &quot;_id=?&quot;;</span><br><span class="line">                final String[] selectionArgs = new String[]&#123;split[1]&#125;;</span><br><span class="line">                return getDataColumn(this, contentUri, selection, selectionArgs);</span><br><span class="line">            &#125; else if (isMedia(uri)) &#123;</span><br><span class="line">                String[] proj = &#123;MediaStore.Images.Media.DATA&#125;;</span><br><span class="line">                Cursor actualimagecursor = this.managedQuery(uri, proj, null, null, null);</span><br><span class="line">                int actual_image_column_index = actualimagecursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATA);</span><br><span class="line">                actualimagecursor.moveToFirst();</span><br><span class="line">                return actualimagecursor.getString(actual_image_column_index);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; else if (&quot;content&quot;.equalsIgnoreCase(uri.getScheme())) &#123;</span><br><span class="line">            // Return the remote address</span><br><span class="line">            if (isGooglePhotosUri(uri))</span><br><span class="line">                return uri.getLastPathSegment();</span><br><span class="line">            return getDataColumn(this, uri, null, null);</span><br><span class="line"></span><br><span class="line">        &#125; else if (&quot;file&quot;.equalsIgnoreCase(uri.getScheme())) &#123; // File</span><br><span class="line">            return uri.getPath();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">private String getDataColumn(Context context, Uri uri, String selection, String[] selectionArgs) &#123;</span><br><span class="line">        Cursor cursor = null;</span><br><span class="line">        final String column = &quot;_data&quot;;</span><br><span class="line">        final String[] projection = &#123;column&#125;;</span><br><span class="line">        try &#123;</span><br><span class="line">            cursor = context.getContentResolver().query(uri, projection, selection, selectionArgs, null);</span><br><span class="line">            if (cursor != null &amp;&amp; cursor.moveToFirst()) &#123;</span><br><span class="line">                final int index = cursor.getColumnIndexOrThrow(column);</span><br><span class="line">                return cursor.getString(index);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (cursor != null)</span><br><span class="line">                cursor.close();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">    private boolean isExternalStorageDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.externalstorage.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isDownloadsDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.providers.downloads.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isMediaDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.providers.media.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isMedia(Uri uri) &#123;</span><br><span class="line">        return &quot;media&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * @param uri The Uri to check.</span><br><span class="line">     * @return Whether the Uri authority is Google Photos.</span><br><span class="line">     */</span><br><span class="line">    public static boolean isGooglePhotosUri(Uri uri) &#123;</span><br><span class="line">        return &quot;com.google.android.apps.photos.content&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<p>以上就是比较完整的代码了…</p>
+<p>最后附上2篇参考文章：</p>
+<p><a href="http://blog.csdn.net/iamwutianbao/article/details/52459509">http://blog.csdn.net/iamwutianbao/article/details/52459509</a></p>
+<p><a href="http://blog.csdn.net/coderinchina/article/details/50799501">http://blog.csdn.net/coderinchina/article/details/50799501</a></p>
+<p>Thanks all.</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>相机</tag>
+        <tag>相册</tag>
+        <tag>拍照</tag>
       </tags>
   </entry>
   <entry>
@@ -53835,226 +53901,6 @@ Thanks all.
       </tags>
   </entry>
   <entry>
-    <title>不可错过的几款GitHub开源项目</title>
-    <url>/2017/09/24/201709242437/</url>
-    <content><![CDATA[<p>工作之余或者周末感觉无聊？不知道干什么？想继续提高技术，但是不知道做什么的同学，看过来，不妨利用闲暇时间来撸几个 GitHub 上还不错的开源项目，本文推荐的开源项目比较适合新手、及对MVP设计模式不太熟练的同学练习之用，下面逐一进行简单介绍。</p>
-<h2 id="1-ZhiHuMVP"><a href="#1-ZhiHuMVP" class="headerlink" title="1.ZhiHuMVP"></a>1.ZhiHuMVP</h2><p>一款采用 MVP 模式的仿知乎客户端。</p>
-<p>本项目包含以下知识点：</p>
-<ul>
-<li>MVP架构思想</li>
-<li>Retrofit RESTful API 框架的配合</li>
-<li>RxJava 响应式编程</li>
-<li>Butter Knife：通过注解绑定 View</li>
-<li>夜间模式切换</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415212934402?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/fangx/ZhiHuMVP">https://github.com/fangx/ZhiHuMVP</a></p>
-<h2 id="2-ColorfulNews"><a href="#2-ColorfulNews" class="headerlink" title="2.ColorfulNews"></a>2.ColorfulNews</h2><p>一个 Material Design 风格的新闻阅读 App，采用 MVP 模式，基于 Dagger2+RxJava+Retrofit2进行开发。</p>
-<p>主要用到的开源库：</p>
-<ul>
-<li>Dagger2</li>
-<li>RxJava</li>
-<li>Retrofit2</li>
-<li>Butterknife</li>
-<li>Greendao</li>
-<li>PhotoView</li>
-<li>Glide</li>
-<li>Picasso</li>
-<li>…</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213012428?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/kaku2015/ColorfulNews">https://github.com/kaku2015/ColorfulNews</a></p>
-<h2 id="3-boxing"><a href="#3-boxing" class="headerlink" title="3.boxing"></a>3.boxing</h2><p>Bilibili 开源的基于MVP模式的 Android 多媒体选择器。</p>
-<p>特性：</p>
-<ul>
-<li>支持自定义UI</li>
-<li>支持多&#x2F;单图片选择和预览，单图裁剪功能</li>
-<li>支持gif</li>
-<li>支持视频选择功能</li>
-<li>提供图片压缩</li>
-<li>多图生成gif（checkout feature&#x2F;gif-encode)</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213215868?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/Bilibili/boxing">https://github.com/Bilibili/boxing</a></p>
-<h2 id="4-MinimalistWeather"><a href="#4-MinimalistWeather" class="headerlink" title="4.MinimalistWeather"></a>4.MinimalistWeather</h2><p>MinimalistWeather 是 Android 平台上一款开源天气 App ，目前还在开发中。项目基于 MVP 架构，采用各主流开源库实现。开发此项目主要是为展示各种开源库的使用方式以及 Android 项目的设计方案，并作为团队项目开发规范的一部分。</p>
-<p>采用的开源库包括：</p>
-<ul>
-<li>RxJava</li>
-<li>Retrofit2</li>
-<li>OKHttp3</li>
-<li>ORMLite</li>
-<li>Dagger2</li>
-<li>ButterKnife</li>
-<li>RetroLambda</li>
-<li>Stetho</li>
-</ul>
-<p>本项目还展示了：</p>
-<ul>
-<li>MVP+RxJava在实际项目中的应用，MVP中RxJava生命周期的管理…；</li>
-<li>上述罗列的各种开源框架的使用方法；</li>
-<li>Java8 Lambda表达式和Stream API的用法；</li>
-<li>怎样适配Material Design；</li>
-<li>ToolBar、RecycleView、CardView、CoordinatorLayout等新控件的用法；</li>
-<li>Gradle的基本配置（包括签名打包、项目依赖等等）；</li>
-<li>如何更好的管理Gradle依赖库的版本；</li>
-<li>代码混淆配置；</li>
-<li>如何快速开发一款结构清晰、可扩展性强的Android Application。</li>
-</ul>
-<p><a href="https://github.com/BaronZ88/MinimalistWeather">https://github.com/BaronZ88/MinimalistWeather</a></p>
-<h2 id="5-TranslateApp"><a href="#5-TranslateApp" class="headerlink" title="5.TranslateApp"></a>5.TranslateApp</h2><p>一个实现 『划词翻译』 功能的 Android 应用 ，可能是目前 Android 市场上翻译效率最高的一款应用。</p>
-<p>技术点:</p>
-<ul>
-<li>全程使用 Dagger2 对项目进行类依赖管理</li>
-<li>项目使用标准的 MVP 架构，关于 MVP 的一篇博客</li>
-<li>实现对粘贴板的监听以及访问</li>
-<li>无需权限显示悬浮窗（6.0悬浮窗权限适配）</li>
-<li>使用 RxJava 探索函数式编程</li>
-<li>使用 Retrofit2 进行网络请求</li>
-<li>开机自启动</li>
-<li>Android 6.0 自定义文本操作栏</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213307416?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/maoruibin/TranslateApp">https://github.com/maoruibin/TranslateApp</a></p>
-<h2 id="6-Ghost"><a href="#6-Ghost" class="headerlink" title="6.Ghost"></a>6.Ghost</h2><p>微影，一款纯粹的在线视频App，基于Material Design + MVP + Dagger2 + RxJava + Retrofit + Realm + Glide。</p>
-<p>技术点：</p>
-<ul>
-<li>使用RxJava配合Retrofit2做网络请求</li>
-<li>使用RxUtil对线程操作和网络请求结果处理做了封装</li>
-<li>使用RxPresenter对订阅的生命周期做管理</li>
-<li>使用AndroidEventBus来方便组件间的通信</li>
-<li>使用Material Design控件和动画</li>
-<li>使用MVP架构整个项目，对应于model、ui、presenter三个包</li>
-<li>使用Realm做阅读记录和收藏记录的增、删、查、改</li>
-<li>使用Glide做图片的处理和加载</li>
-<li>使用RecyclerView实现下拉刷新、上拉加载、侧滑删除、长按拖曳</li>
-<li>支持主题设置</li>
-<li>包含搜索、收藏、历史等功能</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213325438?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/GeekGhost/Ghost">https://github.com/GeekGhost/Ghost</a></p>
-<h2 id="7-GeekNews"><a href="#7-GeekNews" class="headerlink" title="7.GeekNews"></a>7.GeekNews</h2><p>极客日报，一款纯粹的阅读App，基于Material Design + MVP + RxJava2 + Retrofit + Dagger2 + Realm + Glide。</p>
-<p>技术点：</p>
-<ul>
-<li>使用RxJava配合Retrofit2做网络请求</li>
-<li>使用RxUtil对线程操作和网络请求结果处理做了封装</li>
-<li>使用RxPresenter对订阅的生命周期做管理</li>
-<li>使用RxBus来方便组件间的通信</li>
-<li>使用RxJava其他操作符来做延时、轮询、转化、筛选等操作</li>
-<li>使用okhttp3对网络返回内容做缓存，还有日志、超时重连、头部消息的配置</li>
-<li>使用Material Design控件和动画</li>
-<li>使用MVP架构整个项目，对应于model、ui、presenter三个包</li>
-<li>使用Dagger2将M层注入P层，将P层注入V层，无需new，直接调用对象</li>
-<li>使用Realm做阅读记录和收藏记录的增、删、查、改</li>
-<li>使用Glide做图片的处理和加载</li>
-<li>使用Fragmentation简化Fragment的操作和懒加载</li>
-<li>使用RecyclerView实现下拉刷新、上拉加载、侧滑删除、长按拖曳</li>
-<li>使用x5WebView做阅览页，比原生WebView体验更佳</li>
-<li>使用SVG及其动画实现progressbar的效果</li>
-<li>使用RxPermissions做6.0+动态权限适配</li>
-<li>使用Jsoup解析V2EX站点DOM</li>
-<li>使用原生的夜间模式、分享、反馈</li>
-<li>包含搜索、收藏、检测更新等功能</li>
-<li>所有踩到的坑都在项目里做了注释</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213349333?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/codeestX/GeekNews">https://github.com/codeestX/GeekNews</a></p>
-<h2 id="8-MovieGuide"><a href="#8-MovieGuide" class="headerlink" title="8.MovieGuide"></a>8.MovieGuide</h2><p>MovieGuide是一款受欢迎、高级别的电影Android应用，展示了预告片和评论等功能。采用了MVP模式、RxJava、Dagger 2 和 Bob Martin 的 Clean 架构方法，并针对平板电脑进行了优化。</p>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213413595?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/esoxjem/MovieGuide">https://github.com/esoxjem/MovieGuide</a></p>
-<h2 id="9-SimpleNews"><a href="#9-SimpleNews" class="headerlink" title="9.SimpleNews"></a>9.SimpleNews</h2><p>基于Material Design和MVP的新闻客户端。</p>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213429841?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/liuling07/SimpleNews">https://github.com/liuling07/SimpleNews</a></p>
-<h2 id="10-Toutiao"><a href="#10-Toutiao" class="headerlink" title="10.Toutiao"></a>10.Toutiao</h2><p>一款第三方今日头条客户端，遵循材料设计(Material Design), 聚合了新闻&#x2F;段子&#x2F;图片&#x2F;视频&#x2F;头条号内容, 没有广告, 仅仅只有存粹的阅读, 不断完善中, 采用 MVP + RxJava + Retrofit 架构的项目。</p>
-<p>主要功能特性：</p>
-<ul>
-<li>首页五大模块: 新闻 &#x2F; 图片 &#x2F; 视频 &#x2F; 头条号 &#x2F; 问答</li>
-<li>实现首页的布局和数据的显示</li>
-<li>实现自定义新闻栏目顺序</li>
-<li>新闻详情页面支持日夜两种主题</li>
-<li>显示新闻评论</li>
-<li>头条号订阅 查看头条号历史文章 &#x2F; 视频</li>
-<li>搜索功能 热门搜索推荐 搜索历史记录</li>
-<li>自定义主题颜色 无缝切换日夜皮肤</li>
-<li>视频播放</li>
-<li>内置3款 logo 随意互换</li>
-<li>动态切换字体大小</li>
-</ul>
-<p>主要技术点：</p>
-<ul>
-<li>基本遵循 Material Design 设计风格</li>
-<li>抓包获取今日头条API</li>
-<li>使用 Google 官方 MVP 架构</li>
-<li>DrawerLayout + NavigationView + BottomNavigationView 搭配使用</li>
-<li>RxBus 代替 EventBus 进行组件之间通讯</li>
-<li>ViewPager 搭配 Fragment 懒加载</li>
-<li>SwipeRefreshLayout 搭配 RecyclerView 下拉刷新上拉加载</li>
-<li>自定义 BottomNavigationBehavior 实现上滑隐藏下滑显示</li>
-<li>RxJava + Retrofit2 + OkHttp3 做网络请求</li>
-<li>OkHttp3 对网络返回内容做缓存, 还有日志、超时重连、头部消息的配置</li>
-<li>V层基类的构建, 包括 BaseActivity 和 BaseFragment , 对外提供了相同的接口</li>
-<li>使用原生的夜间模式</li>
-<li>解决侧滑返回与 View 冲突问题</li>
-<li>内置 3 款 Logo, 随意切换</li>
-<li>使用 CoordinatorLayout 、 AppBarLayout 、 CollapsingToolbarLayout 、    BottomSheetDialog 等新控件</li>
-<li>使用 7.0 新工具 DiffUtil , 不再无脑 notifyDataSetChanged</li>
-<li>使用 ItemTouchHelper 实现今日头条的频道排序、频道移动, 参考 ItemTouchHelperDemo</li>
-<li>使用 RxBinding 优雅实现搜索请求</li>
-<li>使用 AutoDispose 绑定 RxJava 生命周期</li>
-<li>使用 Travis Cl 持续集成</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213453688?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/iMeiji/Toutiao">https://github.com/iMeiji/Toutiao</a></p>
-<h2 id="11-PhotoNoter"><a href="#11-PhotoNoter" class="headerlink" title="11.PhotoNoter"></a>11.PhotoNoter</h2><p>Material Design风格的开源照片笔记。</p>
-<p>主要技术点：</p>
-<ul>
-<li>整体项目MVP结构</li>
-<li>Dagger2</li>
-<li>相机部分，API &gt;&#x3D; 21使用 Camera2 ，API &lt; 21使用 Camera</li>
-<li>相机的状态机，聚焦状态机</li>
-<li>照片缓存分为两种，一个是大图，一个是小图，小图是相册界面缩略图的时候加载的，大图是查看图片的时候加载的</li>
-<li>图片处理</li>
-<li>沙盒</li>
-<li>Activity 退出和进入的动画</li>
-<li>一些 UI 的动画，比如 “ 意见反馈”、 “ 语音输入” 这里面的动画</li>
-<li>主题设置，沉浸式状态栏（Android 5.0）</li>
-<li>切换主题</li>
-<li>可以滑动 item 和可以拖放 item 的 ListView（SlideAndDragListView）</li>
-<li>Android 原生平台的 Markdown，支持 EditText 编辑实时预览 （RxMarkdown）</li>
-<li>RxJava + RxAndroid（RxCategory&#x2F; RxPhotoNote&#x2F; RxSandBox&#x2F; RxFeedBack&#x2F; RxUser）</li>
-<li>dex分包处理</li>
-<li>Dex自动分包脚本</li>
-<li>使用 AOP 进行 Android 6.0 权限适配</li>
-<li>NDK &amp;&amp; AIDL</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213523640?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/yydcdut/PhotoNoter">https://github.com/yydcdut/PhotoNoter</a></p>
-<p>好了，终于介绍完了，由于本文篇幅比较长，建议 「收藏」，欢迎大家评论点赞或者转发，如有更多想法欢迎在下方留言。</p>
-<p>重要声明：本文中介绍的所有开源项目所有权仍归原开源作者所有，本文仅对原作者的开源项目进行介绍、整理说明，供参考、学习交流之用。</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>开源项目</tag>
-        <tag>Glide</tag>
-        <tag>MVP</tag>
-        <tag>Retrofit 2.x</tag>
-        <tag>RxJava 2.x</tag>
-        <tag>GreenDao</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>java.lang.IllegalStateException commit already called</title>
     <url>/2017/09/24/201709242438/</url>
     <content><![CDATA[<p>今天使用Fragment时报如下图错误：</p>
@@ -54466,6 +54312,286 @@ Thanks all.
       <tags>
         <tag>GitHub</tag>
         <tag>Retrofit 2.x</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android Studio 3.1.0 升级问题记录</title>
+    <url>/2017/09/24/201709242403/</url>
+    <content><![CDATA[<blockquote>
+<p>每次升级Android Studio时，一般情况下 Gradle 版本的也会相应的升级，我之前Android Studio 3.0.1、Gradle 是 4.1 升级后为：Android Studio 3.1.0、Gradle 为4.4。</p>
+</blockquote>
+<p>升级完成后先是报一堆错（每次都升级都是-。-）</p>
+<p>##第一个错如下：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">The SourceSet &#x27;instrumentTest&#x27; is not recognized by the Android Gradle Plugin. Perhaps you misspelled something?</span><br></pre></td></tr></table></figure>
+
+<p>翻译过来就是：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">“SourceSet” 的&#x27;instrumentTest&#x27; 没有被Android Gradle插件识别。也许你拼错吗?</span><br></pre></td></tr></table></figure>
+
+<p>猜想可能Gradle移除了’instrumentTest’关键字，网上搜了一下，博客地址如下：<a href="http://www.it1352.com/139247.html">http://www.it1352.com/139247.html</a></p>
+<p>新版本Gradle对其做了重命名</p>
+<p>即：</p>
+<pre><code> 旧版本 - &gt; 新版本
+
+ instrumentTestCompile - &gt; androidTestCompile 
+
+ instrumentTest  - &gt; androidTest 
+</code></pre>
+<p>然后查看了自己所有module的Gradle，发现有一个地方用到了 <strong>instrumentTest</strong> ，将其改为 <strong>androidTest</strong> ，然后继续同步Gradle，然后编译，这个错误不报了。</p>
+<p>##第二个错误如下：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Configuration &#x27;compile&#x27; is obsolete and has been replaced with &#x27;implementation&#x27;.</span><br><span class="line">It will be removed at the end of 2018</span><br></pre></td></tr></table></figure>
+
+<p>翻译过来就是：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">配置“编译”已经过时，取而代之的是“实现”。它将在2018年底被移除。</span><br></pre></td></tr></table></figure>
+
+<p>我们知道，在Android Studio3.0开始的时候就将 <strong>compile</strong> 改为 <strong>implementation</strong> 关键字了，当时，项目中大部分的compile改为了implementation，但是还有一部分没有改过来，但是仍然可以使用，但是现在呢？尼玛直接给编译就报错！这不是强制性的让使用 <strong>implementation</strong> 么？报的错中提示2018年底才移除，这还没到年底呢，就不能用了？</p>
+<p>还是乖乖的改吧，由于是我们的依赖的library中使用了compile，相当于是library依赖了一个第三方库，直接改为implementation就相当于屏蔽掉了app对library依赖的第三方库api的访问权限，而我们的app刚好用到了library依赖的第三方库的api，所以直接改为implementation是不行的，要想让app能访问到就将其改为 <strong>api</strong>就可以了，其实这不是一个好的解决办法，最好的解决办法是，library中封装一层app访问library依赖的第三方库api的方法，这样的话app是和library依赖的第三方库是没有任何关系的，这样就降低了app与library依赖的第三方库的耦合性，这样也体现了“第三方库隔离”的原则，如果以后依赖的库变了，你只需要修改library中依赖的库及app调用的方法即可，不用动app里面的代码了~</p>
+<p>##第三个错误如下</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Duplicate zip entry [com/c/a/a/a/a.class == 69.jar:com/ta/utdid2/b/a/a.class]</span><br></pre></td></tr></table></figure>
+
+<p>翻译过来如下：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">重复的类，即类所在的包名和类名都相等</span><br></pre></td></tr></table></figure>
+
+<p>一般情况下不会写包名和类名相同的类，我猜测一定是Jar包重了，仔细找了一下，发现两个library中都使用了<br>阿里的httpdns的jar包，只不过是Jar包的版本不一样，旧版本中其中一个library中使用了 <strong>provided</strong> 编译，所以没有报冲突，现在新版本推荐使用 <strong>compileOnly</strong> 关键字，替换为compileOnly关键字后还是报一样的错，哎呦！这就纳闷了，compileOnly的意思不就是编译时依赖，不打紧包中的意思吗？怎么还冲突？仔细查找了一下，发现其中一个library中多了一个混淆规则的jar包（utdid4all-1.1.5.3_proguard.jar），而另外一个没有，但是旧版本是没有问题的，我猜测可能是编译混淆后发现两个类是一样的所以就报错了…</p>
+<p>###解决办法一:</p>
+<p>两个library中都添加 <strong>utdid4all-1.1.5.3_proguard.jar</strong> 使用 <strong>compileOnly</strong> 关键字编译；</p>
+<p>###解决办法二：</p>
+<p>两个library中都不添加 <strong>utdid4all-1.1.5.3_proguard.jar</strong>；</p>
+<p>###解决办法三：</p>
+<p>在app中添加一个 <strong>utdid4all-1.1.5.3_proguard.jar</strong> 进行编译即可；</p>
+<p>至此，以上几个错误都解决完了~</p>
+<p>##总结</p>
+<p>我们应该理解implementation、api、compileOnly等几个关键字的区别，具体见下图：</p>
+<p><img src="https://img-blog.csdn.net/20180404101145997?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p>最后附上几个参考链接：</p>
+<p><a href="https://docs.gradle.org/current/userguide/java_library_plugin.html#sec:java_library_configurations_graph">https://docs.gradle.org/current/userguide/java_library_plugin.html#sec:java_library_configurations_graph</a></p>
+<p><a href="https://stackoverflow.com/questions/44413952/gradle-implementation-vs-api-configuration">https://stackoverflow.com/questions/44413952/gradle-implementation-vs-api-configuration</a></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android Studio</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>不可错过的几款GitHub开源项目</title>
+    <url>/2017/09/24/201709242437/</url>
+    <content><![CDATA[<p>工作之余或者周末感觉无聊？不知道干什么？想继续提高技术，但是不知道做什么的同学，看过来，不妨利用闲暇时间来撸几个 GitHub 上还不错的开源项目，本文推荐的开源项目比较适合新手、及对MVP设计模式不太熟练的同学练习之用，下面逐一进行简单介绍。</p>
+<h2 id="1-ZhiHuMVP"><a href="#1-ZhiHuMVP" class="headerlink" title="1.ZhiHuMVP"></a>1.ZhiHuMVP</h2><p>一款采用 MVP 模式的仿知乎客户端。</p>
+<p>本项目包含以下知识点：</p>
+<ul>
+<li>MVP架构思想</li>
+<li>Retrofit RESTful API 框架的配合</li>
+<li>RxJava 响应式编程</li>
+<li>Butter Knife：通过注解绑定 View</li>
+<li>夜间模式切换</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415212934402?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/fangx/ZhiHuMVP">https://github.com/fangx/ZhiHuMVP</a></p>
+<h2 id="2-ColorfulNews"><a href="#2-ColorfulNews" class="headerlink" title="2.ColorfulNews"></a>2.ColorfulNews</h2><p>一个 Material Design 风格的新闻阅读 App，采用 MVP 模式，基于 Dagger2+RxJava+Retrofit2进行开发。</p>
+<p>主要用到的开源库：</p>
+<ul>
+<li>Dagger2</li>
+<li>RxJava</li>
+<li>Retrofit2</li>
+<li>Butterknife</li>
+<li>Greendao</li>
+<li>PhotoView</li>
+<li>Glide</li>
+<li>Picasso</li>
+<li>…</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213012428?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/kaku2015/ColorfulNews">https://github.com/kaku2015/ColorfulNews</a></p>
+<h2 id="3-boxing"><a href="#3-boxing" class="headerlink" title="3.boxing"></a>3.boxing</h2><p>Bilibili 开源的基于MVP模式的 Android 多媒体选择器。</p>
+<p>特性：</p>
+<ul>
+<li>支持自定义UI</li>
+<li>支持多&#x2F;单图片选择和预览，单图裁剪功能</li>
+<li>支持gif</li>
+<li>支持视频选择功能</li>
+<li>提供图片压缩</li>
+<li>多图生成gif（checkout feature&#x2F;gif-encode)</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213215868?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/Bilibili/boxing">https://github.com/Bilibili/boxing</a></p>
+<h2 id="4-MinimalistWeather"><a href="#4-MinimalistWeather" class="headerlink" title="4.MinimalistWeather"></a>4.MinimalistWeather</h2><p>MinimalistWeather 是 Android 平台上一款开源天气 App ，目前还在开发中。项目基于 MVP 架构，采用各主流开源库实现。开发此项目主要是为展示各种开源库的使用方式以及 Android 项目的设计方案，并作为团队项目开发规范的一部分。</p>
+<p>采用的开源库包括：</p>
+<ul>
+<li>RxJava</li>
+<li>Retrofit2</li>
+<li>OKHttp3</li>
+<li>ORMLite</li>
+<li>Dagger2</li>
+<li>ButterKnife</li>
+<li>RetroLambda</li>
+<li>Stetho</li>
+</ul>
+<p>本项目还展示了：</p>
+<ul>
+<li>MVP+RxJava在实际项目中的应用，MVP中RxJava生命周期的管理…；</li>
+<li>上述罗列的各种开源框架的使用方法；</li>
+<li>Java8 Lambda表达式和Stream API的用法；</li>
+<li>怎样适配Material Design；</li>
+<li>ToolBar、RecycleView、CardView、CoordinatorLayout等新控件的用法；</li>
+<li>Gradle的基本配置（包括签名打包、项目依赖等等）；</li>
+<li>如何更好的管理Gradle依赖库的版本；</li>
+<li>代码混淆配置；</li>
+<li>如何快速开发一款结构清晰、可扩展性强的Android Application。</li>
+</ul>
+<p><a href="https://github.com/BaronZ88/MinimalistWeather">https://github.com/BaronZ88/MinimalistWeather</a></p>
+<h2 id="5-TranslateApp"><a href="#5-TranslateApp" class="headerlink" title="5.TranslateApp"></a>5.TranslateApp</h2><p>一个实现 『划词翻译』 功能的 Android 应用 ，可能是目前 Android 市场上翻译效率最高的一款应用。</p>
+<p>技术点:</p>
+<ul>
+<li>全程使用 Dagger2 对项目进行类依赖管理</li>
+<li>项目使用标准的 MVP 架构，关于 MVP 的一篇博客</li>
+<li>实现对粘贴板的监听以及访问</li>
+<li>无需权限显示悬浮窗（6.0悬浮窗权限适配）</li>
+<li>使用 RxJava 探索函数式编程</li>
+<li>使用 Retrofit2 进行网络请求</li>
+<li>开机自启动</li>
+<li>Android 6.0 自定义文本操作栏</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213307416?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/maoruibin/TranslateApp">https://github.com/maoruibin/TranslateApp</a></p>
+<h2 id="6-Ghost"><a href="#6-Ghost" class="headerlink" title="6.Ghost"></a>6.Ghost</h2><p>微影，一款纯粹的在线视频App，基于Material Design + MVP + Dagger2 + RxJava + Retrofit + Realm + Glide。</p>
+<p>技术点：</p>
+<ul>
+<li>使用RxJava配合Retrofit2做网络请求</li>
+<li>使用RxUtil对线程操作和网络请求结果处理做了封装</li>
+<li>使用RxPresenter对订阅的生命周期做管理</li>
+<li>使用AndroidEventBus来方便组件间的通信</li>
+<li>使用Material Design控件和动画</li>
+<li>使用MVP架构整个项目，对应于model、ui、presenter三个包</li>
+<li>使用Realm做阅读记录和收藏记录的增、删、查、改</li>
+<li>使用Glide做图片的处理和加载</li>
+<li>使用RecyclerView实现下拉刷新、上拉加载、侧滑删除、长按拖曳</li>
+<li>支持主题设置</li>
+<li>包含搜索、收藏、历史等功能</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213325438?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/GeekGhost/Ghost">https://github.com/GeekGhost/Ghost</a></p>
+<h2 id="7-GeekNews"><a href="#7-GeekNews" class="headerlink" title="7.GeekNews"></a>7.GeekNews</h2><p>极客日报，一款纯粹的阅读App，基于Material Design + MVP + RxJava2 + Retrofit + Dagger2 + Realm + Glide。</p>
+<p>技术点：</p>
+<ul>
+<li>使用RxJava配合Retrofit2做网络请求</li>
+<li>使用RxUtil对线程操作和网络请求结果处理做了封装</li>
+<li>使用RxPresenter对订阅的生命周期做管理</li>
+<li>使用RxBus来方便组件间的通信</li>
+<li>使用RxJava其他操作符来做延时、轮询、转化、筛选等操作</li>
+<li>使用okhttp3对网络返回内容做缓存，还有日志、超时重连、头部消息的配置</li>
+<li>使用Material Design控件和动画</li>
+<li>使用MVP架构整个项目，对应于model、ui、presenter三个包</li>
+<li>使用Dagger2将M层注入P层，将P层注入V层，无需new，直接调用对象</li>
+<li>使用Realm做阅读记录和收藏记录的增、删、查、改</li>
+<li>使用Glide做图片的处理和加载</li>
+<li>使用Fragmentation简化Fragment的操作和懒加载</li>
+<li>使用RecyclerView实现下拉刷新、上拉加载、侧滑删除、长按拖曳</li>
+<li>使用x5WebView做阅览页，比原生WebView体验更佳</li>
+<li>使用SVG及其动画实现progressbar的效果</li>
+<li>使用RxPermissions做6.0+动态权限适配</li>
+<li>使用Jsoup解析V2EX站点DOM</li>
+<li>使用原生的夜间模式、分享、反馈</li>
+<li>包含搜索、收藏、检测更新等功能</li>
+<li>所有踩到的坑都在项目里做了注释</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213349333?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/codeestX/GeekNews">https://github.com/codeestX/GeekNews</a></p>
+<h2 id="8-MovieGuide"><a href="#8-MovieGuide" class="headerlink" title="8.MovieGuide"></a>8.MovieGuide</h2><p>MovieGuide是一款受欢迎、高级别的电影Android应用，展示了预告片和评论等功能。采用了MVP模式、RxJava、Dagger 2 和 Bob Martin 的 Clean 架构方法，并针对平板电脑进行了优化。</p>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213413595?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/esoxjem/MovieGuide">https://github.com/esoxjem/MovieGuide</a></p>
+<h2 id="9-SimpleNews"><a href="#9-SimpleNews" class="headerlink" title="9.SimpleNews"></a>9.SimpleNews</h2><p>基于Material Design和MVP的新闻客户端。</p>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213429841?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/liuling07/SimpleNews">https://github.com/liuling07/SimpleNews</a></p>
+<h2 id="10-Toutiao"><a href="#10-Toutiao" class="headerlink" title="10.Toutiao"></a>10.Toutiao</h2><p>一款第三方今日头条客户端，遵循材料设计(Material Design), 聚合了新闻&#x2F;段子&#x2F;图片&#x2F;视频&#x2F;头条号内容, 没有广告, 仅仅只有存粹的阅读, 不断完善中, 采用 MVP + RxJava + Retrofit 架构的项目。</p>
+<p>主要功能特性：</p>
+<ul>
+<li>首页五大模块: 新闻 &#x2F; 图片 &#x2F; 视频 &#x2F; 头条号 &#x2F; 问答</li>
+<li>实现首页的布局和数据的显示</li>
+<li>实现自定义新闻栏目顺序</li>
+<li>新闻详情页面支持日夜两种主题</li>
+<li>显示新闻评论</li>
+<li>头条号订阅 查看头条号历史文章 &#x2F; 视频</li>
+<li>搜索功能 热门搜索推荐 搜索历史记录</li>
+<li>自定义主题颜色 无缝切换日夜皮肤</li>
+<li>视频播放</li>
+<li>内置3款 logo 随意互换</li>
+<li>动态切换字体大小</li>
+</ul>
+<p>主要技术点：</p>
+<ul>
+<li>基本遵循 Material Design 设计风格</li>
+<li>抓包获取今日头条API</li>
+<li>使用 Google 官方 MVP 架构</li>
+<li>DrawerLayout + NavigationView + BottomNavigationView 搭配使用</li>
+<li>RxBus 代替 EventBus 进行组件之间通讯</li>
+<li>ViewPager 搭配 Fragment 懒加载</li>
+<li>SwipeRefreshLayout 搭配 RecyclerView 下拉刷新上拉加载</li>
+<li>自定义 BottomNavigationBehavior 实现上滑隐藏下滑显示</li>
+<li>RxJava + Retrofit2 + OkHttp3 做网络请求</li>
+<li>OkHttp3 对网络返回内容做缓存, 还有日志、超时重连、头部消息的配置</li>
+<li>V层基类的构建, 包括 BaseActivity 和 BaseFragment , 对外提供了相同的接口</li>
+<li>使用原生的夜间模式</li>
+<li>解决侧滑返回与 View 冲突问题</li>
+<li>内置 3 款 Logo, 随意切换</li>
+<li>使用 CoordinatorLayout 、 AppBarLayout 、 CollapsingToolbarLayout 、    BottomSheetDialog 等新控件</li>
+<li>使用 7.0 新工具 DiffUtil , 不再无脑 notifyDataSetChanged</li>
+<li>使用 ItemTouchHelper 实现今日头条的频道排序、频道移动, 参考 ItemTouchHelperDemo</li>
+<li>使用 RxBinding 优雅实现搜索请求</li>
+<li>使用 AutoDispose 绑定 RxJava 生命周期</li>
+<li>使用 Travis Cl 持续集成</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213453688?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/iMeiji/Toutiao">https://github.com/iMeiji/Toutiao</a></p>
+<h2 id="11-PhotoNoter"><a href="#11-PhotoNoter" class="headerlink" title="11.PhotoNoter"></a>11.PhotoNoter</h2><p>Material Design风格的开源照片笔记。</p>
+<p>主要技术点：</p>
+<ul>
+<li>整体项目MVP结构</li>
+<li>Dagger2</li>
+<li>相机部分，API &gt;&#x3D; 21使用 Camera2 ，API &lt; 21使用 Camera</li>
+<li>相机的状态机，聚焦状态机</li>
+<li>照片缓存分为两种，一个是大图，一个是小图，小图是相册界面缩略图的时候加载的，大图是查看图片的时候加载的</li>
+<li>图片处理</li>
+<li>沙盒</li>
+<li>Activity 退出和进入的动画</li>
+<li>一些 UI 的动画，比如 “ 意见反馈”、 “ 语音输入” 这里面的动画</li>
+<li>主题设置，沉浸式状态栏（Android 5.0）</li>
+<li>切换主题</li>
+<li>可以滑动 item 和可以拖放 item 的 ListView（SlideAndDragListView）</li>
+<li>Android 原生平台的 Markdown，支持 EditText 编辑实时预览 （RxMarkdown）</li>
+<li>RxJava + RxAndroid（RxCategory&#x2F; RxPhotoNote&#x2F; RxSandBox&#x2F; RxFeedBack&#x2F; RxUser）</li>
+<li>dex分包处理</li>
+<li>Dex自动分包脚本</li>
+<li>使用 AOP 进行 Android 6.0 权限适配</li>
+<li>NDK &amp;&amp; AIDL</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213523640?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/yydcdut/PhotoNoter">https://github.com/yydcdut/PhotoNoter</a></p>
+<p>好了，终于介绍完了，由于本文篇幅比较长，建议 「收藏」，欢迎大家评论点赞或者转发，如有更多想法欢迎在下方留言。</p>
+<p>重要声明：本文中介绍的所有开源项目所有权仍归原开源作者所有，本文仅对原作者的开源项目进行介绍、整理说明，供参考、学习交流之用。</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>开源项目</tag>
+        <tag>Glide</tag>
+        <tag>Retrofit 2.x</tag>
+        <tag>MVP</tag>
+        <tag>RxJava 2.x</tag>
+        <tag>GreenDao</tag>
       </tags>
   </entry>
   <entry>

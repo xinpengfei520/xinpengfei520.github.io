@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css?v=d08ae4b7">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="智谱GLM-5.4开放754B权重并启用Loop架构，存储78层却执行106层计算。它用双bank滑窗压住第二轮KV，在8卡GB300上通过融合decode抢回30%单会话步时，省的是同深度权重存储而非单卡部署门槛。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="中段28层跑两遍：GLM-5.4省参数还是加延迟">
+<meta property="og:url" content="https://www.vance.xin/2026/12/25/202612250004/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="智谱GLM-5.4开放754B权重并启用Loop架构，存储78层却执行106层计算。它用双bank滑窗压住第二轮KV，在8卡GB300上通过融合decode抢回30%单会话步时，省的是同深度权重存储而非单卡部署门槛。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261224-202612250004.webp">
+<meta property="article:published_time" content="2026-12-25T00:04:00.000Z">
+<meta property="article:modified_time" content="2026-12-24T16:09:47.289Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="MoE">
+<meta property="article:tag" content="Loop Transformer">
+<meta property="article:tag" content="推理优化">
+<meta property="article:tag" content="GLM-5.4">
+<meta property="article:tag" content="vLLM">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261224-202612250004.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/25/202612250004/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/25/202612250004/","path":"2026/12/25/202612250004/","title":"中段28层跑两遍：GLM-5.4省参数还是加延迟"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>中段28层跑两遍：GLM-5.4省参数还是加延迟 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "中段28层跑两遍：GLM-5.4省参数还是加延迟",
+  "url": "https://www.vance.xin/2026/12/25/202612250004/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/25/202612250004/",
+  "datePublished": "2026-12-25T00:04:00.000Z",
+  "dateModified": "2026-12-24T16:09:47.289Z",
+  "description": "智谱GLM-5.4开放754B权重并启用Loop架构，存储78层却执行106层计算。它用双bank滑窗压住第二轮KV，在8卡GB300上通过融合decode抢回30%单会话步时，省的是同深度权重存储而非单卡部署门槛。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%AD%E6%AE%B5%E5%BE%AA%E7%8E%AF%E5%88%B0%E5%BA%95%E7%9C%81%E4%BA%86%E4%BB%80%E4%B9%88"><span class="nav-text">中段循环到底省了什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%98%BE%E5%AD%98%E5%B7%AE%E7%82%B9%E8%A2%AB%E7%AC%AC%E4%BA%8C%E8%BD%AE%E5%90%83%E7%88%86"><span class="nav-text">显存差点被第二轮吃爆</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%BB%B6%E8%BF%9F%E5%88%B0%E5%BA%95%E6%B6%A8%E6%B2%A1%E6%B6%A8%E8%B5%B7%E6%9D%A5"><span class="nav-text">延迟到底涨没涨起来</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%9C%8B%E9%80%9F%E5%BA%A6%E6%A6%9C%E5%85%88%E6%8B%86%E8%BF%99%E4%B8%89%E4%B8%AA%E5%89%8D%E6%8F%90"><span class="nav-text">看速度榜先拆这三个前提</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%BF%99%E7%89%88%E6%9D%83%E9%87%8D%E5%92%8C%E4%BD%A0%E6%9C%89%E5%A4%9A%E5%A4%A7%E5%85%B3%E7%B3%BB"><span class="nav-text">这版权重和你有多大关系</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">759</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1177</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/25/202612250004/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="中段28层跑两遍：GLM-5.4省参数还是加延迟 | 飞飞的AI实验室">
+      <meta itemprop="description" content="智谱GLM-5.4开放754B权重并启用Loop架构，存储78层却执行106层计算。它用双bank滑窗压住第二轮KV，在8卡GB300上通过融合decode抢回30%单会话步时，省的是同深度权重存储而非单卡部署门槛。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          中段28层跑两遍：GLM-5.4省参数还是加延迟
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-25 00:04:00" itemprop="dateCreated datePublished" datetime="2026-12-25T00:04:00+00:00">2026-12-25</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-24 16:09:47" itemprop="dateModified" datetime="2026-12-24T16:09:47+00:00">2026-12-24</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.7k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">智谱GLM-5.4开放754B权重并启用Loop架构，存储78层却执行106层计算。它用双bank滑窗压住第二轮KV，在8卡GB300上通过融合decode抢回30%单会话步时，省的是同深度权重存储而非单卡部署门槛。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261224-202612250004.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>最近智谱把 GLM-5.4 的权重放上了 Hugging Face，主打一个新词：Loop Transformer（循环 Transformer）。如果你只扫了一眼新闻标题，大概率会冒出同一个念头，循环复用参数，那是不是说明这模型变小了，终于能搬回本地显卡跑一跑？</p>
+<p>我先泼盆冷水。对照着看了一遍 vLLM 官方在 2026 年 12 月 23 日发的 Day-0 适配博客和 Hugging Face 模型卡，结论很实在：GLM-5.4 确实省下了权重参数，但省的是「存 106 层还是存 78 层」的账，你手里的消费级显卡依然塞不下它。</p>
+<p>先交个底，我手头没有 8 卡 GB300 集群，这篇是纯资料解读，所有数字都来自 vLLM 官方博客和 <code>zai-org/GLM-5.4</code> 模型卡，没掺我自己猜出来的部署体感。如果你也盯着开源大模型怎么在显存和延迟之间找平衡，咱们顺着它这本工程账本拆一遍。</p>
+<h2 id="中段循环到底省了什么"><a href="#中段循环到底省了什么" class="headerlink" title="中段循环到底省了什么"></a>中段循环到底省了什么</h2><p>先看基本盘。GLM-5.4 是个多模态 MoE 模型。说人话，就是模型里养着一堆专家子网络，每个 token 进来只叫醒其中几个干活。它的总参数量到了 754B，每次前向计算只激活大约 32B（256 个路由专家加上 1 个共享专家，每次挑 top-8），上下文窗口拉到 1M（1,048,576 token），支持文本、图像和视频，官方放出的权重精度是 MXFP8。</p>
+<p>真正有意思的地方在它的解码器结构。普通模型像一本从头翻到尾的书，存了多少层，算的时候就过多少层。GLM-5.4 把 78 层解码器（3 层稠密加上 75 层 MoE）拆成了三段：前面 26 层（第 0 到 25 层）走一遍，中间 28 层（第 26 到 53 层）连着走两遍，最后 24 层（第 54 到 77 层）再走一遍。</p>
+<p>这么算下来，硬盘和显存里老老实实躺着 78 层权重，可每个 token 实际经过了 106 层计算。有点像你重读一本厚手册，中间那 28 页来回翻了两遍，书包重量一克没涨，但花在桌面上的阅读时间实打实变长了。</p>
+<p>为了让这两遍计算能顺滑接上，它在每个区域进门的地方加了一个可学习的门控（damp-gate），说白了就是个自动阀门，决定这一轮算出来的东西按多大比例混进主干流。这样一来，第二轮完全复用第一轮的权重，没有多存一份参数，也没有多做一遍加载和量化。</p>
+<p>这对推理框架意味着什么？vLLM 在构建模型时，把 78 个物理层展开成了 106 个执行槽位（slot）。第二个循环的槽位直接指回第一轮的权重，所以权重加载、量化和专家负载均衡（把不同专家尽量摊平到多张卡上，简称 EPLB）都只干一次。真正变重的，是后面两笔账：算力和中间记忆。</p>
+<h2 id="显存差点被第二轮吃爆"><a href="#显存差点被第二轮吃爆" class="headerlink" title="显存差点被第二轮吃爆"></a>显存差点被第二轮吃爆</h2><p>循环结构在论文里很优雅，一落到 1M 上下文的服务现场，马上就会撞上一堵墙：KV cache。说人话，就是模型为了记住前面聊过什么而留下的显存便签。</p>
+<p>你想想，如果每多跑一轮，就得额外给 1M 上下文再存一份完整的显存便签，那省下来的权重显存早晚被它吃回去，甚至倒贴。GLM-5.4 在这里下了一记挺巧的工程刀法，叫双 bank 稀疏注意力。</p>
+<p>它沿用了 MLA 加 DSA（稀疏注意力）这套路子，每层只挑历史上最相关的 2,048 个 token 来算。而且第一轮里，也是每 4 层才跑一次完整的索引器，后面 3 层直接复用它的筛选结果。</p>
+<p>到了第二轮，它干脆连索引器都不跑了，直接把注意力拆成两块去查：</p>
+<ul>
+<li>第一块是前缀池（prefix bank），直接借用第一轮对应层挑出来的那 2,048 个旧 token 的显存便签；</li>
+<li>第二块是滑窗池（window bank），只为第二轮自己保留最近 128 个 token 的新鲜便签。</li>
+</ul>
+<p>这就狠了。第二轮既能看见整段超长历史里的关键信息，又只用自己背 128 个 token 的包袱，更早的历史页直接释放。</p>
+<p>更细的一招在计算合并上。vLLM 会先在压缩后的隐空间里分别对这两块算完注意力，再在内存里合二为一，最后只跑一次升维投影。数学结果和拼在一起算完全一样，显存搬运却少绕了一圈。</p>
+<h2 id="延迟到底涨没涨起来"><a href="#延迟到底涨没涨起来" class="headerlink" title="延迟到底涨没涨起来"></a>延迟到底涨没涨起来</h2><p>讲完省显存，该算你最关心的问题：多跑 28 层，吐字是不是变慢了？</p>
+<p>答案很直白：单从计算步数看，106 层串行当然比 78 层长，尤其在低并发、每次只吐几个 token 的交互场景里，延迟很容易被大量小算子和卡间通信拖住。</p>
+<p>vLLM 针对 Blackwell 硬件做了一条专用解码路径（latency_specialized）。它在每个层边界塞进一个融合算子，把原本分开跑的归约通信、残差相加、归一化和量化打包干完，同时在循环切换边界顺手把门控更新也做了。说直白点，就是把原本来回跑五趟的零活，合并成一趟干完，少等几轮卡间招呼。</p>
+<p>官方博客给了组很具体的实测数，硬件是 GB300，跑 8 卡张量并行（TP8）加 MXFP8 权重，输入 32K 上下文，KV 用 NVFP4 量化格式，搭配 DFlash2 投机解码（说白了就是找个小草稿员一次先猜 5 个词，主模型并行核对，每步共验证 6 个 token）：</p>
+<ul>
+<li>单会话并发（每步 6 token）：常规解码中位步时 12.80 毫秒，专用解码降到 8.90 毫秒，提速 1.44 倍，步时砍掉约 30%；</li>
+<li>并发 2（每步 12 token）：14.65 毫秒降到 11.00 毫秒，提速 1.33 倍；</li>
+<li>并发 4（每步 24 token）：18.46 毫秒降到 14.08 毫秒，提速 1.31 倍；</li>
+<li>并发 8（每步 48 token）：21.83 毫秒降到 18.53 毫秒，提速 1.18 倍；</li>
+<li>并发 16（每步 96 token）：28.64 毫秒降到 24.69 毫秒，提速 1.16 倍，收益收窄到约 14%。</li>
+</ul>
+<p>把这五组数连成线，规律一目了然：人少的时候，系统光顾着等卡与卡之间打招呼，合并动作能抢回约三成步时；一旦挤到 16 个并发、算力本身吃紧，优化红利就缩水到一成出头，每步超过 128 个 token 后干脆自动切回常规路径。循环架构把压力从「存参数」挪到了「算子和通信」，这笔账没有白嫖。</p>
+<p>这里还有个容易让框架工程师踩坑的细节：它搭配的 DFlash2 草稿模型，读取的是展开后的执行槽位编号（落在 82 到 106 之间），如果顺手按 78 个物理层去取数，直接就对歪了。</p>
+<h2 id="看速度榜先拆这三个前提"><a href="#看速度榜先拆这三个前提" class="headerlink" title="看速度榜先拆这三个前提"></a>看速度榜先拆这三个前提</h2><p>vLLM 博客里还有两组很抢眼的数字：在 GB300 NVL72 上跑 SemiAnalysis 的 AgentX 负载，单会话能做到 P90 每秒 465 个 token、首字延迟 1.19 秒；高并发 512 会话时，单卡吞吐推到了每秒 65.6K token，同时单用户 P90 交互速度还稳在 100 token 以上。</p>
+<p>这两个数很能说明框架团队的工程水平，但你要是打算拿它直接估算自家业务的响应速度，先看清博客里特意标出的三个前提：</p>
+<ul>
+<li>这组 AgentX 测试标注的是 2026 年 12 月 13 日的非官方运行数据；</li>
+<li>回放的是 393 条 Claude Code 会话，平均输入约 300K token、输出约 2K token，前缀缓存命中率高达 97%，对超长上下文复用极度友好；</li>
+<li>博客底部加了条灰底注释，投机解码的接受长度（K&#x3D;5 时 4.34，K&#x3D;7 时 5.02）来自 SPEED-Bench 编码基准的合成口径，并非回放流量里真实跑出来的。</li>
+</ul>
+<p>把这三个前提摆在桌面上，数字反而更可信。它证明了这套组合拳在「高缓存命中的编程 Agent 长会话」里上限很高，但如果你是低命中率、短问答或者随机性很高的创意写作，真实吐字速度大概率不会贴着 465 走。</p>
+<h2 id="这版权重和你有多大关系"><a href="#这版权重和你有多大关系" class="headerlink" title="这版权重和你有多大关系"></a>这版权重和你有多大关系</h2><p>说回普通开发者最现实的处境。GLM-5.4 确实同时拿到了 SGLang、vLLM、TokenSpeed 和 Transformers 的首发支持，国产卡也跟进了。但翻开 vLLM 的硬件适配清单，落地门槛依然挺高：NVIDIA 这边给的起步命令是 8 卡 B300 或 GB300，AMD 是 8 卡 MI350X，阿里平头哥真武 PPU 给的是 8 卡 M890（预设上下文限制在 65,536）或 16 卡 810E，华为昇腾目前还不支持单机部署，只能上多机预填充与解码分离集群。</p>
+<p>另外还有个许可证提醒。从公开检索摘要看，Hugging Face 上 <code>zai-org/GLM-5.4</code> 标的是定制许可证 <code>GLM-5.4 License</code>（标签为 <code>other</code>），对大规模商业模型即服务再托管有限制，不是大家熟悉的 MIT 或 Apache-2.0。因为没拿到协议全文逐条核对，这里只做提醒，真打算商用搭服务的团队，务必自己翻一遍仓库里的 License 文件。官方也同步放出了基于 <code>verl</code> 和 Megatron-LM 的零误差强化学习方案，对需要自己做微调的团队算个利好。</p>
+<p>绕回开头那个问题：中段 28 层循环两遍，到底是省参数还是加延迟？现在账本很清楚了。它用计算和推理引擎复杂度，换掉了额外 28 层的权重存储和加载开销，再用双 bank 128 token 滑窗把显存便签的膨胀摁住。</p>
+<p>对你我这种平时写代码、搭工作流、切模型用 API 的开发者来说，这版开放权重短期内不会让你在家里的显卡上多一个本地模型，但它给行业探出了一条很实在的新路：以后看大模型宣传「省参数」，先多问一句，它把那份省下来的账，转嫁到延迟、KV 缓存还是服务架构上了？</p>
+<p>你会更愿意等云端托管商把 Loop 模型价格打下来直接调 API，还是更关注像 30B 这种真能塞进个人设备的轻量化开源模型？欢迎在评论区聊聊你的用法。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/MoE/" rel="tag"># MoE</a>
+              <a href="/tags/Loop-Transformer/" rel="tag"># Loop Transformer</a>
+              <a href="/tags/%E6%8E%A8%E7%90%86%E4%BC%98%E5%8C%96/" rel="tag"># 推理优化</a>
+              <a href="/tags/GLM-5-4/" rel="tag"># GLM-5.4</a>
+              <a href="/tags/vLLM/" rel="tag"># vLLM</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/24/202612241806/" rel="prev" title="选Agent模型别瞎猜，单任务成本能差130倍">
+                  <i class="fa fa-angle-left"></i> 选Agent模型别瞎猜，单任务成本能差130倍
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.4m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">36:14</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

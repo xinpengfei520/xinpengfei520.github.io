@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css?v=d08ae4b7">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Anthropic开发者关系在Advent of Claude第24天演示了Claude Code内置技能&#x2F;batch：拆成5到30个子任务、各自开worktree跑测试并提PR。本文结合官方文档拆解它隐藏的前提、语义冲突与审查成本。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="一次开30个PR谁来审？&#x2F;batch这活没那么省事">
+<meta property="og:url" content="https://www.vance.xin/2026/12/25/202612251006/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Anthropic开发者关系在Advent of Claude第24天演示了Claude Code内置技能&#x2F;batch：拆成5到30个子任务、各自开worktree跑测试并提PR。本文结合官方文档拆解它隐藏的前提、语义冲突与审查成本。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261225-202612251006.webp">
+<meta property="article:published_time" content="2026-12-25T10:06:00.000Z">
+<meta property="article:modified_time" content="2026-12-25T02:11:58.004Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="AI编程">
+<meta property="article:tag" content="Claude Code">
+<meta property="article:tag" content="Code Review">
+<meta property="article:tag" content="开发工作流">
+<meta property="article:tag" content="Git Worktree">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261225-202612251006.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/25/202612251006/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/25/202612251006/","path":"2026/12/25/202612251006/","title":"一次开30个PR谁来审？/batch这活没那么省事"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>一次开30个PR谁来审？/batch这活没那么省事 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "一次开30个PR谁来审？/batch这活没那么省事",
+  "url": "https://www.vance.xin/2026/12/25/202612251006/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/25/202612251006/",
+  "datePublished": "2026-12-25T10:06:00.000Z",
+  "dateModified": "2026-12-25T02:11:58.004Z",
+  "description": "Anthropic开发者关系在Advent of Claude第24天演示了Claude Code内置技能/batch：拆成5到30个子任务、各自开worktree跑测试并提PR。本文结合官方文档拆解它隐藏的前提、语义冲突与审查成本。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#batch-%E5%88%B0%E5%BA%95%E6%98%AF%E4%BB%80%E4%B9%88"><span class="nav-text">&#x2F;batch 到底是什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%B7%91%E4%B9%8B%E5%89%8D%E5%BE%97%E5%85%88%E8%A1%A5%E9%BD%90%E7%9A%84%E5%89%8D%E6%8F%90"><span class="nav-text">跑之前得先补齐的前提</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%96%87%E4%BB%B6%E9%9A%94%E7%A6%BB%E6%8B%A6%E4%B8%8D%E4%BD%8F%E8%AF%AD%E4%B9%89%E5%86%B2%E7%AA%81"><span class="nav-text">文件隔离拦不住语义冲突</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#PR-%E5%BF%AB%E4%BA%86%EF%BC%8C%E7%93%B6%E9%A2%88%E6%8C%AA%E5%88%B0%E5%AE%A1%E7%A8%BF"><span class="nav-text">PR 快了，瓶颈挪到审稿</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%8C%89%E4%B8%8B%E7%A1%AE%E8%AE%A4%E4%B9%8B%E5%89%8D%EF%BC%8C%E5%85%88%E8%BF%87%E8%BF%99%E5%9B%9B%E6%9D%A1"><span class="nav-text">按下确认之前，先过这四条</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">760</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1177</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/25/202612251006/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="一次开30个PR谁来审？&#x2F;batch这活没那么省事 | 飞飞的AI实验室">
+      <meta itemprop="description" content="Anthropic开发者关系在Advent of Claude第24天演示了Claude Code内置技能&#x2F;batch：拆成5到30个子任务、各自开worktree跑测试并提PR。本文结合官方文档拆解它隐藏的前提、语义冲突与审查成本。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          一次开30个PR谁来审？/batch这活没那么省事
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-25 10:06:00 / 修改时间：02:11:58" itemprop="dateCreated datePublished" datetime="2026-12-25T10:06:00+00:00">2026-12-25</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.3k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Anthropic开发者关系在Advent of Claude第24天演示了Claude Code内置技能/batch：拆成5到30个子任务、各自开worktree跑测试并提PR。本文结合官方文档拆解它隐藏的前提、语义冲突与审查成本。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261225-202612251006.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>圣诞夜 Anthropic 开发者关系的 Ado Kukic（@adocomplete）发了 Advent of Claude 2026 第 24 天的帖子，主角是 Claude Code 的内置命令 <code>/batch</code>。你给它甩一句大活，比如把整个 <code>src/</code> 从 JavaScript 迁到 TypeScript，它会先读代码、拆成 5 到 30 块，列出计划等你点头；你一点头，每个切片各领一个后台 subagent 和一份独立的 git worktree，改完跑测试，大部分以 PR 形式交回来。</p>
+<p>看着挺爽，对吧？可就在他那条帖子的评论区里，排在前面的回复直接问了个很现实的问题：「每项任务各自一个独立 worktree 我很喜欢。但 30 个 PR 试图往主干合并时，才是真正难办的地方，你们怎么解？」</p>
+<p>先交个底：我还没在真实业务仓库里跑过 <code>/batch</code> 一次开出几十个 PR。这篇是结合 Ado 的原帖和 Claude Code 官方文档（commands、skills、worktrees 三页）做的一次机制拆解。写下来主要是想帮手里也用 Claude Code 维护项目的你，在真敲下 <code>/batch</code> 之前，先把几笔容易漏算的账看清楚。</p>
+<h2 id="batch-到底是什么"><a href="#batch-到底是什么" class="headerlink" title="&#x2F;batch 到底是什么"></a>&#x2F;batch 到底是什么</h2><p>翻开 Claude Code 的官方技能文档，会发现一个很容易被忽略的定位：<code>/batch</code> 属于 bundled skill（内置技能），底层是 prompt 驱动的编排指令，算不上 CLI 里写死的二进制流水线。你甚至可以在配置里用 <code>disableBundledSkills</code> 把它关掉。</p>
+<p>官方给出的执行链路挺克制：</p>
+<ul>
+<li>调研代码库，把大指令拆成 5 到 30 个相对独立的单元。</li>
+<li>展示实施计划，<strong>在你批准之前不会启动任何子 agent</strong>。</li>
+<li>批准后按单元派发后台 subagent，每个都在隔离的 git worktree 里干活。</li>
+<li>每个子 agent 改完代码、跑完测试，开一个 PR 或汇报发生了什么。</li>
+</ul>
+<p>环境门槛也在文档里写明了：它默认要求你所在的目录是个 git 仓库；如果团队不用 git，就得自己配一个 <code>WorktreeCreate</code> hook 来建工作区（非 git 场景需要 Claude Code v2.1.281 或更新版本）。</p>
+<p>听起来「先出计划再动手」已经够谨慎了。问题在于，并行开出 5 到 30 份代码副本之后，真正的麻烦大多藏在计划表以外。</p>
+<h2 id="跑之前得先补齐的前提"><a href="#跑之前得先补齐的前提" class="headerlink" title="跑之前得先补齐的前提"></a>跑之前得先补齐的前提</h2><p>Ado 在原帖里没光顾着展示效果，顺手列了四句「运行前提醒」，每一句其实都在划边界：</p>
+<ol>
+<li><strong>先把你需要的改动合进 <code>main</code>。</strong> 原因很现实：<code>/batch</code> 拉起来的 worktree 是从远端默认分支起算的。你本地分支上躺着没合的公共类型、刚修好的构建脚本，子 agent 统统看不见。</li>
+<li><strong>测试依赖 <code>.env</code> 就得写进 <code>.worktreeinclude</code>。</strong> git worktree 本质上是同一个仓库历史下的全新工作目录，<code>.gitignore</code> 忽略掉的环境变量、本地证书、私密配置不会自动跟过去。少了这一步，30 个子 agent 大概率会卡在测试启动阶段，一边报错一边烧 token。</li>
+<li><strong>先拿一个目录试跑。</strong> 官方的人自己都劝你先别全量铺开。</li>
+<li><strong>这么多 agent 真的很费 token。</strong> 5 到 30 个后台子 agent 同时读代码、改文件、跑测试、修报错，消耗速度会成倍往上窜。</li>
+</ol>
+<p>你平时要是在本地维护过项目，对前两条应该不陌生。就像我维护这个博客仓库，约定都是直接在主分支串行改、不随便开 worktree；因为一旦切出多个独立工作目录，未提交的改动、环境状态、依赖版本哪一头没对齐，排错成本立刻就会翻上来。</p>
+<h2 id="文件隔离拦不住语义冲突"><a href="#文件隔离拦不住语义冲突" class="headerlink" title="文件隔离拦不住语义冲突"></a>文件隔离拦不住语义冲突</h2><p>很多人第一眼看到 git worktree，会下意识觉得「既然每个 agent 都有独立副本，那它们就不会打架了」。</p>
+<p>其实 git worktree 只挡住了最表层的那种打架，也就是同一秒改同一个文件导致的状态踩踏。打个比方，这就像把一整叠图纸复印了 30 份发给 30 个临时工，每人各锁一间屋子改自己那一页。屋子是隔开了，谁也碰不到谁的橡皮擦；可他们彼此看不见对方改了什么。</p>
+<p>放到真实工程里，最容易翻车的是跨单元的语义冲突：</p>
+<ul>
+<li>A 目录的子 agent 把一个公共工具函数的返回值结构改了，B 目录的还在按老结构调用。</li>
+<li>每个子 agent 在自己的单测里都跑绿了，可一旦把 30 个 PR 依次合进主干，后合进去的那个立刻和前面刚合的接口约定对不上。</li>
+<li>命名风格、错误码、类型导出规范在 30 个独立会话里各自漂移，单个 PR 看着都挺像样，拼在一起像好几个团队凑出来的代码。</li>
+</ul>
+<p>这也是为什么我前两天看 Boris Cherny（Claude Code 作者）聊仓库里放 <code>PRODUCT.md</code>、<code>DESIGN.md</code>、<code>SECURITY.md</code> 三份原则文档时觉得有启发：你越想让 AI 并行干活，越得先把跨模块的规矩和边界写死在仓库里。没写死的话，并发度越高，风格漂移和隐性冲突的密度就越高。</p>
+<p>它和前几天 Claude 开放的项目互发消息也不是一回事。项目互发消息管的是两个独立上下文之间传话；<code>/batch</code> 是同一个仓库里一口气扇出几十个隔离执行者，默认各干各的，压根不互相通气。</p>
+<h2 id="PR-快了，瓶颈挪到审稿"><a href="#PR-快了，瓶颈挪到审稿" class="headerlink" title="PR 快了，瓶颈挪到审稿"></a>PR 快了，瓶颈挪到审稿</h2><p>Ado 那条帖子底下有人问「30 个 PR 怎么合并」，把整条 AI 编程流水线里最真实的那道错位摆上了台面：生成代码的速度拉到了 5 到 30 倍并发，可人类脑子和合并队列的吞吐量没跟着涨。</p>
+<p>按常规研发节奏算一笔粗账（拿量级给你打个样，并非某个团队的实测数据）：就算每个迁移 PR 平均只涉及 5 到 10 个文件，30 个 PR 堆在 GitHub 列表里，也足够让一名主力工程师盯一整天。你要看 diff、确认没删掉边界分支、核对测试是不是真测了关键路径（别是被 agent 直接 skip 掉了）、还要解决后面十几个 PR 排着队变红的 rebase 冲突。</p>
+<p>有意思的是，Anthropic 官方在 commands 文档的「Before you ship」一节里，其实也摆好了配套工具：<code>/code-review high &lt;PR编号&gt;</code> 可以让本地拉起审查，<code>/code-review ultra</code> 则是在云端跑多 agent 审查。可别忘了，自动审查本身也是按 token 或 usage credits 计费的。</p>
+<p>也就是说，用 <code>/batch</code> 省下来的敲键盘时间，会在两个地方重新收回去：要么是你自己盯着 30 个 PR 逐个肉眼排查、手动解冲突；要么是你再掏一笔 token 费，让 AI 审稿队去帮你过一遍 AI 写出来的 PR。</p>
+<h2 id="按下确认之前，先过这四条"><a href="#按下确认之前，先过这四条" class="headerlink" title="按下确认之前，先过这四条"></a>按下确认之前，先过这四条</h2><p>如果你手头真有一项大改动，犹豫要不要敲 <code>/batch</code>，按下批准前不妨对着这四件事快速过一遍。每一条都不用跑代码，花三分钟就能判个大概：</p>
+<ol>
+<li><strong>切片之间有没有共享契约？</strong> 如果只是给 20 个彼此独立的目录替换同一个废弃 API、或者批量补齐格式统一的配置，<code>/batch</code> 很对路；一旦涉及跨模块状态、公共接口签名、数据库 schema 联动，别强行拆给 30 个互不通气的副本。</li>
+<li><strong>远端默认分支是不是干净且最新的？</strong> 记住 worktree 从远端默认分支拉起。本地还在调试的前置依赖没推上去合并，这批子 agent 全在老地基上盖楼。</li>
+<li><strong>单目录跑测试缺什么本地文件？</strong> 把 <code>.env</code> 之类被 gitignore 拦住的必需文件列进 <code>.worktreeinclude</code>，或者提前确认每个新 worktree 需不需要重装依赖、拉起测试库。</li>
+<li><strong>先拿 1 个单元探个路，再放开并发。</strong> 按 Ado 自己的建议先试跑一个目录，看清楚它改出的 diff 风格、测试通过率、单单元大概烧掉多少额度，心里有底了再把剩下的放出来。</li>
+</ol>
+<p>这四条说到底就一个目的：把原本会在 30 个 PR 堆成山之后才爆出来的坑，提前拦在启动之前。</p>
+<p><code>/batch</code> 的确把「大任务拆解 + 隔离执行 + 自动提 PR」这件过去要自己写脚本串起来的苦力活，收成了一个内置命令。对高度同质、彼此解耦、测试覆盖够硬的机械迁移来说，它能省下不少重复劳动。</p>
+<p>可只要项目里的模块还藕断丝连，并发数量就从来不是越狠越好。你把敲代码从串行改成了 30 路并发，如果前置契约、测试环境和合并审稿还停留在人工串行，那多出来的速度，多半只是提前把明天的冲突和 Review 积压到今天下午。</p>
+<p>下次真想敲 <code>/batch</code> 之前，你会先拿哪类任务试跑？或者你在用多 worktree 并行跑 AI 时踩过最疼的一个合并坑是什么，欢迎留言聊聊。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/AI%E7%BC%96%E7%A8%8B/" rel="tag"># AI编程</a>
+              <a href="/tags/Claude-Code/" rel="tag"># Claude Code</a>
+              <a href="/tags/Code-Review/" rel="tag"># Code Review</a>
+              <a href="/tags/%E5%BC%80%E5%8F%91%E5%B7%A5%E4%BD%9C%E6%B5%81/" rel="tag"># 开发工作流</a>
+              <a href="/tags/Git-Worktree/" rel="tag"># Git Worktree</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/25/202612250004/" rel="prev" title="中段28层跑两遍：GLM-5.4省参数还是加延迟">
+                  <i class="fa fa-angle-left"></i> 中段28层跑两遍：GLM-5.4省参数还是加延迟
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.4m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">36:17</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

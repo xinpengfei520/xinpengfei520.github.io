@@ -256,6 +256,69 @@
       </tags>
   </entry>
   <entry>
+    <title>一次开30个PR谁来审？/batch这活没那么省事</title>
+    <url>/2026/12/25/202612251006/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261225-202612251006.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>圣诞夜 Anthropic 开发者关系的 Ado Kukic（@adocomplete）发了 Advent of Claude 2026 第 24 天的帖子，主角是 Claude Code 的内置命令 <code>/batch</code>。你给它甩一句大活，比如把整个 <code>src/</code> 从 JavaScript 迁到 TypeScript，它会先读代码、拆成 5 到 30 块，列出计划等你点头；你一点头，每个切片各领一个后台 subagent 和一份独立的 git worktree，改完跑测试，大部分以 PR 形式交回来。</p>
+<p>看着挺爽，对吧？可就在他那条帖子的评论区里，排在前面的回复直接问了个很现实的问题：「每项任务各自一个独立 worktree 我很喜欢。但 30 个 PR 试图往主干合并时，才是真正难办的地方，你们怎么解？」</p>
+<p>先交个底：我还没在真实业务仓库里跑过 <code>/batch</code> 一次开出几十个 PR。这篇是结合 Ado 的原帖和 Claude Code 官方文档（commands、skills、worktrees 三页）做的一次机制拆解。写下来主要是想帮手里也用 Claude Code 维护项目的你，在真敲下 <code>/batch</code> 之前，先把几笔容易漏算的账看清楚。</p>
+<h2 id="batch-到底是什么"><a href="#batch-到底是什么" class="headerlink" title="&#x2F;batch 到底是什么"></a>&#x2F;batch 到底是什么</h2><p>翻开 Claude Code 的官方技能文档，会发现一个很容易被忽略的定位：<code>/batch</code> 属于 bundled skill（内置技能），底层是 prompt 驱动的编排指令，算不上 CLI 里写死的二进制流水线。你甚至可以在配置里用 <code>disableBundledSkills</code> 把它关掉。</p>
+<p>官方给出的执行链路挺克制：</p>
+<ul>
+<li>调研代码库，把大指令拆成 5 到 30 个相对独立的单元。</li>
+<li>展示实施计划，<strong>在你批准之前不会启动任何子 agent</strong>。</li>
+<li>批准后按单元派发后台 subagent，每个都在隔离的 git worktree 里干活。</li>
+<li>每个子 agent 改完代码、跑完测试，开一个 PR 或汇报发生了什么。</li>
+</ul>
+<p>环境门槛也在文档里写明了：它默认要求你所在的目录是个 git 仓库；如果团队不用 git，就得自己配一个 <code>WorktreeCreate</code> hook 来建工作区（非 git 场景需要 Claude Code v2.1.281 或更新版本）。</p>
+<p>听起来「先出计划再动手」已经够谨慎了。问题在于，并行开出 5 到 30 份代码副本之后，真正的麻烦大多藏在计划表以外。</p>
+<h2 id="跑之前得先补齐的前提"><a href="#跑之前得先补齐的前提" class="headerlink" title="跑之前得先补齐的前提"></a>跑之前得先补齐的前提</h2><p>Ado 在原帖里没光顾着展示效果，顺手列了四句「运行前提醒」，每一句其实都在划边界：</p>
+<ol>
+<li><strong>先把你需要的改动合进 <code>main</code>。</strong> 原因很现实：<code>/batch</code> 拉起来的 worktree 是从远端默认分支起算的。你本地分支上躺着没合的公共类型、刚修好的构建脚本，子 agent 统统看不见。</li>
+<li><strong>测试依赖 <code>.env</code> 就得写进 <code>.worktreeinclude</code>。</strong> git worktree 本质上是同一个仓库历史下的全新工作目录，<code>.gitignore</code> 忽略掉的环境变量、本地证书、私密配置不会自动跟过去。少了这一步，30 个子 agent 大概率会卡在测试启动阶段，一边报错一边烧 token。</li>
+<li><strong>先拿一个目录试跑。</strong> 官方的人自己都劝你先别全量铺开。</li>
+<li><strong>这么多 agent 真的很费 token。</strong> 5 到 30 个后台子 agent 同时读代码、改文件、跑测试、修报错，消耗速度会成倍往上窜。</li>
+</ol>
+<p>你平时要是在本地维护过项目，对前两条应该不陌生。就像我维护这个博客仓库，约定都是直接在主分支串行改、不随便开 worktree；因为一旦切出多个独立工作目录，未提交的改动、环境状态、依赖版本哪一头没对齐，排错成本立刻就会翻上来。</p>
+<h2 id="文件隔离拦不住语义冲突"><a href="#文件隔离拦不住语义冲突" class="headerlink" title="文件隔离拦不住语义冲突"></a>文件隔离拦不住语义冲突</h2><p>很多人第一眼看到 git worktree，会下意识觉得「既然每个 agent 都有独立副本，那它们就不会打架了」。</p>
+<p>其实 git worktree 只挡住了最表层的那种打架，也就是同一秒改同一个文件导致的状态踩踏。打个比方，这就像把一整叠图纸复印了 30 份发给 30 个临时工，每人各锁一间屋子改自己那一页。屋子是隔开了，谁也碰不到谁的橡皮擦；可他们彼此看不见对方改了什么。</p>
+<p>放到真实工程里，最容易翻车的是跨单元的语义冲突：</p>
+<ul>
+<li>A 目录的子 agent 把一个公共工具函数的返回值结构改了，B 目录的还在按老结构调用。</li>
+<li>每个子 agent 在自己的单测里都跑绿了，可一旦把 30 个 PR 依次合进主干，后合进去的那个立刻和前面刚合的接口约定对不上。</li>
+<li>命名风格、错误码、类型导出规范在 30 个独立会话里各自漂移，单个 PR 看着都挺像样，拼在一起像好几个团队凑出来的代码。</li>
+</ul>
+<p>这也是为什么我前两天看 Boris Cherny（Claude Code 作者）聊仓库里放 <code>PRODUCT.md</code>、<code>DESIGN.md</code>、<code>SECURITY.md</code> 三份原则文档时觉得有启发：你越想让 AI 并行干活，越得先把跨模块的规矩和边界写死在仓库里。没写死的话，并发度越高，风格漂移和隐性冲突的密度就越高。</p>
+<p>它和前几天 Claude 开放的项目互发消息也不是一回事。项目互发消息管的是两个独立上下文之间传话；<code>/batch</code> 是同一个仓库里一口气扇出几十个隔离执行者，默认各干各的，压根不互相通气。</p>
+<h2 id="PR-快了，瓶颈挪到审稿"><a href="#PR-快了，瓶颈挪到审稿" class="headerlink" title="PR 快了，瓶颈挪到审稿"></a>PR 快了，瓶颈挪到审稿</h2><p>Ado 那条帖子底下有人问「30 个 PR 怎么合并」，把整条 AI 编程流水线里最真实的那道错位摆上了台面：生成代码的速度拉到了 5 到 30 倍并发，可人类脑子和合并队列的吞吐量没跟着涨。</p>
+<p>按常规研发节奏算一笔粗账（拿量级给你打个样，并非某个团队的实测数据）：就算每个迁移 PR 平均只涉及 5 到 10 个文件，30 个 PR 堆在 GitHub 列表里，也足够让一名主力工程师盯一整天。你要看 diff、确认没删掉边界分支、核对测试是不是真测了关键路径（别是被 agent 直接 skip 掉了）、还要解决后面十几个 PR 排着队变红的 rebase 冲突。</p>
+<p>有意思的是，Anthropic 官方在 commands 文档的「Before you ship」一节里，其实也摆好了配套工具：<code>/code-review high &lt;PR编号&gt;</code> 可以让本地拉起审查，<code>/code-review ultra</code> 则是在云端跑多 agent 审查。可别忘了，自动审查本身也是按 token 或 usage credits 计费的。</p>
+<p>也就是说，用 <code>/batch</code> 省下来的敲键盘时间，会在两个地方重新收回去：要么是你自己盯着 30 个 PR 逐个肉眼排查、手动解冲突；要么是你再掏一笔 token 费，让 AI 审稿队去帮你过一遍 AI 写出来的 PR。</p>
+<h2 id="按下确认之前，先过这四条"><a href="#按下确认之前，先过这四条" class="headerlink" title="按下确认之前，先过这四条"></a>按下确认之前，先过这四条</h2><p>如果你手头真有一项大改动，犹豫要不要敲 <code>/batch</code>，按下批准前不妨对着这四件事快速过一遍。每一条都不用跑代码，花三分钟就能判个大概：</p>
+<ol>
+<li><strong>切片之间有没有共享契约？</strong> 如果只是给 20 个彼此独立的目录替换同一个废弃 API、或者批量补齐格式统一的配置，<code>/batch</code> 很对路；一旦涉及跨模块状态、公共接口签名、数据库 schema 联动，别强行拆给 30 个互不通气的副本。</li>
+<li><strong>远端默认分支是不是干净且最新的？</strong> 记住 worktree 从远端默认分支拉起。本地还在调试的前置依赖没推上去合并，这批子 agent 全在老地基上盖楼。</li>
+<li><strong>单目录跑测试缺什么本地文件？</strong> 把 <code>.env</code> 之类被 gitignore 拦住的必需文件列进 <code>.worktreeinclude</code>，或者提前确认每个新 worktree 需不需要重装依赖、拉起测试库。</li>
+<li><strong>先拿 1 个单元探个路，再放开并发。</strong> 按 Ado 自己的建议先试跑一个目录，看清楚它改出的 diff 风格、测试通过率、单单元大概烧掉多少额度，心里有底了再把剩下的放出来。</li>
+</ol>
+<p>这四条说到底就一个目的：把原本会在 30 个 PR 堆成山之后才爆出来的坑，提前拦在启动之前。</p>
+<p><code>/batch</code> 的确把「大任务拆解 + 隔离执行 + 自动提 PR」这件过去要自己写脚本串起来的苦力活，收成了一个内置命令。对高度同质、彼此解耦、测试覆盖够硬的机械迁移来说，它能省下不少重复劳动。</p>
+<p>可只要项目里的模块还藕断丝连，并发数量就从来不是越狠越好。你把敲代码从串行改成了 30 路并发，如果前置契约、测试环境和合并审稿还停留在人工串行，那多出来的速度，多半只是提前把明天的冲突和 Review 积压到今天下午。</p>
+<p>下次真想敲 <code>/batch</code> 之前，你会先拿哪类任务试跑？或者你在用多 worktree 并行跑 AI 时踩过最疼的一个合并坑是什么，欢迎留言聊聊。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>AI编程</tag>
+        <tag>Claude Code</tag>
+        <tag>Code Review</tag>
+        <tag>开发工作流</tag>
+        <tag>Git Worktree</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>中段28层跑两遍：GLM-5.4省参数还是加延迟</title>
     <url>/2026/12/25/202612250004/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261224-202612250004.webp" alt="cover"></p>
@@ -1647,9 +1710,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Git</tag>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Git</tag>
         <tag>代码审查</tag>
       </tags>
   </entry>
@@ -6800,8 +6863,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Git</tag>
         <tag>AI</tag>
+        <tag>Git</tag>
         <tag>安全</tag>
         <tag>Together AI</tag>
         <tag>编码Agent</tag>
@@ -9190,7 +9253,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#105;&#x6e;&#x70;&#101;&#x6e;&#103;&#102;&#101;&#105;&#x35;&#50;&#x31;&#x40;&#x67;&#109;&#x61;&#105;&#108;&#46;&#99;&#111;&#109;">&#x78;&#105;&#x6e;&#x70;&#101;&#x6e;&#103;&#102;&#101;&#105;&#x35;&#50;&#x31;&#x40;&#x67;&#109;&#x61;&#105;&#108;&#46;&#99;&#111;&#109;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#x69;&#110;&#112;&#x65;&#110;&#x67;&#x66;&#101;&#105;&#x35;&#50;&#49;&#x40;&#x67;&#109;&#97;&#105;&#108;&#46;&#x63;&#x6f;&#109;">&#x78;&#x69;&#110;&#112;&#x65;&#110;&#x67;&#x66;&#101;&#105;&#x35;&#50;&#49;&#x40;&#x67;&#109;&#97;&#105;&#108;&#46;&#x63;&#x6f;&#109;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -9523,9 +9586,9 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Git</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
+        <tag>Git</tag>
         <tag>安全</tag>
         <tag>密钥泄露</tag>
       </tags>
@@ -12366,10 +12429,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>随机数</tag>
         <tag>AI</tag>
         <tag>Anthropic</tag>
         <tag>密码学</tag>
+        <tag>随机数</tag>
         <tag>验证</tag>
       </tags>
   </entry>
@@ -12487,10 +12550,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Chrome</tag>
         <tag>ChatGPT</tag>
         <tag>Agent</tag>
         <tag>浏览器</tag>
+        <tag>Chrome</tag>
       </tags>
   </entry>
   <entry>
@@ -13178,8 +13241,8 @@
       </categories>
       <tags>
         <tag>GitHub</tag>
-        <tag>Git</tag>
         <tag>AI Agent</tag>
+        <tag>Git</tag>
         <tag>版本控制</tag>
         <tag>基础设施</tag>
       </tags>
@@ -20262,9 +20325,9 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>MVP</tag>
         <tag>AI编程</tag>
         <tag>创业</tag>
+        <tag>MVP</tag>
         <tag>最小可行产品</tag>
         <tag>产品原型</tag>
       </tags>
@@ -23892,11 +23955,11 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>SDK</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
         <tag>Codex</tag>
+        <tag>SDK</tag>
       </tags>
   </entry>
   <entry>
@@ -24635,9 +24698,9 @@
       </categories>
       <tags>
         <tag>Android</tag>
-        <tag>Android Studio</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
+        <tag>Android Studio</tag>
         <tag>开发工作流</tag>
       </tags>
   </entry>
@@ -27920,11 +27983,11 @@
         <category>教程</category>
       </categories>
       <tags>
-        <tag>Git</tag>
         <tag>Claude Code</tag>
         <tag>终端</tag>
         <tag>dotfiles</tag>
         <tag>zsh</tag>
+        <tag>Git</tag>
       </tags>
   </entry>
   <entry>
@@ -41239,11 +41302,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Android</tag>
-        <tag>Android Studio</tag>
         <tag>Gradle</tag>
+        <tag>Android</tag>
         <tag>AGP</tag>
         <tag>Kotlin</tag>
+        <tag>Android Studio</tag>
       </tags>
   </entry>
   <entry>
@@ -42955,9 +43018,9 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>开源项目</tag>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
+        <tag>开源项目</tag>
         <tag>自动化</tag>
         <tag>个人助手</tag>
       </tags>
@@ -47151,11 +47214,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>开源项目</tag>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
         <tag>人工智能</tag>
         <tag>安全风险</tag>
+        <tag>开源项目</tag>
       </tags>
   </entry>
   <entry>
@@ -49809,8 +49872,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Android</tag>
         <tag>View</tag>
+        <tag>Android</tag>
       </tags>
   </entry>
   <entry>
@@ -50215,10 +50278,10 @@ feat(auth): 添加 JWT Token 认证功能
         <category>程序员</category>
       </categories>
       <tags>
-        <tag>编程</tag>
-        <tag>经验分享</tag>
         <tag>程序员</tag>
         <tag>个人提升</tag>
+        <tag>编程</tag>
+        <tag>经验分享</tag>
       </tags>
   </entry>
   <entry>
@@ -50338,10 +50401,10 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>写作</tag>
-        <tag>程序员</tag>
-        <tag>个人提升</tag>
         <tag>个人总结</tag>
         <tag>年终总结</tag>
+        <tag>程序员</tag>
+        <tag>个人提升</tag>
       </tags>
   </entry>
   <entry>
@@ -51093,7 +51156,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#105;&#116;&#x40;&#103;&#105;&#x74;&#x68;&#117;&#x62;&#46;&#99;&#x6f;&#x6d;">&#x67;&#105;&#116;&#x40;&#103;&#105;&#x74;&#x68;&#117;&#x62;&#46;&#99;&#x6f;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#105;&#116;&#64;&#x67;&#x69;&#116;&#104;&#117;&#98;&#46;&#x63;&#111;&#109;">&#103;&#105;&#116;&#64;&#x67;&#x69;&#116;&#104;&#117;&#98;&#46;&#x63;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -51552,27 +51615,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>51单片机矩阵键盘C程序</title>
-    <url>/2017/09/24/201709242348/</url>
-    <content><![CDATA[<h2 id="主程序1："><a href="#主程序1：" class="headerlink" title="主程序1："></a>主程序1：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">   uchar i,j,k</span><br><span class="line">   i=0;</span><br><span class="line">   j=0;</span><br><span class="line">   while(1)</span><br><span class="line">   &#123;</span><br><span class="line">      i=key();//键盘循环扫描，其值赋给变量数组table</span><br><span class="line">      if(i!=0)//键盘子程序返回值非0，即有按键按下</span><br><span class="line">      &#123;</span><br><span class="line">          table[j]=i;//将值存在变量数组中</span><br><span class="line"></span><br><span class="line">j++;                                                          </span><br><span class="line">      &#125;</span><br><span class="line">      if(j==6)</span><br><span class="line">      &#123;</span><br><span class="line">         j=0;</span><br><span class="line">         for(k=0;k&lt;6;k++)//当数组存满6位时核对</span><br><span class="line">         &#123;</span><br><span class="line">             P3=table[k];//P3接有一排指示灯</span><br><span class="line">             delay (1000);//延时1S    </span><br><span class="line">         &#125;</span><br><span class="line">      &#125;</span><br><span class="line">   &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="主程序2："><a href="#主程序2：" class="headerlink" title="主程序2："></a>主程序2：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">main()&#123;</span><br><span class="line">int i,j,a[2][5]=&#123;10,15,25,15,75,15,45,65,85,95&#125;;</span><br><span class="line">for(i=0;i&lt;2;i++)</span><br><span class="line">for(j=0;j&lt;5;j++)&#123;</span><br><span class="line">printf(&quot;%d &quot;,a[i][j]);</span><br><span class="line">&#125;</span><br><span class="line">printf(&quot;\n&quot;);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="主程序3："><a href="#主程序3：" class="headerlink" title="主程序3："></a>主程序3：</h2><p>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出<br>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">	#include &quot;stdio.h&quot;</span><br><span class="line">	#include &quot;conio.h&quot;</span><br><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">int i,j,a[3][4],b[4],min;</span><br><span class="line">for(i=0;i&lt;3;i++)</span><br><span class="line">for(j=0;j&lt;4;j++)</span><br><span class="line">scanf(&quot;%d&quot;,&amp;a[i][j]);</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">b[i]=a[0][i];</span><br><span class="line">for (i=0;i&lt;4;i++)</span><br><span class="line">for(j=1;j&lt;2;j++)</span><br><span class="line">if(a[i][j]&lt;b[i]) b[i]=a[i][j];</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">printf(&quot;%d&quot;,b[i]);</span><br><span class="line">    getch();</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>梦里求她千百度，蓦然回首，那人却在灯火阑珊处。。。</p>
-]]></content>
-      <categories>
-        <category>嵌入式</category>
-      </categories>
-      <tags>
-        <tag>51单片机</tag>
-        <tag>C语言</tag>
-        <tag>矩阵键盘</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>程序猿如何理财</title>
     <url>/2017/09/24/201709242347/</url>
     <content><![CDATA[<blockquote>
@@ -51616,6 +51658,27 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>GitHub</tag>
         <tag>开源项目</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>51单片机矩阵键盘C程序</title>
+    <url>/2017/09/24/201709242348/</url>
+    <content><![CDATA[<h2 id="主程序1："><a href="#主程序1：" class="headerlink" title="主程序1："></a>主程序1：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">   uchar i,j,k</span><br><span class="line">   i=0;</span><br><span class="line">   j=0;</span><br><span class="line">   while(1)</span><br><span class="line">   &#123;</span><br><span class="line">      i=key();//键盘循环扫描，其值赋给变量数组table</span><br><span class="line">      if(i!=0)//键盘子程序返回值非0，即有按键按下</span><br><span class="line">      &#123;</span><br><span class="line">          table[j]=i;//将值存在变量数组中</span><br><span class="line"></span><br><span class="line">j++;                                                          </span><br><span class="line">      &#125;</span><br><span class="line">      if(j==6)</span><br><span class="line">      &#123;</span><br><span class="line">         j=0;</span><br><span class="line">         for(k=0;k&lt;6;k++)//当数组存满6位时核对</span><br><span class="line">         &#123;</span><br><span class="line">             P3=table[k];//P3接有一排指示灯</span><br><span class="line">             delay (1000);//延时1S    </span><br><span class="line">         &#125;</span><br><span class="line">      &#125;</span><br><span class="line">   &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="主程序2："><a href="#主程序2：" class="headerlink" title="主程序2："></a>主程序2：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">main()&#123;</span><br><span class="line">int i,j,a[2][5]=&#123;10,15,25,15,75,15,45,65,85,95&#125;;</span><br><span class="line">for(i=0;i&lt;2;i++)</span><br><span class="line">for(j=0;j&lt;5;j++)&#123;</span><br><span class="line">printf(&quot;%d &quot;,a[i][j]);</span><br><span class="line">&#125;</span><br><span class="line">printf(&quot;\n&quot;);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="主程序3："><a href="#主程序3：" class="headerlink" title="主程序3："></a>主程序3：</h2><p>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出<br>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">	#include &quot;stdio.h&quot;</span><br><span class="line">	#include &quot;conio.h&quot;</span><br><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">int i,j,a[3][4],b[4],min;</span><br><span class="line">for(i=0;i&lt;3;i++)</span><br><span class="line">for(j=0;j&lt;4;j++)</span><br><span class="line">scanf(&quot;%d&quot;,&amp;a[i][j]);</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">b[i]=a[0][i];</span><br><span class="line">for (i=0;i&lt;4;i++)</span><br><span class="line">for(j=1;j&lt;2;j++)</span><br><span class="line">if(a[i][j]&lt;b[i]) b[i]=a[i][j];</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">printf(&quot;%d&quot;,b[i]);</span><br><span class="line">    getch();</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>梦里求她千百度，蓦然回首，那人却在灯火阑珊处。。。</p>
+]]></content>
+      <categories>
+        <category>嵌入式</category>
+      </categories>
+      <tags>
+        <tag>51单片机</tag>
+        <tag>C语言</tag>
+        <tag>矩阵键盘</tag>
       </tags>
   </entry>
   <entry>
@@ -52166,42 +52229,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android Studio 曲折更新之路</title>
-    <url>/2017/09/24/201709242402/</url>
-    <content><![CDATA[<blockquote>
-<p>Android studio 3.0 版本出来也好长时间了，自己的电脑每次有更新我就立马回更新成最新的，公司的电脑自从装上AS就没有更新过，主要是工作比较忙没有时间去更新，这不周末把电脑带回来想着更新成最新的版本…</p>
-</blockquote>
-<p>##1.开始更新</p>
-<p>打开AS 点击Help –&gt; Check for Updates…</p>
-<p>等了一小会后弹出的是<strong>Download</strong>而不是<strong>Update and Restart</strong>安装更新并重启的按钮，点击<strong>Download</strong>按钮之后，跳转到浏览器，让下载新版本，纳尼？这是什么鬼？我自己的电脑每次更新都是自己下载安装完补丁之后自动安装并重启的，下载完再安装也是可以的，就是比较麻烦而已，而我不想使用这种方式去安装，最后搜了一下大概的意思就是Android Studio的版本太低了不支持使用更新补丁的方式升级到最新的版本，我现在的版本是2.2.3想升级到最新的3.0.1版本，而Google不提供补丁包，可能是版本跨度太大了吧，我想着肯定是有办法的，最后在CSDN上找到一篇博客，和我的情况一样，使用手动更新Android Studio到最新版本，按照他的办法步骤如下：</p>
-<p>###1.1找到最新的版本号对应的串号</p>
-<p><a href="https://dl.google.com/Android/studio/patches/updates.xml">https://dl.google.com/Android/studio/patches/updates.xml</a></p>
-<p>如下图所示：</p>
-<p>###1.2下载你对应版本的到最新版本的补丁包</p>
-<p>点开AS的Setting-&gt;在点开Update就可以看到当前版本的串号，如下图：</p>
-<p>然后拼接出一个下载补丁包的url:如下</p>
-<p><code>https://dl.google.com/android/studio/patches/AI-145.3537739-162.4069837-patch-win.jar</code></p>
-<p>这样就可以下载对应的版本的补丁包，我第一次拼接时，没有自动下载，然后响应超时了，估计是版本太旧的缘故，刚才在<a href="https://dl.google.com/Android/studio/patches/updates.xml%E7%BD%91%E9%A1%B5%E4%B8%AD%E7%9C%8B%E5%88%B0%E4%BA%86%E8%AE%B8%E5%A4%9A%E7%89%88%E6%9C%AC%E6%9B%B4%E6%96%B0%E5%88%B0%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC%E7%9A%84%E6%9B%B4%E6%96%B0%E5%8C%85%EF%BC%8C%E4%BB%94%E7%BB%86%E7%9C%8B%E4%BA%86%E7%9C%8B%EF%BC%8C%E7%A1%AE%E5%AE%9E%E6%B2%A1%E6%9C%89%E6%88%91%E8%BF%99%E4%B8%AA%E7%89%88%E6%9C%AC%E7%9A%84%E6%9B%B4%E6%96%B0%E8%A1%A5%E4%B8%81%E5%8C%85%EF%BC%8C%E6%89%BE%E5%88%B0%E6%9C%80%E4%BD%8E%E7%9A%84%E7%89%88%E6%9C%AC%E7%9A%84%E8%A1%A5%E4%B8%81%E5%8C%85%E6%98%AF2.3.3%EF%BC%8C%E4%B9%9F%E5%B0%B1%E6%98%AF2.3.3%E8%82%AF%E5%AE%9A%E6%98%AF%E5%8F%AF%E4%BB%A5%E6%9B%B4%E6%96%B0%E5%88%B03.0.1%E7%9A%84%EF%BC%8C%E6%89%80%E6%9C%89%E6%9C%89%E4%B8%AA%E6%8A%98%E4%B8%AD%E7%9A%84%E5%8A%9E%E6%B3%95%E6%98%AF%E5%85%88%E6%9B%B4%E6%96%B0%E5%88%B02.3.3%EF%BC%8C%E5%86%8D%E6%9B%B4%E6%96%B0%E5%88%B03.0.1%EF%BC%8C%E4%BA%8E%E6%98%AF%E4%BB%8E%E4%B8%8A%E9%9D%A2%E7%9A%84%E7%BD%91%E9%A1%B5%E4%B8%AD%E6%89%BE%E5%88%B02.3.3%E5%AF%B9%E5%BA%94%E7%9A%84%E7%89%88%E6%9C%AC%E4%B8%B2%E5%8F%A3%EF%BC%8C%E6%8B%BC%E6%8E%A5%E5%87%BA%E4%B8%80%E4%B8%AA%E4%B8%8B%E8%BD%BD%E7%9A%84url,%E5%A4%8D%E5%88%B6%E5%88%B0%E6%B5%8F%E8%A7%88%E5%99%A8%E4%B8%AD%EF%BC%8C%E7%82%B9%E5%87%BB%E5%9B%9E%E8%BD%A6">https://dl.google.com/Android/studio/patches/updates.xml网页中看到了许多版本更新到最新版本的更新包，仔细看了看，确实没有我这个版本的更新补丁包，找到最低的版本的补丁包是2.3.3，也就是2.3.3肯定是可以更新到3.0.1的，所有有个折中的办法是先更新到2.3.3，再更新到3.0.1，于是从上面的网页中找到2.3.3对应的版本串口，拼接出一个下载的url,复制到浏览器中，点击回车</a>… WC！！！FUCK!居然可以下载了，太爽了，马上就下载完成了。</p>
-<p>###1.3手动安装AS补丁包</p>
-<p>打开CMD，切换到AS安装的更目录，输入一下命令后回车：</p>
-<p><code>java -classpath E:\AI-145.3537739-162.4069837-patch-win.jar com.intellij.updater.Runner install .</code></p>
-<p>命令格式格式：java -classpath + 更新包的路径 + com.intellij.updater.Runner install .</p>
-<p>稍等一会更新包就安装完成了</p>
-<p>然后打开AS，会提示AS已经更新，提示你是否导入之前版本的设置，说明AS已经更新，进去之后再查看版本已经更新到2.3.3了，至此更新的第一步已经完成，接下来就简单了，点击Check for Updates…弹出窗口中终于出现了<strong>Update and Restart</strong>按钮，点击该按钮即可自动下载并更新…</p>
-<p>最后附上2.2.3-2.3.3的更新包，需要的可自行下载。</p>
-<p><a href="http://download.csdn.net/download/xinpengfei521/10133487">http://download.csdn.net/download/xinpengfei521/10133487</a></p>
-<p>另外，感谢下面博主的博客：</p>
-<p><a href="http://blog.csdn.net/u010798604/article/details/52838030">http://blog.csdn.net/u010798604/article/details/52838030</a></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android Studio</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>用起来贼爽的 Android Studio 插件推荐</title>
     <url>/2017/09/24/201709242401/</url>
     <content><![CDATA[<blockquote>
@@ -52262,7 +52289,43 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>GitHub</tag>
+        <tag>Android Studio</tag>
         <tag>Plugin</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android Studio 曲折更新之路</title>
+    <url>/2017/09/24/201709242402/</url>
+    <content><![CDATA[<blockquote>
+<p>Android studio 3.0 版本出来也好长时间了，自己的电脑每次有更新我就立马回更新成最新的，公司的电脑自从装上AS就没有更新过，主要是工作比较忙没有时间去更新，这不周末把电脑带回来想着更新成最新的版本…</p>
+</blockquote>
+<p>##1.开始更新</p>
+<p>打开AS 点击Help –&gt; Check for Updates…</p>
+<p>等了一小会后弹出的是<strong>Download</strong>而不是<strong>Update and Restart</strong>安装更新并重启的按钮，点击<strong>Download</strong>按钮之后，跳转到浏览器，让下载新版本，纳尼？这是什么鬼？我自己的电脑每次更新都是自己下载安装完补丁之后自动安装并重启的，下载完再安装也是可以的，就是比较麻烦而已，而我不想使用这种方式去安装，最后搜了一下大概的意思就是Android Studio的版本太低了不支持使用更新补丁的方式升级到最新的版本，我现在的版本是2.2.3想升级到最新的3.0.1版本，而Google不提供补丁包，可能是版本跨度太大了吧，我想着肯定是有办法的，最后在CSDN上找到一篇博客，和我的情况一样，使用手动更新Android Studio到最新版本，按照他的办法步骤如下：</p>
+<p>###1.1找到最新的版本号对应的串号</p>
+<p><a href="https://dl.google.com/Android/studio/patches/updates.xml">https://dl.google.com/Android/studio/patches/updates.xml</a></p>
+<p>如下图所示：</p>
+<p>###1.2下载你对应版本的到最新版本的补丁包</p>
+<p>点开AS的Setting-&gt;在点开Update就可以看到当前版本的串号，如下图：</p>
+<p>然后拼接出一个下载补丁包的url:如下</p>
+<p><code>https://dl.google.com/android/studio/patches/AI-145.3537739-162.4069837-patch-win.jar</code></p>
+<p>这样就可以下载对应的版本的补丁包，我第一次拼接时，没有自动下载，然后响应超时了，估计是版本太旧的缘故，刚才在<a href="https://dl.google.com/Android/studio/patches/updates.xml%E7%BD%91%E9%A1%B5%E4%B8%AD%E7%9C%8B%E5%88%B0%E4%BA%86%E8%AE%B8%E5%A4%9A%E7%89%88%E6%9C%AC%E6%9B%B4%E6%96%B0%E5%88%B0%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC%E7%9A%84%E6%9B%B4%E6%96%B0%E5%8C%85%EF%BC%8C%E4%BB%94%E7%BB%86%E7%9C%8B%E4%BA%86%E7%9C%8B%EF%BC%8C%E7%A1%AE%E5%AE%9E%E6%B2%A1%E6%9C%89%E6%88%91%E8%BF%99%E4%B8%AA%E7%89%88%E6%9C%AC%E7%9A%84%E6%9B%B4%E6%96%B0%E8%A1%A5%E4%B8%81%E5%8C%85%EF%BC%8C%E6%89%BE%E5%88%B0%E6%9C%80%E4%BD%8E%E7%9A%84%E7%89%88%E6%9C%AC%E7%9A%84%E8%A1%A5%E4%B8%81%E5%8C%85%E6%98%AF2.3.3%EF%BC%8C%E4%B9%9F%E5%B0%B1%E6%98%AF2.3.3%E8%82%AF%E5%AE%9A%E6%98%AF%E5%8F%AF%E4%BB%A5%E6%9B%B4%E6%96%B0%E5%88%B03.0.1%E7%9A%84%EF%BC%8C%E6%89%80%E6%9C%89%E6%9C%89%E4%B8%AA%E6%8A%98%E4%B8%AD%E7%9A%84%E5%8A%9E%E6%B3%95%E6%98%AF%E5%85%88%E6%9B%B4%E6%96%B0%E5%88%B02.3.3%EF%BC%8C%E5%86%8D%E6%9B%B4%E6%96%B0%E5%88%B03.0.1%EF%BC%8C%E4%BA%8E%E6%98%AF%E4%BB%8E%E4%B8%8A%E9%9D%A2%E7%9A%84%E7%BD%91%E9%A1%B5%E4%B8%AD%E6%89%BE%E5%88%B02.3.3%E5%AF%B9%E5%BA%94%E7%9A%84%E7%89%88%E6%9C%AC%E4%B8%B2%E5%8F%A3%EF%BC%8C%E6%8B%BC%E6%8E%A5%E5%87%BA%E4%B8%80%E4%B8%AA%E4%B8%8B%E8%BD%BD%E7%9A%84url,%E5%A4%8D%E5%88%B6%E5%88%B0%E6%B5%8F%E8%A7%88%E5%99%A8%E4%B8%AD%EF%BC%8C%E7%82%B9%E5%87%BB%E5%9B%9E%E8%BD%A6">https://dl.google.com/Android/studio/patches/updates.xml网页中看到了许多版本更新到最新版本的更新包，仔细看了看，确实没有我这个版本的更新补丁包，找到最低的版本的补丁包是2.3.3，也就是2.3.3肯定是可以更新到3.0.1的，所有有个折中的办法是先更新到2.3.3，再更新到3.0.1，于是从上面的网页中找到2.3.3对应的版本串口，拼接出一个下载的url,复制到浏览器中，点击回车</a>… WC！！！FUCK!居然可以下载了，太爽了，马上就下载完成了。</p>
+<p>###1.3手动安装AS补丁包</p>
+<p>打开CMD，切换到AS安装的更目录，输入一下命令后回车：</p>
+<p><code>java -classpath E:\AI-145.3537739-162.4069837-patch-win.jar com.intellij.updater.Runner install .</code></p>
+<p>命令格式格式：java -classpath + 更新包的路径 + com.intellij.updater.Runner install .</p>
+<p>稍等一会更新包就安装完成了</p>
+<p>然后打开AS，会提示AS已经更新，提示你是否导入之前版本的设置，说明AS已经更新，进去之后再查看版本已经更新到2.3.3了，至此更新的第一步已经完成，接下来就简单了，点击Check for Updates…弹出窗口中终于出现了<strong>Update and Restart</strong>按钮，点击该按钮即可自动下载并更新…</p>
+<p>最后附上2.2.3-2.3.3的更新包，需要的可自行下载。</p>
+<p><a href="http://download.csdn.net/download/xinpengfei521/10133487">http://download.csdn.net/download/xinpengfei521/10133487</a></p>
+<p>另外，感谢下面博主的博客：</p>
+<p><a href="http://blog.csdn.net/u010798604/article/details/52838030">http://blog.csdn.net/u010798604/article/details/52838030</a></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
         <tag>Android Studio</tag>
       </tags>
   </entry>
@@ -52756,6 +52819,39 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
+    <title>Android 删除指定路径下指定前缀或后缀的文件</title>
+    <url>/2017/09/24/201709242417/</url>
+    <content><![CDATA[<blockquote>
+<p>微信公众号：CodingAndroid<br>CSDN：<a href="https://blog.csdn.net/xinpengfei521">https://blog.csdn.net/xinpengfei521</a><br>声明：本文由 CodingAndroid 原创，未经授权，不可随意转载！</p>
+</blockquote>
+<h2 id="需求"><a href="#需求" class="headerlink" title="需求"></a>需求</h2><pre><code>我们在开发中都会遇到这样的一个需求：删除指定目录下指定的前缀或者后缀文件名的文件。
+</code></pre>
+<h2 id="实现思路"><a href="#实现思路" class="headerlink" title="实现思路"></a>实现思路</h2><pre><code>对外暴露三个参数，参数一：要删除的文件目录的路径，参数二：区分是前缀还是后缀，参数三：具体前缀或者后缀字符规则。
+
+先枚举出路径目录下的所有文件，枚举的同时实现一个FilenameFilter接口的类，可以自定义规则，比说前缀、后缀或者其他规则，枚举的同时将我们的过滤器作为参数，这样我们就可以匹配到指定条件的文件，然后删除即可。
+</code></pre>
+<h2 id="实现一个删除逻辑的Runnable"><a href="#实现一个删除逻辑的Runnable" class="headerlink" title="实现一个删除逻辑的Runnable"></a>实现一个删除逻辑的Runnable</h2><p>代码实现的逻辑也比较简单，大家都能看得懂，下面我就直接贴代码了</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.xpf.deletedemo;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">import android.support.annotation.NonNull;</span><br><span class="line">import android.text.TextUtils;</span><br><span class="line">import android.util.Log;</span><br><span class="line"></span><br><span class="line">import java.io.File;</span><br><span class="line">import java.io.FilenameFilter;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/12/25 :)</span><br><span class="line"> * Function:删除指定规则的文件</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DeleteRunnable implements Runnable &#123;</span><br><span class="line"></span><br><span class="line">    private String mRegEx;</span><br><span class="line">    private String dirPath;</span><br><span class="line">    private boolean isPrefix;</span><br><span class="line">    private static final String TAG = DeleteRunnable.class.getSimpleName();</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * Constructor</span><br><span class="line">     *</span><br><span class="line">     * @param dirPath  要删除文件所在的目录路径</span><br><span class="line">     * @param isPrefix true为前缀 false为后缀</span><br><span class="line">     * @param mRegEx   规则</span><br><span class="line">     */</span><br><span class="line">    public DeleteRunnable(String dirPath, boolean isPrefix, String mRegEx) &#123;</span><br><span class="line">        this.mRegEx = mRegEx;</span><br><span class="line">        this.dirPath = dirPath;</span><br><span class="line">        this.isPrefix = isPrefix;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public void run() &#123;</span><br><span class="line">        enumAllFileList();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 枚举并删除所有符合条件(前缀)的文件</span><br><span class="line">     */</span><br><span class="line">    private void enumAllFileList() &#123;</span><br><span class="line">        if (!TextUtils.isEmpty(dirPath)) &#123;</span><br><span class="line">            File adDir = new File(dirPath);</span><br><span class="line">            if (adDir.exists() &amp;&amp; adDir.isDirectory()) &#123;</span><br><span class="line">                if (!TextUtils.isEmpty(mRegEx)) &#123;</span><br><span class="line">                    DeleteFileFilter filter = new DeleteFileFilter(isPrefix, mRegEx);</span><br><span class="line">                    // 2.匹配是否是需要删除的文件</span><br><span class="line">                    File[] fileList = adDir.listFiles(filter);</span><br><span class="line">                    if (fileList != null &amp;&amp; fileList.length &gt; 0) &#123;</span><br><span class="line">                        for (File file : fileList) &#123;</span><br><span class="line">                            if (file.isFile() &amp;&amp; file.exists()) &#123;</span><br><span class="line">                                boolean delete = file.delete();</span><br><span class="line">                                Log.i(TAG, &quot;删除符合条件前缀的旧广告素材&quot; + (delete ? &quot;成功~&quot; : &quot;失败！&quot;));</span><br><span class="line">                            &#125;</span><br><span class="line">                        &#125;</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * Created by Feifei on 2017/12/25 :)</span><br><span class="line">     * Function:以xxx开头或后缀的文件名的过滤器</span><br><span class="line">     */</span><br><span class="line">    class DeleteFileFilter implements FilenameFilter &#123;</span><br><span class="line"></span><br><span class="line">        private boolean isPrefix;</span><br><span class="line">        private String mRegEx;// 前缀或后缀规则</span><br><span class="line"></span><br><span class="line">        public DeleteFileFilter(boolean isPrefix, @NonNull String regEx) &#123;</span><br><span class="line">            this.isPrefix = isPrefix;</span><br><span class="line">            this.mRegEx = regEx;</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        @Override</span><br><span class="line">        public boolean accept(File file, String s) &#123;</span><br><span class="line">            return isPrefix ? s.startsWith(mRegEx) : s.endsWith(mRegEx);</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="定义文件删除的异常操作工具类"><a href="#定义文件删除的异常操作工具类" class="headerlink" title="定义文件删除的异常操作工具类"></a>定义文件删除的异常操作工具类</h2><p>因为操作文件属于耗时操作，我们使用 <strong>SingleThreadExecutor</strong> 线程池实现如下一个工具类</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/12/25 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DeleteUtil &#123;</span><br><span class="line"></span><br><span class="line">    private static final ExecutorService executor = Executors.newSingleThreadExecutor();</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 删除指定目录指定前后缀的文件</span><br><span class="line">     *</span><br><span class="line">     * @param dirPath</span><br><span class="line">     * @param isPrefix</span><br><span class="line">     * @param regEx</span><br><span class="line">     */</span><br><span class="line">    public static void delete(String dirPath, boolean isPrefix, String regEx) &#123;</span><br><span class="line">        executor.execute(new DeleteRunnable(dirPath, isPrefix, regEx));</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="举例"><a href="#举例" class="headerlink" title="举例"></a>举例</h2><p>例如我们要删除要删除SD卡下的Download目录下的所有以.png后缀结尾的文件，只需要这样写：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">DeleteUtil.delete(&quot;/sdcard/Download/&quot;, false, &quot;.png&quot;);</span><br></pre></td></tr></table></figure>
+
+<p>是不是感觉很方便，0.0~ 可以收藏了，以后当工具类来使用。</p>
+<p>如果有不懂的地方或者不对的地方，欢迎评论交流，谢谢！</p>
+<p>最后附上下载Demo的地址:<a href="http://download.csdn.net/download/xinpengfei521/10172262">http://download.csdn.net/download/xinpengfei521/10172262</a></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 冷启动白屏问题</title>
     <url>/2017/09/24/201709242418/</url>
     <content><![CDATA[<center>点击上面蓝色字体关注<span style="color:#0000ff;">“IT大飞说”</span></center>
@@ -52802,57 +52898,6 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
-    <title>Android 删除指定路径下指定前缀或后缀的文件</title>
-    <url>/2017/09/24/201709242417/</url>
-    <content><![CDATA[<blockquote>
-<p>微信公众号：CodingAndroid<br>CSDN：<a href="https://blog.csdn.net/xinpengfei521">https://blog.csdn.net/xinpengfei521</a><br>声明：本文由 CodingAndroid 原创，未经授权，不可随意转载！</p>
-</blockquote>
-<h2 id="需求"><a href="#需求" class="headerlink" title="需求"></a>需求</h2><pre><code>我们在开发中都会遇到这样的一个需求：删除指定目录下指定的前缀或者后缀文件名的文件。
-</code></pre>
-<h2 id="实现思路"><a href="#实现思路" class="headerlink" title="实现思路"></a>实现思路</h2><pre><code>对外暴露三个参数，参数一：要删除的文件目录的路径，参数二：区分是前缀还是后缀，参数三：具体前缀或者后缀字符规则。
-
-先枚举出路径目录下的所有文件，枚举的同时实现一个FilenameFilter接口的类，可以自定义规则，比说前缀、后缀或者其他规则，枚举的同时将我们的过滤器作为参数，这样我们就可以匹配到指定条件的文件，然后删除即可。
-</code></pre>
-<h2 id="实现一个删除逻辑的Runnable"><a href="#实现一个删除逻辑的Runnable" class="headerlink" title="实现一个删除逻辑的Runnable"></a>实现一个删除逻辑的Runnable</h2><p>代码实现的逻辑也比较简单，大家都能看得懂，下面我就直接贴代码了</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.xpf.deletedemo;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">import android.support.annotation.NonNull;</span><br><span class="line">import android.text.TextUtils;</span><br><span class="line">import android.util.Log;</span><br><span class="line"></span><br><span class="line">import java.io.File;</span><br><span class="line">import java.io.FilenameFilter;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/12/25 :)</span><br><span class="line"> * Function:删除指定规则的文件</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DeleteRunnable implements Runnable &#123;</span><br><span class="line"></span><br><span class="line">    private String mRegEx;</span><br><span class="line">    private String dirPath;</span><br><span class="line">    private boolean isPrefix;</span><br><span class="line">    private static final String TAG = DeleteRunnable.class.getSimpleName();</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * Constructor</span><br><span class="line">     *</span><br><span class="line">     * @param dirPath  要删除文件所在的目录路径</span><br><span class="line">     * @param isPrefix true为前缀 false为后缀</span><br><span class="line">     * @param mRegEx   规则</span><br><span class="line">     */</span><br><span class="line">    public DeleteRunnable(String dirPath, boolean isPrefix, String mRegEx) &#123;</span><br><span class="line">        this.mRegEx = mRegEx;</span><br><span class="line">        this.dirPath = dirPath;</span><br><span class="line">        this.isPrefix = isPrefix;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public void run() &#123;</span><br><span class="line">        enumAllFileList();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 枚举并删除所有符合条件(前缀)的文件</span><br><span class="line">     */</span><br><span class="line">    private void enumAllFileList() &#123;</span><br><span class="line">        if (!TextUtils.isEmpty(dirPath)) &#123;</span><br><span class="line">            File adDir = new File(dirPath);</span><br><span class="line">            if (adDir.exists() &amp;&amp; adDir.isDirectory()) &#123;</span><br><span class="line">                if (!TextUtils.isEmpty(mRegEx)) &#123;</span><br><span class="line">                    DeleteFileFilter filter = new DeleteFileFilter(isPrefix, mRegEx);</span><br><span class="line">                    // 2.匹配是否是需要删除的文件</span><br><span class="line">                    File[] fileList = adDir.listFiles(filter);</span><br><span class="line">                    if (fileList != null &amp;&amp; fileList.length &gt; 0) &#123;</span><br><span class="line">                        for (File file : fileList) &#123;</span><br><span class="line">                            if (file.isFile() &amp;&amp; file.exists()) &#123;</span><br><span class="line">                                boolean delete = file.delete();</span><br><span class="line">                                Log.i(TAG, &quot;删除符合条件前缀的旧广告素材&quot; + (delete ? &quot;成功~&quot; : &quot;失败！&quot;));</span><br><span class="line">                            &#125;</span><br><span class="line">                        &#125;</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * Created by Feifei on 2017/12/25 :)</span><br><span class="line">     * Function:以xxx开头或后缀的文件名的过滤器</span><br><span class="line">     */</span><br><span class="line">    class DeleteFileFilter implements FilenameFilter &#123;</span><br><span class="line"></span><br><span class="line">        private boolean isPrefix;</span><br><span class="line">        private String mRegEx;// 前缀或后缀规则</span><br><span class="line"></span><br><span class="line">        public DeleteFileFilter(boolean isPrefix, @NonNull String regEx) &#123;</span><br><span class="line">            this.isPrefix = isPrefix;</span><br><span class="line">            this.mRegEx = regEx;</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        @Override</span><br><span class="line">        public boolean accept(File file, String s) &#123;</span><br><span class="line">            return isPrefix ? s.startsWith(mRegEx) : s.endsWith(mRegEx);</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="定义文件删除的异常操作工具类"><a href="#定义文件删除的异常操作工具类" class="headerlink" title="定义文件删除的异常操作工具类"></a>定义文件删除的异常操作工具类</h2><p>因为操作文件属于耗时操作，我们使用 <strong>SingleThreadExecutor</strong> 线程池实现如下一个工具类</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/12/25 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DeleteUtil &#123;</span><br><span class="line"></span><br><span class="line">    private static final ExecutorService executor = Executors.newSingleThreadExecutor();</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 删除指定目录指定前后缀的文件</span><br><span class="line">     *</span><br><span class="line">     * @param dirPath</span><br><span class="line">     * @param isPrefix</span><br><span class="line">     * @param regEx</span><br><span class="line">     */</span><br><span class="line">    public static void delete(String dirPath, boolean isPrefix, String regEx) &#123;</span><br><span class="line">        executor.execute(new DeleteRunnable(dirPath, isPrefix, regEx));</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="举例"><a href="#举例" class="headerlink" title="举例"></a>举例</h2><p>例如我们要删除要删除SD卡下的Download目录下的所有以.png后缀结尾的文件，只需要这样写：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">DeleteUtil.delete(&quot;/sdcard/Download/&quot;, false, &quot;.png&quot;);</span><br></pre></td></tr></table></figure>
-
-<p>是不是感觉很方便，0.0~ 可以收藏了，以后当工具类来使用。</p>
-<p>如果有不懂的地方或者不对的地方，欢迎评论交流，谢谢！</p>
-<p>最后附上下载Demo的地址:<a href="http://download.csdn.net/download/xinpengfei521/10172262">http://download.csdn.net/download/xinpengfei521/10172262</a></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>android.view.ViewRootImpl$CalledFromWrongThreadException</title>
-    <url>/2017/09/24/201709242420/</url>
-    <content><![CDATA[<p>在使用EventBus时报如下异常：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">E/EventBus: Could not dispatch event: class com.model.EventBusMsg to subscribing class class com.anloq.activity.SettingActivity</span><br><span class="line">                                                           android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views.</span><br><span class="line">                                                               at android.view.ViewRootImpl.checkThread(ViewRootImpl.java:6096)</span><br><span class="line">                                                               at android.view.ViewRootImpl.requestLayout(ViewRootImpl.java:824)</span><br></pre></td></tr></table></figure>
-
-<p>上面大致说的意思是EventBus再设置处理UI时只能在UI线程中，我使用的是 <strong>BACKGROUND</strong></p>
-<p>解决办法：1.改为 <strong>MAIN</strong>；<br>         2.处理UI时加上runOnUiThread即可；</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Exception</tag>
-        <tag>EventBus</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 实现帧动画</title>
     <url>/2017/09/24/201709242419/</url>
     <content><![CDATA[<h2 id="1-在res的drawable下新建一个布局animation-xml-文件"><a href="#1-在res的drawable下新建一个布局animation-xml-文件" class="headerlink" title="1.在res的drawable下新建一个布局animation.xml*文件"></a>1.在res的drawable下新建一个布局<strong>animation.xml</strong>*文件</h2><figure class="highlight plaintext"><figcaption><span>version</span></figcaption><table><tr><td class="code"><pre><span class="line">&lt;animation-list xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;</span><br><span class="line">    android:oneshot=&quot;true&quot;&gt;</span><br><span class="line"></span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image1&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image2&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image3&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image4&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image5&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image6&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image7&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image8&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image9&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image10&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image11&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image12&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image13&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image14&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image15&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image16&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image17&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image18&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image19&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image20&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image21&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image22&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image23&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image24&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image25&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image26&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image27&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image28&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image29&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image30&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image31&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image32&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image33&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image34&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image35&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image36&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image37&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image38&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image39&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image40&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image41&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image42&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image43&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image44&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image45&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image46&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image47&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image48&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image49&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image50&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image51&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image52&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image53&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image54&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image55&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image56&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image57&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image58&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image59&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line">    &lt;item</span><br><span class="line">        android:drawable=&quot;@drawable/image60&quot;</span><br><span class="line">        android:duration=&quot;32&quot; /&gt;</span><br><span class="line"></span><br><span class="line">&lt;/animation-list&gt;</span><br></pre></td></tr></table></figure>
@@ -52880,18 +52925,21 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
-    <title>Android 设置屏幕亮度及 Alpha 值</title>
-    <url>/2017/09/24/201709242422/</url>
-    <content><![CDATA[<p>直接看代码：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.xpf.someexamples;</span><br><span class="line"></span><br><span class="line">import android.app.Activity;</span><br><span class="line">import android.content.Context;</span><br><span class="line">import android.view.Window;</span><br><span class="line">import android.view.WindowManager;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/5/14 :)</span><br><span class="line"> * GitHub:xinpengfei520</span><br><span class="line"> * Function:设置屏幕亮度及Alpha值</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class BrightnessManager &#123;</span><br><span class="line">    /**</span><br><span class="line">     * 设置当前activity的屏幕亮度</span><br><span class="line">     *</span><br><span class="line">     * @param paramFloat 0-1.0f</span><br><span class="line">     * @param context    需要调整亮度的activity context</span><br><span class="line">     */</span><br><span class="line">    public static void setBrightness(float paramFloat, Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window localWindow = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams params = localWindow.getAttributes();</span><br><span class="line">        params.screenBrightness = paramFloat;</span><br><span class="line">        localWindow.setAttributes(params);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 获取当前activity的屏幕亮度</span><br><span class="line">     *</span><br><span class="line">     * @param context 当前activity context对象</span><br><span class="line">     * @return 亮度值范围为0-0.1f，如果为-1.0，则亮度与全局同步</span><br><span class="line">     */</span><br><span class="line">    public static float getBrightness(Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window localWindow = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams params = localWindow.getAttributes();</span><br><span class="line">        return params.screenBrightness;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置手机屏幕透明度0-1.0f</span><br><span class="line">     */</span><br><span class="line">    public static void setAlpha(float light, Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window window = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams lp = window.getAttributes();</span><br><span class="line">        lp.alpha = light;</span><br><span class="line">        window.setAttributes(lp);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置手机屏幕透明度变暗</span><br><span class="line">     */</span><br><span class="line">    public static void lightoff(Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window window = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams lp = window.getAttributes();</span><br><span class="line">        lp.alpha = 0.3f;</span><br><span class="line">        window.setAttributes(lp);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置手机屏幕透明度显示正常</span><br><span class="line">     */</span><br><span class="line">    public static void lighton(Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window window = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams lp = window.getAttributes();</span><br><span class="line">        lp.alpha = 1.0f;</span><br><span class="line">        window.setAttributes(lp);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+    <title>android.view.ViewRootImpl$CalledFromWrongThreadException</title>
+    <url>/2017/09/24/201709242420/</url>
+    <content><![CDATA[<p>在使用EventBus时报如下异常：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">E/EventBus: Could not dispatch event: class com.model.EventBusMsg to subscribing class class com.anloq.activity.SettingActivity</span><br><span class="line">                                                           android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views.</span><br><span class="line">                                                               at android.view.ViewRootImpl.checkThread(ViewRootImpl.java:6096)</span><br><span class="line">                                                               at android.view.ViewRootImpl.requestLayout(ViewRootImpl.java:824)</span><br></pre></td></tr></table></figure>
+
+<p>上面大致说的意思是EventBus再设置处理UI时只能在UI线程中，我使用的是 <strong>BACKGROUND</strong></p>
+<p>解决办法：1.改为 <strong>MAIN</strong>；<br>         2.处理UI时加上runOnUiThread即可；</p>
 ]]></content>
       <categories>
         <category>Android</category>
       </categories>
       <tags>
         <tag>GitHub</tag>
-        <tag>Android</tag>
-        <tag>Alpha</tag>
+        <tag>Exception</tag>
+        <tag>EventBus</tag>
       </tags>
   </entry>
   <entry>
@@ -52927,6 +52975,21 @@ public static boolean isChinaPhoneLegal(String str)
         <tag>GitHub</tag>
         <tag>Activity</tag>
         <tag>Service</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 设置屏幕亮度及 Alpha 值</title>
+    <url>/2017/09/24/201709242422/</url>
+    <content><![CDATA[<p>直接看代码：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.xpf.someexamples;</span><br><span class="line"></span><br><span class="line">import android.app.Activity;</span><br><span class="line">import android.content.Context;</span><br><span class="line">import android.view.Window;</span><br><span class="line">import android.view.WindowManager;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/5/14 :)</span><br><span class="line"> * GitHub:xinpengfei520</span><br><span class="line"> * Function:设置屏幕亮度及Alpha值</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class BrightnessManager &#123;</span><br><span class="line">    /**</span><br><span class="line">     * 设置当前activity的屏幕亮度</span><br><span class="line">     *</span><br><span class="line">     * @param paramFloat 0-1.0f</span><br><span class="line">     * @param context    需要调整亮度的activity context</span><br><span class="line">     */</span><br><span class="line">    public static void setBrightness(float paramFloat, Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window localWindow = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams params = localWindow.getAttributes();</span><br><span class="line">        params.screenBrightness = paramFloat;</span><br><span class="line">        localWindow.setAttributes(params);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 获取当前activity的屏幕亮度</span><br><span class="line">     *</span><br><span class="line">     * @param context 当前activity context对象</span><br><span class="line">     * @return 亮度值范围为0-0.1f，如果为-1.0，则亮度与全局同步</span><br><span class="line">     */</span><br><span class="line">    public static float getBrightness(Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window localWindow = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams params = localWindow.getAttributes();</span><br><span class="line">        return params.screenBrightness;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置手机屏幕透明度0-1.0f</span><br><span class="line">     */</span><br><span class="line">    public static void setAlpha(float light, Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window window = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams lp = window.getAttributes();</span><br><span class="line">        lp.alpha = light;</span><br><span class="line">        window.setAttributes(lp);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置手机屏幕透明度变暗</span><br><span class="line">     */</span><br><span class="line">    public static void lightoff(Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window window = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams lp = window.getAttributes();</span><br><span class="line">        lp.alpha = 0.3f;</span><br><span class="line">        window.setAttributes(lp);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置手机屏幕透明度显示正常</span><br><span class="line">     */</span><br><span class="line">    public static void lighton(Context context) &#123;</span><br><span class="line">        Activity activity = (Activity) context;</span><br><span class="line">        Window window = activity.getWindow();</span><br><span class="line">        WindowManager.LayoutParams lp = window.getAttributes();</span><br><span class="line">        lp.alpha = 1.0f;</span><br><span class="line">        window.setAttributes(lp);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android</tag>
+        <tag>Alpha</tag>
       </tags>
   </entry>
   <entry>
@@ -53045,6 +53108,55 @@ Thanks all.
         <tag>GitHub</tag>
         <tag>Android</tag>
         <tag>GIF</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>《Android源码设计模式》学习笔记之 ImageLoader</title>
+    <url>/2017/09/24/201709242428/</url>
+    <content><![CDATA[<blockquote>
+<p>需求：设计一个图片加载工具类。<br>要求：职责单一、可扩展性强、实现三级缓存，遵循开闭原则。</p>
+</blockquote>
+<h2 id="1-改造前原始代码"><a href="#1-改造前原始代码" class="headerlink" title="1.改造前原始代码"></a>1.改造前原始代码</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.util.LruCache;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    // 图片缓存</span><br><span class="line">    LruCache&lt;String, Bitmap&gt; mImageCache;</span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    public ImageLoader() &#123;</span><br><span class="line">        initImageCache();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 初始化图片缓存大小</span><br><span class="line">     */</span><br><span class="line">    private void initImageCache() &#123;</span><br><span class="line">        // 计算可使用的最大内存</span><br><span class="line">        final int maxMemory = (int) (Runtime.getRuntime().maxMemory() / 1024);</span><br><span class="line">        // 取1/4的可用内存作为缓存</span><br><span class="line">        final int cacheSize = maxMemory / 4;</span><br><span class="line">        mImageCache = new LruCache&lt;String, Bitmap&gt;(cacheSize) &#123;</span><br><span class="line">            @Override</span><br><span class="line">            protected int sizeOf(String key, Bitmap value) &#123;</span><br><span class="line">                return value.getRowBytes() * value.getHeight() / 1024;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line"></span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-遵循单一原则将原始类分为加载和缓存两个类（功能）"><a href="#2-遵循单一原则将原始类分为加载和缓存两个类（功能）" class="headerlink" title="2.遵循单一原则将原始类分为加载和缓存两个类（功能）"></a>2.遵循单一原则将原始类分为加载和缓存两个类（功能）</h2><h3 id="2-1-图片加载类为："><a href="#2-1-图片加载类为：" class="headerlink" title="2.1.图片加载类为："></a>2.1.图片加载类为：</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    // 图片缓存</span><br><span class="line">    ImageCache mImageCache = new ImageCache();</span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        // 优先从缓存中加载</span><br><span class="line">        Bitmap bitmap = mImageCache.get(url);</span><br><span class="line">        if (bitmap != null) &#123;</span><br><span class="line">            imageView.setImageBitmap(bitmap);</span><br><span class="line">            return;</span><br><span class="line">        &#125;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="2-2-缓存类为"><a href="#2-2-缓存类为" class="headerlink" title="2.2.缓存类为"></a>2.2.缓存类为</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.util.LruCache;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:图片缓存类</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageCache &#123;</span><br><span class="line">    // 图片LRU缓存</span><br><span class="line">    LruCache&lt;String, Bitmap&gt; mImageCache;</span><br><span class="line"></span><br><span class="line">    public ImageCache() &#123;</span><br><span class="line">        initImageCache();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 初始化图片缓存大小</span><br><span class="line">     */</span><br><span class="line">    private void initImageCache() &#123;</span><br><span class="line">        // 计算可使用的最大内存</span><br><span class="line">        final int maxMemory = (int) (Runtime.getRuntime().maxMemory() / 1024);</span><br><span class="line">        // 取1/4的可用内存作为缓存</span><br><span class="line">        final int cacheSize = maxMemory / 4;</span><br><span class="line">        mImageCache = new LruCache&lt;String, Bitmap&gt;(cacheSize) &#123;</span><br><span class="line">            @Override</span><br><span class="line">            protected int sizeOf(String key, Bitmap value) &#123;</span><br><span class="line">                return value.getRowBytes() * value.getHeight() / 1024;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public void put(String url, Bitmap bitmap) &#123;</span><br><span class="line">        mImageCache.put(url, bitmap);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public Bitmap get(String url) &#123;</span><br><span class="line">        return mImageCache.get(url);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="3-提高扩展性，增加SD卡缓存"><a href="#3-提高扩展性，增加SD卡缓存" class="headerlink" title="3.提高扩展性，增加SD卡缓存"></a>3.提高扩展性，增加SD卡缓存</h2><p>以上将代码的功能分开了，逻辑更清晰了，职责也单一了，但是可扩展性还是比较差，接下来进行增加SD卡缓存。</p>
+<h3 id="3-1增加SD卡缓存类"><a href="#3-1增加SD卡缓存类" class="headerlink" title="3.1增加SD卡缓存类"></a>3.1增加SD卡缓存类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line"></span><br><span class="line">import java.io.FileNotFoundException;</span><br><span class="line">import java.io.FileOutputStream;</span><br><span class="line">import java.io.IOException;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DiskCache &#123;</span><br><span class="line">    static String cacheDir = &quot;/sdcard/cache/image/&quot;;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 从SD卡中读取</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    public Bitmap get(String url) &#123;</span><br><span class="line">        return BitmapFactory.decodeFile(cacheDir + url);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 缓存到SD卡中</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param bmp</span><br><span class="line">     */</span><br><span class="line">    public void put(String url, Bitmap bmp) &#123;</span><br><span class="line">        FileOutputStream fos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            fos = new FileOutputStream(cacheDir + url);</span><br><span class="line">            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);</span><br><span class="line">        &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (fos != null) &#123;</span><br><span class="line">                try &#123;</span><br><span class="line">                    fos.close();</span><br><span class="line">                &#125; catch (IOException e) &#123;</span><br><span class="line">                    e.printStackTrace();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="3-2ImageLoader中增加一个boolean值来设置使用哪种缓存方式"><a href="#3-2ImageLoader中增加一个boolean值来设置使用哪种缓存方式" class="headerlink" title="3.2ImageLoader中增加一个boolean值来设置使用哪种缓存方式"></a>3.2ImageLoader中增加一个boolean值来设置使用哪种缓存方式</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    // 内存缓存</span><br><span class="line">    ImageCache mImageCache = new ImageCache();</span><br><span class="line">    // SD卡缓存</span><br><span class="line">    DiskCache mDiskCache = new DiskCache();</span><br><span class="line">    // 是否使用SD卡缓存</span><br><span class="line">    boolean isUseDiskCache = false;</span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        // 优先从缓存中加载</span><br><span class="line">        Bitmap bitmap = isUseDiskCache ? mImageCache.get(url) : mDiskCache.get(url);</span><br><span class="line">        if (bitmap != null) &#123;</span><br><span class="line">            imageView.setImageBitmap(bitmap);</span><br><span class="line">            return;</span><br><span class="line">        &#125;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置是否使用SD卡缓存</span><br><span class="line">     *</span><br><span class="line">     * @param useDiskCache</span><br><span class="line">     */</span><br><span class="line">    public void setUseDiskCache(boolean useDiskCache) &#123;</span><br><span class="line">        isUseDiskCache = useDiskCache;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="4-进一步改造，使用双缓存，优先使用内存加载，如果无再使用SD卡缓存"><a href="#4-进一步改造，使用双缓存，优先使用内存加载，如果无再使用SD卡缓存" class="headerlink" title="4.进一步改造，使用双缓存，优先使用内存加载，如果无再使用SD卡缓存"></a>4.进一步改造，使用双缓存，优先使用内存加载，如果无再使用SD卡缓存</h2><p>以上代码修改虽然增加了SD卡缓存，但是为了节省用户的流量及加载速度我们应该设计成优先使用内存加载，如果无再使用SD卡缓存。</p>
+<h3 id="4-1增加双缓存类"><a href="#4-1增加双缓存类" class="headerlink" title="4.1增加双缓存类"></a>4.1增加双缓存类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DoubleCache &#123;</span><br><span class="line"></span><br><span class="line">    ImageCache mMemoryCache = new ImageCache();</span><br><span class="line">    DiskCache mDiskCache = new DiskCache();</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 优先使用内存加载，如果无再使用SD卡缓存</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    public Bitmap get(String url) &#123;</span><br><span class="line">        Bitmap bitmap = mMemoryCache.get(url);</span><br><span class="line">        if (bitmap == null) &#123;</span><br><span class="line">            bitmap = mDiskCache.get(url);</span><br><span class="line">        &#125;</span><br><span class="line">        return bitmap;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 将图片缓存到内存和SD卡中</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param bitmap</span><br><span class="line">     */</span><br><span class="line">    public void put(String url, Bitmap bitmap) &#123;</span><br><span class="line">        mMemoryCache.put(url, bitmap);</span><br><span class="line">        mDiskCache.put(url, bitmap);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="4-2ImageLoader增加双缓存配置"><a href="#4-2ImageLoader增加双缓存配置" class="headerlink" title="4.2ImageLoader增加双缓存配置"></a>4.2ImageLoader增加双缓存配置</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    // 内存缓存</span><br><span class="line">    ImageCache mImageCache = new ImageCache();</span><br><span class="line">    // SD卡缓存</span><br><span class="line">    DiskCache mDiskCache = new DiskCache();</span><br><span class="line">    // 双缓存</span><br><span class="line">    DoubleCache mDoubleCache = new DoubleCache();</span><br><span class="line">    // 是否使用SD卡缓存</span><br><span class="line">    boolean isUseDiskCache = false;</span><br><span class="line">    // 是否使用双缓存</span><br><span class="line">    boolean isUseDoubleCache = false;</span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        // 优先从缓存中加载</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        if (isUseDoubleCache) &#123;</span><br><span class="line">            bitmap = mDoubleCache.get(url);</span><br><span class="line">        &#125; else if (isUseDiskCache) &#123;</span><br><span class="line">            bitmap = mDiskCache.get(url);</span><br><span class="line">        &#125; else &#123;</span><br><span class="line">            bitmap = mImageCache.get(url);</span><br><span class="line">        &#125;</span><br><span class="line">        if (bitmap != null) &#123;</span><br><span class="line">            imageView.setImageBitmap(bitmap);</span><br><span class="line">            return;</span><br><span class="line">        &#125;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置是否使用SD卡缓存</span><br><span class="line">     *</span><br><span class="line">     * @param useDiskCache</span><br><span class="line">     */</span><br><span class="line">    public void setUseDiskCache(boolean useDiskCache) &#123;</span><br><span class="line">        isUseDiskCache = useDiskCache;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置是否使用双缓存</span><br><span class="line">     *</span><br><span class="line">     * @param useDoubleCache</span><br><span class="line">     */</span><br><span class="line">    public void setUseDoubleCache(boolean useDoubleCache) &#123;</span><br><span class="line">        isUseDoubleCache = useDoubleCache;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>以上改造总算可以了，但是这样每次增加缓存策略都要修改源代码，这样很有可能引入bug,所以我们的原则是要对修改关闭，对扩展开放，这样以后有新需求的时候我们就可以使用扩展的方法来实现。</p>
+<h2 id="5-抽象公共方法的接口"><a href="#5-抽象公共方法的接口" class="headerlink" title="5.抽象公共方法的接口"></a>5.抽象公共方法的接口</h2><h3 id="5-1接口抽取"><a href="#5-1接口抽取" class="headerlink" title="5.1接口抽取"></a>5.1接口抽取</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public interface ImageCache &#123;</span><br><span class="line">    Bitmap get(String url);</span><br><span class="line"></span><br><span class="line">    void put(String url, Bitmap bitmap);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="5-2ImageLoader注入接口的实现类"><a href="#5-2ImageLoader注入接口的实现类" class="headerlink" title="5.2ImageLoader注入接口的实现类"></a>5.2ImageLoader注入接口的实现类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    ImageCache mImageCache = new MemoryCache();</span><br><span class="line"></span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 注入缓存实现</span><br><span class="line">     *</span><br><span class="line">     * @param mImageCache</span><br><span class="line">     */</span><br><span class="line">    public void setmImageCache(ImageCache mImageCache) &#123;</span><br><span class="line">        this.mImageCache = mImageCache;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        Bitmap bitmap = mImageCache.get(url);</span><br><span class="line">        if (bitmap != null) &#123;</span><br><span class="line">            imageView.setImageBitmap(bitmap);</span><br><span class="line">            return;</span><br><span class="line">        &#125;</span><br><span class="line">        // 图片没有缓存提交到线程池中下载</span><br><span class="line">        submitLoadRequest(url, imageView);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private void submitLoadRequest(final String url, final ImageView imageView) &#123;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return bitmap;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="5-3内存缓存、SD卡缓存和双缓存分别实现接口"><a href="#5-3内存缓存、SD卡缓存和双缓存分别实现接口" class="headerlink" title="5.3内存缓存、SD卡缓存和双缓存分别实现接口"></a>5.3内存缓存、SD卡缓存和双缓存分别实现接口</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DoubleCache implements ImageCache &#123;</span><br><span class="line"></span><br><span class="line">    ImageCache mMemoryCache = new MemoryCache();</span><br><span class="line">    ImageCache mDiskCache = new DiskCache();</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 优先使用内存加载，如果无再使用SD卡缓存</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    @Override</span><br><span class="line">    public Bitmap get(String url) &#123;</span><br><span class="line">        Bitmap bitmap = mMemoryCache.get(url);</span><br><span class="line">        if (bitmap == null) &#123;</span><br><span class="line">            bitmap = mDiskCache.get(url);</span><br><span class="line">        &#125;</span><br><span class="line">        return bitmap;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 将图片缓存到内存和SD卡中</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param bitmap</span><br><span class="line">     */</span><br><span class="line">    @Override</span><br><span class="line">    public void put(String url, Bitmap bitmap) &#123;</span><br><span class="line">        mMemoryCache.put(url, bitmap);</span><br><span class="line">        mDiskCache.put(url, bitmap);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>内存缓存、SD卡缓存实现同上。</p>
+<h2 id="6-外部调用及设置缓存策略"><a href="#6-外部调用及设置缓存策略" class="headerlink" title="6.外部调用及设置缓存策略"></a>6.外部调用及设置缓存策略</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">private void loadImage() &#123;</span><br><span class="line">        ImageLoader imageLoader = new ImageLoader();</span><br><span class="line">        // 使用内存缓存</span><br><span class="line">        imageLoader.setmImageCache(new MemoryCache());</span><br><span class="line">        // 使用SD卡缓存</span><br><span class="line">        imageLoader.setmImageCache(new DiskCache());</span><br><span class="line">        // 使用双缓存</span><br><span class="line">        imageLoader.setmImageCache(new DoubleCache());</span><br><span class="line">        // 使用自定义的图片缓存</span><br><span class="line">        imageLoader.setmImageCache(new ImageCache() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public Bitmap get(String url) &#123;</span><br><span class="line">                return null;</span><br><span class="line">            &#125;</span><br><span class="line"></span><br><span class="line">            @Override</span><br><span class="line">            public void put(String url, Bitmap bitmap) &#123;</span><br><span class="line"></span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">        String imageUrl = &quot;http://p1.meituan.net/160.0.80/xianfu/5e369ac9d6aa54125ad1b6562282b2ca36024.jpeg&quot;;</span><br><span class="line">        imageLoader.displayImage(imageUrl, imageView);</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<p>经过上述代码的重构，我们可以通过**setImageCache(ImageCache cache)**方法注入不同的缓存实现，来使得ImageLoader更简单、健壮、扩展性好灵活性也更高。以上三种缓存图片的具体实现完全不一样，但是它们都有一个共同的特点是都实现了ImageCache接口。当用户需要增加一种新的缓存策略时，我们只需新建一个实现ImageCache接口等待类就可以了，这样就实现了千变万化的缓存策略，并且新扩展的策略不会影响导致ImageLoader类的修改，这正是体现了“对修改关闭，对扩展开放的”原则，所以，我们在设计写代码的时候应该认真地进行思考，希望大家一起思考，一起学习，有所成长！</p>
+<p>源码下载链接：</p>
+<p><a href="https://github.com/xinpengfei520/MyImageLoader">https://github.com/xinpengfei520/MyImageLoader
+</a></p>
+<p>如果本文对你有帮助，欢迎大家点赞、评论，码字不易，再小的支持也是对博主的莫大鼓励！</p>
+<p>今天的分享就到这里，如需转载，请注明出处，谢谢！</p>
+<p>声明：文中部分代码摘录自《Android源码设计模式》一书。</p>
+<p>注：本文由博主原创，转载请注明出处，谢谢！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>ImageLoader</tag>
       </tags>
   </entry>
   <entry>
@@ -53333,55 +53445,6 @@ Thanks all.
       </tags>
   </entry>
   <entry>
-    <title>《Android源码设计模式》学习笔记之 ImageLoader</title>
-    <url>/2017/09/24/201709242428/</url>
-    <content><![CDATA[<blockquote>
-<p>需求：设计一个图片加载工具类。<br>要求：职责单一、可扩展性强、实现三级缓存，遵循开闭原则。</p>
-</blockquote>
-<h2 id="1-改造前原始代码"><a href="#1-改造前原始代码" class="headerlink" title="1.改造前原始代码"></a>1.改造前原始代码</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.util.LruCache;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    // 图片缓存</span><br><span class="line">    LruCache&lt;String, Bitmap&gt; mImageCache;</span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    public ImageLoader() &#123;</span><br><span class="line">        initImageCache();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 初始化图片缓存大小</span><br><span class="line">     */</span><br><span class="line">    private void initImageCache() &#123;</span><br><span class="line">        // 计算可使用的最大内存</span><br><span class="line">        final int maxMemory = (int) (Runtime.getRuntime().maxMemory() / 1024);</span><br><span class="line">        // 取1/4的可用内存作为缓存</span><br><span class="line">        final int cacheSize = maxMemory / 4;</span><br><span class="line">        mImageCache = new LruCache&lt;String, Bitmap&gt;(cacheSize) &#123;</span><br><span class="line">            @Override</span><br><span class="line">            protected int sizeOf(String key, Bitmap value) &#123;</span><br><span class="line">                return value.getRowBytes() * value.getHeight() / 1024;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line"></span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-遵循单一原则将原始类分为加载和缓存两个类（功能）"><a href="#2-遵循单一原则将原始类分为加载和缓存两个类（功能）" class="headerlink" title="2.遵循单一原则将原始类分为加载和缓存两个类（功能）"></a>2.遵循单一原则将原始类分为加载和缓存两个类（功能）</h2><h3 id="2-1-图片加载类为："><a href="#2-1-图片加载类为：" class="headerlink" title="2.1.图片加载类为："></a>2.1.图片加载类为：</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    // 图片缓存</span><br><span class="line">    ImageCache mImageCache = new ImageCache();</span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        // 优先从缓存中加载</span><br><span class="line">        Bitmap bitmap = mImageCache.get(url);</span><br><span class="line">        if (bitmap != null) &#123;</span><br><span class="line">            imageView.setImageBitmap(bitmap);</span><br><span class="line">            return;</span><br><span class="line">        &#125;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="2-2-缓存类为"><a href="#2-2-缓存类为" class="headerlink" title="2.2.缓存类为"></a>2.2.缓存类为</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.util.LruCache;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:图片缓存类</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageCache &#123;</span><br><span class="line">    // 图片LRU缓存</span><br><span class="line">    LruCache&lt;String, Bitmap&gt; mImageCache;</span><br><span class="line"></span><br><span class="line">    public ImageCache() &#123;</span><br><span class="line">        initImageCache();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 初始化图片缓存大小</span><br><span class="line">     */</span><br><span class="line">    private void initImageCache() &#123;</span><br><span class="line">        // 计算可使用的最大内存</span><br><span class="line">        final int maxMemory = (int) (Runtime.getRuntime().maxMemory() / 1024);</span><br><span class="line">        // 取1/4的可用内存作为缓存</span><br><span class="line">        final int cacheSize = maxMemory / 4;</span><br><span class="line">        mImageCache = new LruCache&lt;String, Bitmap&gt;(cacheSize) &#123;</span><br><span class="line">            @Override</span><br><span class="line">            protected int sizeOf(String key, Bitmap value) &#123;</span><br><span class="line">                return value.getRowBytes() * value.getHeight() / 1024;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public void put(String url, Bitmap bitmap) &#123;</span><br><span class="line">        mImageCache.put(url, bitmap);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public Bitmap get(String url) &#123;</span><br><span class="line">        return mImageCache.get(url);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="3-提高扩展性，增加SD卡缓存"><a href="#3-提高扩展性，增加SD卡缓存" class="headerlink" title="3.提高扩展性，增加SD卡缓存"></a>3.提高扩展性，增加SD卡缓存</h2><p>以上将代码的功能分开了，逻辑更清晰了，职责也单一了，但是可扩展性还是比较差，接下来进行增加SD卡缓存。</p>
-<h3 id="3-1增加SD卡缓存类"><a href="#3-1增加SD卡缓存类" class="headerlink" title="3.1增加SD卡缓存类"></a>3.1增加SD卡缓存类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line"></span><br><span class="line">import java.io.FileNotFoundException;</span><br><span class="line">import java.io.FileOutputStream;</span><br><span class="line">import java.io.IOException;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DiskCache &#123;</span><br><span class="line">    static String cacheDir = &quot;/sdcard/cache/image/&quot;;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 从SD卡中读取</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    public Bitmap get(String url) &#123;</span><br><span class="line">        return BitmapFactory.decodeFile(cacheDir + url);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 缓存到SD卡中</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param bmp</span><br><span class="line">     */</span><br><span class="line">    public void put(String url, Bitmap bmp) &#123;</span><br><span class="line">        FileOutputStream fos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            fos = new FileOutputStream(cacheDir + url);</span><br><span class="line">            bmp.compress(Bitmap.CompressFormat.PNG, 100, fos);</span><br><span class="line">        &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (fos != null) &#123;</span><br><span class="line">                try &#123;</span><br><span class="line">                    fos.close();</span><br><span class="line">                &#125; catch (IOException e) &#123;</span><br><span class="line">                    e.printStackTrace();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="3-2ImageLoader中增加一个boolean值来设置使用哪种缓存方式"><a href="#3-2ImageLoader中增加一个boolean值来设置使用哪种缓存方式" class="headerlink" title="3.2ImageLoader中增加一个boolean值来设置使用哪种缓存方式"></a>3.2ImageLoader中增加一个boolean值来设置使用哪种缓存方式</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    // 内存缓存</span><br><span class="line">    ImageCache mImageCache = new ImageCache();</span><br><span class="line">    // SD卡缓存</span><br><span class="line">    DiskCache mDiskCache = new DiskCache();</span><br><span class="line">    // 是否使用SD卡缓存</span><br><span class="line">    boolean isUseDiskCache = false;</span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        // 优先从缓存中加载</span><br><span class="line">        Bitmap bitmap = isUseDiskCache ? mImageCache.get(url) : mDiskCache.get(url);</span><br><span class="line">        if (bitmap != null) &#123;</span><br><span class="line">            imageView.setImageBitmap(bitmap);</span><br><span class="line">            return;</span><br><span class="line">        &#125;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置是否使用SD卡缓存</span><br><span class="line">     *</span><br><span class="line">     * @param useDiskCache</span><br><span class="line">     */</span><br><span class="line">    public void setUseDiskCache(boolean useDiskCache) &#123;</span><br><span class="line">        isUseDiskCache = useDiskCache;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="4-进一步改造，使用双缓存，优先使用内存加载，如果无再使用SD卡缓存"><a href="#4-进一步改造，使用双缓存，优先使用内存加载，如果无再使用SD卡缓存" class="headerlink" title="4.进一步改造，使用双缓存，优先使用内存加载，如果无再使用SD卡缓存"></a>4.进一步改造，使用双缓存，优先使用内存加载，如果无再使用SD卡缓存</h2><p>以上代码修改虽然增加了SD卡缓存，但是为了节省用户的流量及加载速度我们应该设计成优先使用内存加载，如果无再使用SD卡缓存。</p>
-<h3 id="4-1增加双缓存类"><a href="#4-1增加双缓存类" class="headerlink" title="4.1增加双缓存类"></a>4.1增加双缓存类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DoubleCache &#123;</span><br><span class="line"></span><br><span class="line">    ImageCache mMemoryCache = new ImageCache();</span><br><span class="line">    DiskCache mDiskCache = new DiskCache();</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 优先使用内存加载，如果无再使用SD卡缓存</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    public Bitmap get(String url) &#123;</span><br><span class="line">        Bitmap bitmap = mMemoryCache.get(url);</span><br><span class="line">        if (bitmap == null) &#123;</span><br><span class="line">            bitmap = mDiskCache.get(url);</span><br><span class="line">        &#125;</span><br><span class="line">        return bitmap;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 将图片缓存到内存和SD卡中</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param bitmap</span><br><span class="line">     */</span><br><span class="line">    public void put(String url, Bitmap bitmap) &#123;</span><br><span class="line">        mMemoryCache.put(url, bitmap);</span><br><span class="line">        mDiskCache.put(url, bitmap);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="4-2ImageLoader增加双缓存配置"><a href="#4-2ImageLoader增加双缓存配置" class="headerlink" title="4.2ImageLoader增加双缓存配置"></a>4.2ImageLoader增加双缓存配置</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    // 内存缓存</span><br><span class="line">    ImageCache mImageCache = new ImageCache();</span><br><span class="line">    // SD卡缓存</span><br><span class="line">    DiskCache mDiskCache = new DiskCache();</span><br><span class="line">    // 双缓存</span><br><span class="line">    DoubleCache mDoubleCache = new DoubleCache();</span><br><span class="line">    // 是否使用SD卡缓存</span><br><span class="line">    boolean isUseDiskCache = false;</span><br><span class="line">    // 是否使用双缓存</span><br><span class="line">    boolean isUseDoubleCache = false;</span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        // 优先从缓存中加载</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        if (isUseDoubleCache) &#123;</span><br><span class="line">            bitmap = mDoubleCache.get(url);</span><br><span class="line">        &#125; else if (isUseDiskCache) &#123;</span><br><span class="line">            bitmap = mDiskCache.get(url);</span><br><span class="line">        &#125; else &#123;</span><br><span class="line">            bitmap = mImageCache.get(url);</span><br><span class="line">        &#125;</span><br><span class="line">        if (bitmap != null) &#123;</span><br><span class="line">            imageView.setImageBitmap(bitmap);</span><br><span class="line">            return;</span><br><span class="line">        &#125;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置是否使用SD卡缓存</span><br><span class="line">     *</span><br><span class="line">     * @param useDiskCache</span><br><span class="line">     */</span><br><span class="line">    public void setUseDiskCache(boolean useDiskCache) &#123;</span><br><span class="line">        isUseDiskCache = useDiskCache;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 设置是否使用双缓存</span><br><span class="line">     *</span><br><span class="line">     * @param useDoubleCache</span><br><span class="line">     */</span><br><span class="line">    public void setUseDoubleCache(boolean useDoubleCache) &#123;</span><br><span class="line">        isUseDoubleCache = useDoubleCache;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>以上改造总算可以了，但是这样每次增加缓存策略都要修改源代码，这样很有可能引入bug,所以我们的原则是要对修改关闭，对扩展开放，这样以后有新需求的时候我们就可以使用扩展的方法来实现。</p>
-<h2 id="5-抽象公共方法的接口"><a href="#5-抽象公共方法的接口" class="headerlink" title="5.抽象公共方法的接口"></a>5.抽象公共方法的接口</h2><h3 id="5-1接口抽取"><a href="#5-1接口抽取" class="headerlink" title="5.1接口抽取"></a>5.1接口抽取</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public interface ImageCache &#123;</span><br><span class="line">    Bitmap get(String url);</span><br><span class="line"></span><br><span class="line">    void put(String url, Bitmap bitmap);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="5-2ImageLoader注入接口的实现类"><a href="#5-2ImageLoader注入接口的实现类" class="headerlink" title="5.2ImageLoader注入接口的实现类"></a>5.2ImageLoader注入接口的实现类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapFactory;</span><br><span class="line">import android.widget.ImageView;</span><br><span class="line"></span><br><span class="line">import java.net.HttpURLConnection;</span><br><span class="line">import java.net.URL;</span><br><span class="line">import java.util.concurrent.ExecutorService;</span><br><span class="line">import java.util.concurrent.Executors;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class ImageLoader &#123;</span><br><span class="line"></span><br><span class="line">    ImageCache mImageCache = new MemoryCache();</span><br><span class="line"></span><br><span class="line">    // 线程池，线程池数量为CPU的数量</span><br><span class="line">    ExecutorService mExecutorService = Executors.newFixedThreadPool(</span><br><span class="line">            Runtime.getRuntime().availableProcessors());</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 注入缓存实现</span><br><span class="line">     *</span><br><span class="line">     * @param mImageCache</span><br><span class="line">     */</span><br><span class="line">    public void setmImageCache(ImageCache mImageCache) &#123;</span><br><span class="line">        this.mImageCache = mImageCache;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 加载显示图片</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param imageView</span><br><span class="line">     */</span><br><span class="line">    public void displayImage(final String url, final ImageView imageView) &#123;</span><br><span class="line">        Bitmap bitmap = mImageCache.get(url);</span><br><span class="line">        if (bitmap != null) &#123;</span><br><span class="line">            imageView.setImageBitmap(bitmap);</span><br><span class="line">            return;</span><br><span class="line">        &#125;</span><br><span class="line">        // 图片没有缓存提交到线程池中下载</span><br><span class="line">        submitLoadRequest(url, imageView);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private void submitLoadRequest(final String url, final ImageView imageView) &#123;</span><br><span class="line">        imageView.setTag(url);</span><br><span class="line">        mExecutorService.submit(new Runnable() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void run() &#123;</span><br><span class="line">                Bitmap bitmap = downloadImage(url);</span><br><span class="line">                if (bitmap == null) return;</span><br><span class="line">                if (imageView.getTag().equals(url)) &#123;</span><br><span class="line">                    imageView.setImageBitmap(bitmap);</span><br><span class="line">                &#125;</span><br><span class="line">                mImageCache.put(url, bitmap);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 下载图片</span><br><span class="line">     *</span><br><span class="line">     * @param imageUrl</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private Bitmap downloadImage(String imageUrl) &#123;</span><br><span class="line">        Bitmap bitmap = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            URL url = new URL(imageUrl);</span><br><span class="line">            HttpURLConnection conn = (HttpURLConnection) url.openConnection();</span><br><span class="line">            bitmap = BitmapFactory.decodeStream(conn.getInputStream());</span><br><span class="line">            conn.disconnect();</span><br><span class="line">        &#125; catch (Exception e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125;</span><br><span class="line">        return bitmap;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="5-3内存缓存、SD卡缓存和双缓存分别实现接口"><a href="#5-3内存缓存、SD卡缓存和双缓存分别实现接口" class="headerlink" title="5.3内存缓存、SD卡缓存和双缓存分别实现接口"></a>5.3内存缓存、SD卡缓存和双缓存分别实现接口</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">package com.anloq.sdk.imageloader;</span><br><span class="line"></span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/22 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class DoubleCache implements ImageCache &#123;</span><br><span class="line"></span><br><span class="line">    ImageCache mMemoryCache = new MemoryCache();</span><br><span class="line">    ImageCache mDiskCache = new DiskCache();</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 优先使用内存加载，如果无再使用SD卡缓存</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    @Override</span><br><span class="line">    public Bitmap get(String url) &#123;</span><br><span class="line">        Bitmap bitmap = mMemoryCache.get(url);</span><br><span class="line">        if (bitmap == null) &#123;</span><br><span class="line">            bitmap = mDiskCache.get(url);</span><br><span class="line">        &#125;</span><br><span class="line">        return bitmap;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 将图片缓存到内存和SD卡中</span><br><span class="line">     *</span><br><span class="line">     * @param url</span><br><span class="line">     * @param bitmap</span><br><span class="line">     */</span><br><span class="line">    @Override</span><br><span class="line">    public void put(String url, Bitmap bitmap) &#123;</span><br><span class="line">        mMemoryCache.put(url, bitmap);</span><br><span class="line">        mDiskCache.put(url, bitmap);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>内存缓存、SD卡缓存实现同上。</p>
-<h2 id="6-外部调用及设置缓存策略"><a href="#6-外部调用及设置缓存策略" class="headerlink" title="6.外部调用及设置缓存策略"></a>6.外部调用及设置缓存策略</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">private void loadImage() &#123;</span><br><span class="line">        ImageLoader imageLoader = new ImageLoader();</span><br><span class="line">        // 使用内存缓存</span><br><span class="line">        imageLoader.setmImageCache(new MemoryCache());</span><br><span class="line">        // 使用SD卡缓存</span><br><span class="line">        imageLoader.setmImageCache(new DiskCache());</span><br><span class="line">        // 使用双缓存</span><br><span class="line">        imageLoader.setmImageCache(new DoubleCache());</span><br><span class="line">        // 使用自定义的图片缓存</span><br><span class="line">        imageLoader.setmImageCache(new ImageCache() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public Bitmap get(String url) &#123;</span><br><span class="line">                return null;</span><br><span class="line">            &#125;</span><br><span class="line"></span><br><span class="line">            @Override</span><br><span class="line">            public void put(String url, Bitmap bitmap) &#123;</span><br><span class="line"></span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">        String imageUrl = &quot;http://p1.meituan.net/160.0.80/xianfu/5e369ac9d6aa54125ad1b6562282b2ca36024.jpeg&quot;;</span><br><span class="line">        imageLoader.displayImage(imageUrl, imageView);</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<p>经过上述代码的重构，我们可以通过**setImageCache(ImageCache cache)**方法注入不同的缓存实现，来使得ImageLoader更简单、健壮、扩展性好灵活性也更高。以上三种缓存图片的具体实现完全不一样，但是它们都有一个共同的特点是都实现了ImageCache接口。当用户需要增加一种新的缓存策略时，我们只需新建一个实现ImageCache接口等待类就可以了，这样就实现了千变万化的缓存策略，并且新扩展的策略不会影响导致ImageLoader类的修改，这正是体现了“对修改关闭，对扩展开放的”原则，所以，我们在设计写代码的时候应该认真地进行思考，希望大家一起思考，一起学习，有所成长！</p>
-<p>源码下载链接：</p>
-<p><a href="https://github.com/xinpengfei520/MyImageLoader">https://github.com/xinpengfei520/MyImageLoader
-</a></p>
-<p>如果本文对你有帮助，欢迎大家点赞、评论，码字不易，再小的支持也是对博主的莫大鼓励！</p>
-<p>今天的分享就到这里，如需转载，请注明出处，谢谢！</p>
-<p>声明：文中部分代码摘录自《Android源码设计模式》一书。</p>
-<p>注：本文由博主原创，转载请注明出处，谢谢！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>ImageLoader</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 追加换行写入内容到 txt 文件中</title>
     <url>/2017/09/24/201709242430/</url>
     <content><![CDATA[<p>实现思路为：使用 Context.MODE_APPEND 属性将每次内容的写入到上次内容的尾部，然后在每次写入内容完成之后写入一个回车换行符**fos.write(“\r\n”.getBytes());**即可。</p>
@@ -53604,226 +53667,6 @@ Thanks all.
       <tags>
         <tag>Android</tag>
         <tag>Failed</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>不可错过的几款GitHub开源项目</title>
-    <url>/2017/09/24/201709242437/</url>
-    <content><![CDATA[<p>工作之余或者周末感觉无聊？不知道干什么？想继续提高技术，但是不知道做什么的同学，看过来，不妨利用闲暇时间来撸几个 GitHub 上还不错的开源项目，本文推荐的开源项目比较适合新手、及对MVP设计模式不太熟练的同学练习之用，下面逐一进行简单介绍。</p>
-<h2 id="1-ZhiHuMVP"><a href="#1-ZhiHuMVP" class="headerlink" title="1.ZhiHuMVP"></a>1.ZhiHuMVP</h2><p>一款采用 MVP 模式的仿知乎客户端。</p>
-<p>本项目包含以下知识点：</p>
-<ul>
-<li>MVP架构思想</li>
-<li>Retrofit RESTful API 框架的配合</li>
-<li>RxJava 响应式编程</li>
-<li>Butter Knife：通过注解绑定 View</li>
-<li>夜间模式切换</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415212934402?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/fangx/ZhiHuMVP">https://github.com/fangx/ZhiHuMVP</a></p>
-<h2 id="2-ColorfulNews"><a href="#2-ColorfulNews" class="headerlink" title="2.ColorfulNews"></a>2.ColorfulNews</h2><p>一个 Material Design 风格的新闻阅读 App，采用 MVP 模式，基于 Dagger2+RxJava+Retrofit2进行开发。</p>
-<p>主要用到的开源库：</p>
-<ul>
-<li>Dagger2</li>
-<li>RxJava</li>
-<li>Retrofit2</li>
-<li>Butterknife</li>
-<li>Greendao</li>
-<li>PhotoView</li>
-<li>Glide</li>
-<li>Picasso</li>
-<li>…</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213012428?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/kaku2015/ColorfulNews">https://github.com/kaku2015/ColorfulNews</a></p>
-<h2 id="3-boxing"><a href="#3-boxing" class="headerlink" title="3.boxing"></a>3.boxing</h2><p>Bilibili 开源的基于MVP模式的 Android 多媒体选择器。</p>
-<p>特性：</p>
-<ul>
-<li>支持自定义UI</li>
-<li>支持多&#x2F;单图片选择和预览，单图裁剪功能</li>
-<li>支持gif</li>
-<li>支持视频选择功能</li>
-<li>提供图片压缩</li>
-<li>多图生成gif（checkout feature&#x2F;gif-encode)</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213215868?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/Bilibili/boxing">https://github.com/Bilibili/boxing</a></p>
-<h2 id="4-MinimalistWeather"><a href="#4-MinimalistWeather" class="headerlink" title="4.MinimalistWeather"></a>4.MinimalistWeather</h2><p>MinimalistWeather 是 Android 平台上一款开源天气 App ，目前还在开发中。项目基于 MVP 架构，采用各主流开源库实现。开发此项目主要是为展示各种开源库的使用方式以及 Android 项目的设计方案，并作为团队项目开发规范的一部分。</p>
-<p>采用的开源库包括：</p>
-<ul>
-<li>RxJava</li>
-<li>Retrofit2</li>
-<li>OKHttp3</li>
-<li>ORMLite</li>
-<li>Dagger2</li>
-<li>ButterKnife</li>
-<li>RetroLambda</li>
-<li>Stetho</li>
-</ul>
-<p>本项目还展示了：</p>
-<ul>
-<li>MVP+RxJava在实际项目中的应用，MVP中RxJava生命周期的管理…；</li>
-<li>上述罗列的各种开源框架的使用方法；</li>
-<li>Java8 Lambda表达式和Stream API的用法；</li>
-<li>怎样适配Material Design；</li>
-<li>ToolBar、RecycleView、CardView、CoordinatorLayout等新控件的用法；</li>
-<li>Gradle的基本配置（包括签名打包、项目依赖等等）；</li>
-<li>如何更好的管理Gradle依赖库的版本；</li>
-<li>代码混淆配置；</li>
-<li>如何快速开发一款结构清晰、可扩展性强的Android Application。</li>
-</ul>
-<p><a href="https://github.com/BaronZ88/MinimalistWeather">https://github.com/BaronZ88/MinimalistWeather</a></p>
-<h2 id="5-TranslateApp"><a href="#5-TranslateApp" class="headerlink" title="5.TranslateApp"></a>5.TranslateApp</h2><p>一个实现 『划词翻译』 功能的 Android 应用 ，可能是目前 Android 市场上翻译效率最高的一款应用。</p>
-<p>技术点:</p>
-<ul>
-<li>全程使用 Dagger2 对项目进行类依赖管理</li>
-<li>项目使用标准的 MVP 架构，关于 MVP 的一篇博客</li>
-<li>实现对粘贴板的监听以及访问</li>
-<li>无需权限显示悬浮窗（6.0悬浮窗权限适配）</li>
-<li>使用 RxJava 探索函数式编程</li>
-<li>使用 Retrofit2 进行网络请求</li>
-<li>开机自启动</li>
-<li>Android 6.0 自定义文本操作栏</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213307416?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/maoruibin/TranslateApp">https://github.com/maoruibin/TranslateApp</a></p>
-<h2 id="6-Ghost"><a href="#6-Ghost" class="headerlink" title="6.Ghost"></a>6.Ghost</h2><p>微影，一款纯粹的在线视频App，基于Material Design + MVP + Dagger2 + RxJava + Retrofit + Realm + Glide。</p>
-<p>技术点：</p>
-<ul>
-<li>使用RxJava配合Retrofit2做网络请求</li>
-<li>使用RxUtil对线程操作和网络请求结果处理做了封装</li>
-<li>使用RxPresenter对订阅的生命周期做管理</li>
-<li>使用AndroidEventBus来方便组件间的通信</li>
-<li>使用Material Design控件和动画</li>
-<li>使用MVP架构整个项目，对应于model、ui、presenter三个包</li>
-<li>使用Realm做阅读记录和收藏记录的增、删、查、改</li>
-<li>使用Glide做图片的处理和加载</li>
-<li>使用RecyclerView实现下拉刷新、上拉加载、侧滑删除、长按拖曳</li>
-<li>支持主题设置</li>
-<li>包含搜索、收藏、历史等功能</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213325438?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/GeekGhost/Ghost">https://github.com/GeekGhost/Ghost</a></p>
-<h2 id="7-GeekNews"><a href="#7-GeekNews" class="headerlink" title="7.GeekNews"></a>7.GeekNews</h2><p>极客日报，一款纯粹的阅读App，基于Material Design + MVP + RxJava2 + Retrofit + Dagger2 + Realm + Glide。</p>
-<p>技术点：</p>
-<ul>
-<li>使用RxJava配合Retrofit2做网络请求</li>
-<li>使用RxUtil对线程操作和网络请求结果处理做了封装</li>
-<li>使用RxPresenter对订阅的生命周期做管理</li>
-<li>使用RxBus来方便组件间的通信</li>
-<li>使用RxJava其他操作符来做延时、轮询、转化、筛选等操作</li>
-<li>使用okhttp3对网络返回内容做缓存，还有日志、超时重连、头部消息的配置</li>
-<li>使用Material Design控件和动画</li>
-<li>使用MVP架构整个项目，对应于model、ui、presenter三个包</li>
-<li>使用Dagger2将M层注入P层，将P层注入V层，无需new，直接调用对象</li>
-<li>使用Realm做阅读记录和收藏记录的增、删、查、改</li>
-<li>使用Glide做图片的处理和加载</li>
-<li>使用Fragmentation简化Fragment的操作和懒加载</li>
-<li>使用RecyclerView实现下拉刷新、上拉加载、侧滑删除、长按拖曳</li>
-<li>使用x5WebView做阅览页，比原生WebView体验更佳</li>
-<li>使用SVG及其动画实现progressbar的效果</li>
-<li>使用RxPermissions做6.0+动态权限适配</li>
-<li>使用Jsoup解析V2EX站点DOM</li>
-<li>使用原生的夜间模式、分享、反馈</li>
-<li>包含搜索、收藏、检测更新等功能</li>
-<li>所有踩到的坑都在项目里做了注释</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213349333?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/codeestX/GeekNews">https://github.com/codeestX/GeekNews</a></p>
-<h2 id="8-MovieGuide"><a href="#8-MovieGuide" class="headerlink" title="8.MovieGuide"></a>8.MovieGuide</h2><p>MovieGuide是一款受欢迎、高级别的电影Android应用，展示了预告片和评论等功能。采用了MVP模式、RxJava、Dagger 2 和 Bob Martin 的 Clean 架构方法，并针对平板电脑进行了优化。</p>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213413595?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/esoxjem/MovieGuide">https://github.com/esoxjem/MovieGuide</a></p>
-<h2 id="9-SimpleNews"><a href="#9-SimpleNews" class="headerlink" title="9.SimpleNews"></a>9.SimpleNews</h2><p>基于Material Design和MVP的新闻客户端。</p>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213429841?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/liuling07/SimpleNews">https://github.com/liuling07/SimpleNews</a></p>
-<h2 id="10-Toutiao"><a href="#10-Toutiao" class="headerlink" title="10.Toutiao"></a>10.Toutiao</h2><p>一款第三方今日头条客户端，遵循材料设计(Material Design), 聚合了新闻&#x2F;段子&#x2F;图片&#x2F;视频&#x2F;头条号内容, 没有广告, 仅仅只有存粹的阅读, 不断完善中, 采用 MVP + RxJava + Retrofit 架构的项目。</p>
-<p>主要功能特性：</p>
-<ul>
-<li>首页五大模块: 新闻 &#x2F; 图片 &#x2F; 视频 &#x2F; 头条号 &#x2F; 问答</li>
-<li>实现首页的布局和数据的显示</li>
-<li>实现自定义新闻栏目顺序</li>
-<li>新闻详情页面支持日夜两种主题</li>
-<li>显示新闻评论</li>
-<li>头条号订阅 查看头条号历史文章 &#x2F; 视频</li>
-<li>搜索功能 热门搜索推荐 搜索历史记录</li>
-<li>自定义主题颜色 无缝切换日夜皮肤</li>
-<li>视频播放</li>
-<li>内置3款 logo 随意互换</li>
-<li>动态切换字体大小</li>
-</ul>
-<p>主要技术点：</p>
-<ul>
-<li>基本遵循 Material Design 设计风格</li>
-<li>抓包获取今日头条API</li>
-<li>使用 Google 官方 MVP 架构</li>
-<li>DrawerLayout + NavigationView + BottomNavigationView 搭配使用</li>
-<li>RxBus 代替 EventBus 进行组件之间通讯</li>
-<li>ViewPager 搭配 Fragment 懒加载</li>
-<li>SwipeRefreshLayout 搭配 RecyclerView 下拉刷新上拉加载</li>
-<li>自定义 BottomNavigationBehavior 实现上滑隐藏下滑显示</li>
-<li>RxJava + Retrofit2 + OkHttp3 做网络请求</li>
-<li>OkHttp3 对网络返回内容做缓存, 还有日志、超时重连、头部消息的配置</li>
-<li>V层基类的构建, 包括 BaseActivity 和 BaseFragment , 对外提供了相同的接口</li>
-<li>使用原生的夜间模式</li>
-<li>解决侧滑返回与 View 冲突问题</li>
-<li>内置 3 款 Logo, 随意切换</li>
-<li>使用 CoordinatorLayout 、 AppBarLayout 、 CollapsingToolbarLayout 、    BottomSheetDialog 等新控件</li>
-<li>使用 7.0 新工具 DiffUtil , 不再无脑 notifyDataSetChanged</li>
-<li>使用 ItemTouchHelper 实现今日头条的频道排序、频道移动, 参考 ItemTouchHelperDemo</li>
-<li>使用 RxBinding 优雅实现搜索请求</li>
-<li>使用 AutoDispose 绑定 RxJava 生命周期</li>
-<li>使用 Travis Cl 持续集成</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213453688?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/iMeiji/Toutiao">https://github.com/iMeiji/Toutiao</a></p>
-<h2 id="11-PhotoNoter"><a href="#11-PhotoNoter" class="headerlink" title="11.PhotoNoter"></a>11.PhotoNoter</h2><p>Material Design风格的开源照片笔记。</p>
-<p>主要技术点：</p>
-<ul>
-<li>整体项目MVP结构</li>
-<li>Dagger2</li>
-<li>相机部分，API &gt;&#x3D; 21使用 Camera2 ，API &lt; 21使用 Camera</li>
-<li>相机的状态机，聚焦状态机</li>
-<li>照片缓存分为两种，一个是大图，一个是小图，小图是相册界面缩略图的时候加载的，大图是查看图片的时候加载的</li>
-<li>图片处理</li>
-<li>沙盒</li>
-<li>Activity 退出和进入的动画</li>
-<li>一些 UI 的动画，比如 “ 意见反馈”、 “ 语音输入” 这里面的动画</li>
-<li>主题设置，沉浸式状态栏（Android 5.0）</li>
-<li>切换主题</li>
-<li>可以滑动 item 和可以拖放 item 的 ListView（SlideAndDragListView）</li>
-<li>Android 原生平台的 Markdown，支持 EditText 编辑实时预览 （RxMarkdown）</li>
-<li>RxJava + RxAndroid（RxCategory&#x2F; RxPhotoNote&#x2F; RxSandBox&#x2F; RxFeedBack&#x2F; RxUser）</li>
-<li>dex分包处理</li>
-<li>Dex自动分包脚本</li>
-<li>使用 AOP 进行 Android 6.0 权限适配</li>
-<li>NDK &amp;&amp; AIDL</li>
-</ul>
-<p>效果图：</p>
-<p><img src="https://img-blog.csdn.net/20180415213523640?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><a href="https://github.com/yydcdut/PhotoNoter">https://github.com/yydcdut/PhotoNoter</a></p>
-<p>好了，终于介绍完了，由于本文篇幅比较长，建议 「收藏」，欢迎大家评论点赞或者转发，如有更多想法欢迎在下方留言。</p>
-<p>重要声明：本文中介绍的所有开源项目所有权仍归原开源作者所有，本文仅对原作者的开源项目进行介绍、整理说明，供参考、学习交流之用。</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>开源项目</tag>
-        <tag>Glide</tag>
-        <tag>MVP</tag>
-        <tag>Retrofit 2.x</tag>
-        <tag>RxJava 2.x</tag>
-        <tag>GreenDao</tag>
       </tags>
   </entry>
   <entry>
@@ -54239,6 +54082,226 @@ Thanks all.
       <tags>
         <tag>GitHub</tag>
         <tag>Git</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>不可错过的几款GitHub开源项目</title>
+    <url>/2017/09/24/201709242437/</url>
+    <content><![CDATA[<p>工作之余或者周末感觉无聊？不知道干什么？想继续提高技术，但是不知道做什么的同学，看过来，不妨利用闲暇时间来撸几个 GitHub 上还不错的开源项目，本文推荐的开源项目比较适合新手、及对MVP设计模式不太熟练的同学练习之用，下面逐一进行简单介绍。</p>
+<h2 id="1-ZhiHuMVP"><a href="#1-ZhiHuMVP" class="headerlink" title="1.ZhiHuMVP"></a>1.ZhiHuMVP</h2><p>一款采用 MVP 模式的仿知乎客户端。</p>
+<p>本项目包含以下知识点：</p>
+<ul>
+<li>MVP架构思想</li>
+<li>Retrofit RESTful API 框架的配合</li>
+<li>RxJava 响应式编程</li>
+<li>Butter Knife：通过注解绑定 View</li>
+<li>夜间模式切换</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415212934402?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/fangx/ZhiHuMVP">https://github.com/fangx/ZhiHuMVP</a></p>
+<h2 id="2-ColorfulNews"><a href="#2-ColorfulNews" class="headerlink" title="2.ColorfulNews"></a>2.ColorfulNews</h2><p>一个 Material Design 风格的新闻阅读 App，采用 MVP 模式，基于 Dagger2+RxJava+Retrofit2进行开发。</p>
+<p>主要用到的开源库：</p>
+<ul>
+<li>Dagger2</li>
+<li>RxJava</li>
+<li>Retrofit2</li>
+<li>Butterknife</li>
+<li>Greendao</li>
+<li>PhotoView</li>
+<li>Glide</li>
+<li>Picasso</li>
+<li>…</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213012428?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/kaku2015/ColorfulNews">https://github.com/kaku2015/ColorfulNews</a></p>
+<h2 id="3-boxing"><a href="#3-boxing" class="headerlink" title="3.boxing"></a>3.boxing</h2><p>Bilibili 开源的基于MVP模式的 Android 多媒体选择器。</p>
+<p>特性：</p>
+<ul>
+<li>支持自定义UI</li>
+<li>支持多&#x2F;单图片选择和预览，单图裁剪功能</li>
+<li>支持gif</li>
+<li>支持视频选择功能</li>
+<li>提供图片压缩</li>
+<li>多图生成gif（checkout feature&#x2F;gif-encode)</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213215868?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/Bilibili/boxing">https://github.com/Bilibili/boxing</a></p>
+<h2 id="4-MinimalistWeather"><a href="#4-MinimalistWeather" class="headerlink" title="4.MinimalistWeather"></a>4.MinimalistWeather</h2><p>MinimalistWeather 是 Android 平台上一款开源天气 App ，目前还在开发中。项目基于 MVP 架构，采用各主流开源库实现。开发此项目主要是为展示各种开源库的使用方式以及 Android 项目的设计方案，并作为团队项目开发规范的一部分。</p>
+<p>采用的开源库包括：</p>
+<ul>
+<li>RxJava</li>
+<li>Retrofit2</li>
+<li>OKHttp3</li>
+<li>ORMLite</li>
+<li>Dagger2</li>
+<li>ButterKnife</li>
+<li>RetroLambda</li>
+<li>Stetho</li>
+</ul>
+<p>本项目还展示了：</p>
+<ul>
+<li>MVP+RxJava在实际项目中的应用，MVP中RxJava生命周期的管理…；</li>
+<li>上述罗列的各种开源框架的使用方法；</li>
+<li>Java8 Lambda表达式和Stream API的用法；</li>
+<li>怎样适配Material Design；</li>
+<li>ToolBar、RecycleView、CardView、CoordinatorLayout等新控件的用法；</li>
+<li>Gradle的基本配置（包括签名打包、项目依赖等等）；</li>
+<li>如何更好的管理Gradle依赖库的版本；</li>
+<li>代码混淆配置；</li>
+<li>如何快速开发一款结构清晰、可扩展性强的Android Application。</li>
+</ul>
+<p><a href="https://github.com/BaronZ88/MinimalistWeather">https://github.com/BaronZ88/MinimalistWeather</a></p>
+<h2 id="5-TranslateApp"><a href="#5-TranslateApp" class="headerlink" title="5.TranslateApp"></a>5.TranslateApp</h2><p>一个实现 『划词翻译』 功能的 Android 应用 ，可能是目前 Android 市场上翻译效率最高的一款应用。</p>
+<p>技术点:</p>
+<ul>
+<li>全程使用 Dagger2 对项目进行类依赖管理</li>
+<li>项目使用标准的 MVP 架构，关于 MVP 的一篇博客</li>
+<li>实现对粘贴板的监听以及访问</li>
+<li>无需权限显示悬浮窗（6.0悬浮窗权限适配）</li>
+<li>使用 RxJava 探索函数式编程</li>
+<li>使用 Retrofit2 进行网络请求</li>
+<li>开机自启动</li>
+<li>Android 6.0 自定义文本操作栏</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213307416?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/maoruibin/TranslateApp">https://github.com/maoruibin/TranslateApp</a></p>
+<h2 id="6-Ghost"><a href="#6-Ghost" class="headerlink" title="6.Ghost"></a>6.Ghost</h2><p>微影，一款纯粹的在线视频App，基于Material Design + MVP + Dagger2 + RxJava + Retrofit + Realm + Glide。</p>
+<p>技术点：</p>
+<ul>
+<li>使用RxJava配合Retrofit2做网络请求</li>
+<li>使用RxUtil对线程操作和网络请求结果处理做了封装</li>
+<li>使用RxPresenter对订阅的生命周期做管理</li>
+<li>使用AndroidEventBus来方便组件间的通信</li>
+<li>使用Material Design控件和动画</li>
+<li>使用MVP架构整个项目，对应于model、ui、presenter三个包</li>
+<li>使用Realm做阅读记录和收藏记录的增、删、查、改</li>
+<li>使用Glide做图片的处理和加载</li>
+<li>使用RecyclerView实现下拉刷新、上拉加载、侧滑删除、长按拖曳</li>
+<li>支持主题设置</li>
+<li>包含搜索、收藏、历史等功能</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213325438?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/GeekGhost/Ghost">https://github.com/GeekGhost/Ghost</a></p>
+<h2 id="7-GeekNews"><a href="#7-GeekNews" class="headerlink" title="7.GeekNews"></a>7.GeekNews</h2><p>极客日报，一款纯粹的阅读App，基于Material Design + MVP + RxJava2 + Retrofit + Dagger2 + Realm + Glide。</p>
+<p>技术点：</p>
+<ul>
+<li>使用RxJava配合Retrofit2做网络请求</li>
+<li>使用RxUtil对线程操作和网络请求结果处理做了封装</li>
+<li>使用RxPresenter对订阅的生命周期做管理</li>
+<li>使用RxBus来方便组件间的通信</li>
+<li>使用RxJava其他操作符来做延时、轮询、转化、筛选等操作</li>
+<li>使用okhttp3对网络返回内容做缓存，还有日志、超时重连、头部消息的配置</li>
+<li>使用Material Design控件和动画</li>
+<li>使用MVP架构整个项目，对应于model、ui、presenter三个包</li>
+<li>使用Dagger2将M层注入P层，将P层注入V层，无需new，直接调用对象</li>
+<li>使用Realm做阅读记录和收藏记录的增、删、查、改</li>
+<li>使用Glide做图片的处理和加载</li>
+<li>使用Fragmentation简化Fragment的操作和懒加载</li>
+<li>使用RecyclerView实现下拉刷新、上拉加载、侧滑删除、长按拖曳</li>
+<li>使用x5WebView做阅览页，比原生WebView体验更佳</li>
+<li>使用SVG及其动画实现progressbar的效果</li>
+<li>使用RxPermissions做6.0+动态权限适配</li>
+<li>使用Jsoup解析V2EX站点DOM</li>
+<li>使用原生的夜间模式、分享、反馈</li>
+<li>包含搜索、收藏、检测更新等功能</li>
+<li>所有踩到的坑都在项目里做了注释</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213349333?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/codeestX/GeekNews">https://github.com/codeestX/GeekNews</a></p>
+<h2 id="8-MovieGuide"><a href="#8-MovieGuide" class="headerlink" title="8.MovieGuide"></a>8.MovieGuide</h2><p>MovieGuide是一款受欢迎、高级别的电影Android应用，展示了预告片和评论等功能。采用了MVP模式、RxJava、Dagger 2 和 Bob Martin 的 Clean 架构方法，并针对平板电脑进行了优化。</p>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213413595?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/esoxjem/MovieGuide">https://github.com/esoxjem/MovieGuide</a></p>
+<h2 id="9-SimpleNews"><a href="#9-SimpleNews" class="headerlink" title="9.SimpleNews"></a>9.SimpleNews</h2><p>基于Material Design和MVP的新闻客户端。</p>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213429841?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/liuling07/SimpleNews">https://github.com/liuling07/SimpleNews</a></p>
+<h2 id="10-Toutiao"><a href="#10-Toutiao" class="headerlink" title="10.Toutiao"></a>10.Toutiao</h2><p>一款第三方今日头条客户端，遵循材料设计(Material Design), 聚合了新闻&#x2F;段子&#x2F;图片&#x2F;视频&#x2F;头条号内容, 没有广告, 仅仅只有存粹的阅读, 不断完善中, 采用 MVP + RxJava + Retrofit 架构的项目。</p>
+<p>主要功能特性：</p>
+<ul>
+<li>首页五大模块: 新闻 &#x2F; 图片 &#x2F; 视频 &#x2F; 头条号 &#x2F; 问答</li>
+<li>实现首页的布局和数据的显示</li>
+<li>实现自定义新闻栏目顺序</li>
+<li>新闻详情页面支持日夜两种主题</li>
+<li>显示新闻评论</li>
+<li>头条号订阅 查看头条号历史文章 &#x2F; 视频</li>
+<li>搜索功能 热门搜索推荐 搜索历史记录</li>
+<li>自定义主题颜色 无缝切换日夜皮肤</li>
+<li>视频播放</li>
+<li>内置3款 logo 随意互换</li>
+<li>动态切换字体大小</li>
+</ul>
+<p>主要技术点：</p>
+<ul>
+<li>基本遵循 Material Design 设计风格</li>
+<li>抓包获取今日头条API</li>
+<li>使用 Google 官方 MVP 架构</li>
+<li>DrawerLayout + NavigationView + BottomNavigationView 搭配使用</li>
+<li>RxBus 代替 EventBus 进行组件之间通讯</li>
+<li>ViewPager 搭配 Fragment 懒加载</li>
+<li>SwipeRefreshLayout 搭配 RecyclerView 下拉刷新上拉加载</li>
+<li>自定义 BottomNavigationBehavior 实现上滑隐藏下滑显示</li>
+<li>RxJava + Retrofit2 + OkHttp3 做网络请求</li>
+<li>OkHttp3 对网络返回内容做缓存, 还有日志、超时重连、头部消息的配置</li>
+<li>V层基类的构建, 包括 BaseActivity 和 BaseFragment , 对外提供了相同的接口</li>
+<li>使用原生的夜间模式</li>
+<li>解决侧滑返回与 View 冲突问题</li>
+<li>内置 3 款 Logo, 随意切换</li>
+<li>使用 CoordinatorLayout 、 AppBarLayout 、 CollapsingToolbarLayout 、    BottomSheetDialog 等新控件</li>
+<li>使用 7.0 新工具 DiffUtil , 不再无脑 notifyDataSetChanged</li>
+<li>使用 ItemTouchHelper 实现今日头条的频道排序、频道移动, 参考 ItemTouchHelperDemo</li>
+<li>使用 RxBinding 优雅实现搜索请求</li>
+<li>使用 AutoDispose 绑定 RxJava 生命周期</li>
+<li>使用 Travis Cl 持续集成</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213453688?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/iMeiji/Toutiao">https://github.com/iMeiji/Toutiao</a></p>
+<h2 id="11-PhotoNoter"><a href="#11-PhotoNoter" class="headerlink" title="11.PhotoNoter"></a>11.PhotoNoter</h2><p>Material Design风格的开源照片笔记。</p>
+<p>主要技术点：</p>
+<ul>
+<li>整体项目MVP结构</li>
+<li>Dagger2</li>
+<li>相机部分，API &gt;&#x3D; 21使用 Camera2 ，API &lt; 21使用 Camera</li>
+<li>相机的状态机，聚焦状态机</li>
+<li>照片缓存分为两种，一个是大图，一个是小图，小图是相册界面缩略图的时候加载的，大图是查看图片的时候加载的</li>
+<li>图片处理</li>
+<li>沙盒</li>
+<li>Activity 退出和进入的动画</li>
+<li>一些 UI 的动画，比如 “ 意见反馈”、 “ 语音输入” 这里面的动画</li>
+<li>主题设置，沉浸式状态栏（Android 5.0）</li>
+<li>切换主题</li>
+<li>可以滑动 item 和可以拖放 item 的 ListView（SlideAndDragListView）</li>
+<li>Android 原生平台的 Markdown，支持 EditText 编辑实时预览 （RxMarkdown）</li>
+<li>RxJava + RxAndroid（RxCategory&#x2F; RxPhotoNote&#x2F; RxSandBox&#x2F; RxFeedBack&#x2F; RxUser）</li>
+<li>dex分包处理</li>
+<li>Dex自动分包脚本</li>
+<li>使用 AOP 进行 Android 6.0 权限适配</li>
+<li>NDK &amp;&amp; AIDL</li>
+</ul>
+<p>效果图：</p>
+<p><img src="https://img-blog.csdn.net/20180415213523640?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><a href="https://github.com/yydcdut/PhotoNoter">https://github.com/yydcdut/PhotoNoter</a></p>
+<p>好了，终于介绍完了，由于本文篇幅比较长，建议 「收藏」，欢迎大家评论点赞或者转发，如有更多想法欢迎在下方留言。</p>
+<p>重要声明：本文中介绍的所有开源项目所有权仍归原开源作者所有，本文仅对原作者的开源项目进行介绍、整理说明，供参考、学习交流之用。</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>开源项目</tag>
+        <tag>MVP</tag>
+        <tag>Glide</tag>
+        <tag>Retrofit 2.x</tag>
+        <tag>RxJava 2.x</tag>
+        <tag>GreenDao</tag>
       </tags>
   </entry>
   <entry>
@@ -54729,8 +54792,8 @@ Thanks all.
       </categories>
       <tags>
         <tag>MySQL</tag>
-        <tag>CentOS</tag>
         <tag>数据库</tag>
+        <tag>CentOS</tag>
       </tags>
   </entry>
   <entry>

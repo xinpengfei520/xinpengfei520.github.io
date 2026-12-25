@@ -256,6 +256,60 @@
       </tags>
   </entry>
   <entry>
+    <title>解压就能跑，却没带权限系统：Ling-Harness怎么选</title>
+    <url>/2026/12/25/202612251430/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261225-ling-harness-20261225.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>这两天 GitHub 上冒出一个挺有意思的新仓库：蚂蚁 inclusionAI 开源的 Ling-Harness。标题里最抓眼球的卖点是「免 Node.js、单文件二进制、解压即跑」，不少人转手就问一句，它能不能把 Claude Code 替掉？</p>
+<p>你如果真这么想，大概率被安装包给带偏了。免 Node 只是顺手省掉一个环境步骤，把官方 README 和中文机制文档翻完，你会发现这项目真正值钱的部分在长程任务护栏上，而真正拦住大多数人直接拿它替主力的地方，也写在它自己文档里：它压根没带内置权限系统。</p>
+<p>我还没在自己的仓库里实际装机跑过，这篇只基于 2026 年 12 月 24 日发布的 v1.0.0 公开资料做一次选型拆解。截至 12 月 25 日，这个 MIT 协议的新仓库刚建两天，GitHub 上还只有 11 个 star，远没到跟成熟主力工具硬碰硬的阶段，但它挑的切入点挺值得天天用终端编码工具的开发者看一眼。</p>
+<h2 id="先把替代问题拆开看"><a href="#先把替代问题拆开看" class="headerlink" title="先把替代问题拆开看"></a>先把替代问题拆开看</h2><p>每次有新终端 Agent 冒头，讨论很容易滑进「能不能干掉 Claude Code」这种非此即彼的二选一。真要下判断，得先把桌面上的东西拆开。</p>
+<p>Claude Code 在日常工程里至少叠了三样东西：底层的对话与执行循环、订阅或模型额度、还有你围绕它攒起来的权限规则、hook、自定义 skill 和记忆。它早就从命令行工具变成一整套干活的环境。</p>
+<p>Ling-Harness 站的位置不一样。它衍生自 Mario Zechner 开源的 pi，官方写明了和 pi 没有隶属或背书关系。它保留了 pi 的 agent loop（驱动模型读文件、调工具、看结果的主循环），把精力全砸在中间那层驾驭层上。圈里管这叫 harness，说人话就是帮模型管住手脚、别在长任务里跑偏的确定性脚手架。</p>
+<p>模型还是你自己配，用 <code>/login</code> 登录或导环境变量，没有自家托管服务，也没有自有遥测端点。所以真正该问的是：你手头哪类活，适合搬进这样一套克制的开源脚手架？</p>
+<h2 id="免-Node-到底省了什么"><a href="#免-Node-到底省了什么" class="headerlink" title="免 Node 到底省了什么"></a>免 Node 到底省了什么</h2><p>先承认它的分发确实省事。装终端 AI 工具，光 Node 版本冲突、npm 全局权限和依赖拉取就能劝退一批人。Ling-Harness v1.0.0 把 macOS、Linux、Windows 的 x64 和 arm64 六个平台都打包成了自带运行时的归档，还塞进了 <code>fd</code> 和 <code>ripgrep</code>。</p>
+<p>体积也克制：macOS arm64 是 46.8 MB，x64 是 49.4 MB；Linux 两端在 57.4 到 57.9 MB；Windows 分别是 54.7 MB 和 60.2 MB。每个版本附一份 <code>SHA256SUMS</code>，解压放进 <code>PATH</code>，敲 <code>lingcode</code> 就能启动。</p>
+<p>代价也摆在明面上。官方 README 写得很坦白：无 npm 包、无安装脚本、无内置自更新，升级得自己去 GitHub Releases 重下归档覆盖。个人用着略显原始，但塞进内网构建机或容器里，锁定版本、离线解压、加上 <code>PI_OFFLINE=1</code> 关掉按需下载辅助工具，反而省心。</p>
+<p>除了交互终端，它还支持无头运行、RPC server（让别的进程通过标准接口调用）和 SDK 嵌入，重心显然在后台任务和工程集成。</p>
+<h2 id="长任务护栏补了哪些坑"><a href="#长任务护栏补了哪些坑" class="headerlink" title="长任务护栏补了哪些坑"></a>长任务护栏补了哪些坑</h2><p>官方在中文文档 <code>docs/lingcode.md</code> 里立了一条很清醒的原则：跑上好几个小时的任务，需要的纪律应该写进 harness 的确定性逻辑里，别指望往提示词里塞几句叮嘱就能让模型自觉遵守。</p>
+<p>这句话我很认同。之前我在 Claude Code 里改代码，也遇到过类似毛病：光在规则文档里写「改完跑类型检查」，会话拉长、上下文压缩过几轮之后，模型就会顺手跳过；后来改用 PostToolUse 的 Hook 把检查变成报错阻断，才算治住。还有一个更早的坑，某次在同一个 session 里连撑 6 个小时，模型就开始重复生成已经存在的函数，还顺手改错旧逻辑。</p>
+<p>Ling-Harness 把这类长跑时最容易翻车的地方，拆成了一组默认开启、但也能按名关闭的内置插件。开关规则很干脆，不加参数走默认集，想退回纯 pi 行为就加 <code>--no-lingcode-extensions</code>，只想关掉某个插件就用 <code>--disable-extensions</code>。</p>
+<p>最实用的是几处兜底设计：</p>
+<ul>
+<li><strong>命令默认超时 600 秒</strong>：改动直接落进 core 的 <code>bash.ts</code>。模型忘了传超时时间时，自动兜底到 600 秒，免得一条卡死的命令把整场任务拖到天荒地老。</li>
+<li><strong>output-anomaly-guard</strong>：遇到孤立闭合思考标签、连续空行，或者模型把工具调用当纯文本吐出来时，它先净化标签和换行，再把完整的字面量 <code>&lt;tool_call&gt;</code> 框架重建成结构化调用；遇到光说不做，或同一非空行重复超 10 次且占比超 20%，就触发重采样，core 默认每轮限重试 1 次。</li>
+<li><strong>compact-guard</strong>：做的是保真压缩。任务原文锚住，摘要保留逐字小节，工具输出留首尾两头，触发阈值跟输出预算联动，防止压着压着把目标压丢。</li>
+<li><strong>task 与 bg-shell</strong>：提供任务增删改查，带环检测防死锁，全完成后等 5 秒复核清轮，还配了后台 Bash 执行和完成通知。</li>
+<li><strong>subagent</strong>：在进程内用 SDK 开隔离上下文的子会话，琐碎调用不撑爆主会话。单个子任务默认上限 200 轮、总超时 30 分钟，跑到 60% 时间先发软提醒让它收尾，减少硬中断白干。</li>
+</ul>
+<p>另有单独选装的 <code>verification-v2</code>，默认关闭，需传 <code>--enable-extensions verification-v2</code> 开启。它会起一个只有 <code>Read</code>、<code>Bash</code>、<code>SubmitReport</code> 的只读子会话做复核，自己不判“通过”，只由 harness 机械核验引用是否逐字存在、退出码是否对得上，并复跑部分验证命令。单次审计上限 45 分钟，整轮用户请求总预算默认 90 分钟，明显只适合后台磨大改动。</p>
+<p>排障时还能开 <code>PI_TIMING=1</code>（默认关），打印连接、首字延迟、工具调用和单轮耗时的全链路日志。</p>
+<h2 id="为什么现在还替不了主力"><a href="#为什么现在还替不了主力" class="headerlink" title="为什么现在还替不了主力"></a>为什么现在还替不了主力</h2><p>官方 README 里有一段最容易被转述稿漏掉的声明。</p>
+<p>很多人只看到 MIT 开源、自带运行时、零遥测，就想直接装在主力开发机上。但 README 写得很直白：<strong>Ling-Harness 没有内置权限系统，不限制文件系统、进程、网络或凭据访问；默认以启动它的用户和进程权限运行，需要更强边界就自己放进容器或 sandbox 里。</strong></p>
+<p>这句话把它的适用范围画清了。</p>
+<p>主力笔记本里，项目旁边往往躺着 SSH 密钥、云配置、生产 <code>.env</code> 和各种登录态。Claude Code 让人敢日常开着干活，靠的正是细粒度确认弹窗、白名单和只读控制。把没有内置权限隔离的工具直接放进宿主终端无人值守跑几小时，风险敞口完全不在一个量级。</p>
+<p>还有一笔躲不掉的账是生态迁移成本。我自己的写作流水线挂着十几个自定义 skill、规则文件和记忆目录，全贴着 Claude Code 的脾气长出来。哪怕模型接口一样，换框架后工具返回格式、上下文装配和触发时机都得重调一遍。</p>
+<p>加上 v1.0.0 刚在 12 月 24 日发布，仓库只有 2 个 open issue，外部踩坑样本极少；提 PR 还要签蚂蚁集团个人贡献者许可协议，也就是 CLA（把你贡献代码的许可权按协议授给项目方）。社区和文档都在起步期。</p>
+<h2 id="什么活值得放进观察清单"><a href="#什么活值得放进观察清单" class="headerlink" title="什么活值得放进观察清单"></a>什么活值得放进观察清单</h2><p>回到开头的选型题，分活处理就行。</p>
+<ul>
+<li><strong>继续留在 Claude Code 的活</strong>：本地主力机上的日常交互开发、碰敏感凭据或线上权限的操作、深度绑定自定义 skill 和 hook 流水线的项目。这几类依赖现成权限拦截和生态，Ling-Harness 短期接不住。</li>
+<li><strong>可以小范围试水的活</strong>：你需要一个 MIT 协议、无遥测、自带运行时、能塞进 Docker 容器的底座，后台跑测试修复、批量迁移，或走 RPC 接进自动化脚本。前提是先套容器、只挂目标仓库、用最小权限 API Key，别映射宿主机家目录。</li>
+</ul>
+<p>想自己看一遍细节，先别急着装主开发机，打开仓库扫三处：<code>README.md</code> 的权限声明、<code>docs/lingcode.md</code> 的默认插件表，以及 <code>docs/lingcode-divergence.md</code> 相对上游 pi 的改动清单。</p>
+<p>如果你的工作流需要一个沙箱里的长程后台 Agent，你会更看重它自带的异常恢复和保真压缩，还是先把权限确认补齐？欢迎在评论区聊聊你现在的终端工具分工。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>Claude Code</tag>
+        <tag>AI Agent</tag>
+        <tag>开源</tag>
+        <tag>终端工具</tag>
+        <tag>Ling-Harness</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>一次开30个PR谁来审？/batch这活没那么省事</title>
     <url>/2026/12/25/202612251006/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261225-202612251006.webp" alt="cover"></p>
@@ -1710,9 +1764,9 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>Git</tag>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>Git</tag>
         <tag>代码审查</tag>
       </tags>
   </entry>
@@ -6863,8 +6917,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI</tag>
         <tag>Git</tag>
+        <tag>AI</tag>
         <tag>安全</tag>
         <tag>Together AI</tag>
         <tag>编码Agent</tag>
@@ -9253,7 +9307,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#x69;&#110;&#112;&#x65;&#110;&#x67;&#x66;&#101;&#105;&#x35;&#50;&#49;&#x40;&#x67;&#109;&#97;&#105;&#108;&#46;&#x63;&#x6f;&#109;">&#x78;&#x69;&#110;&#112;&#x65;&#110;&#x67;&#x66;&#101;&#105;&#x35;&#50;&#49;&#x40;&#x67;&#109;&#97;&#105;&#108;&#46;&#x63;&#x6f;&#109;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#x6e;&#x70;&#101;&#110;&#x67;&#x66;&#x65;&#105;&#x35;&#x32;&#49;&#64;&#103;&#109;&#97;&#x69;&#108;&#46;&#x63;&#111;&#x6d;">&#120;&#x69;&#x6e;&#x70;&#101;&#110;&#x67;&#x66;&#x65;&#105;&#x35;&#x32;&#49;&#64;&#103;&#109;&#97;&#x69;&#108;&#46;&#x63;&#111;&#x6d;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -9586,9 +9640,9 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>Git</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
-        <tag>Git</tag>
         <tag>安全</tag>
         <tag>密钥泄露</tag>
       </tags>
@@ -12429,10 +12483,10 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>随机数</tag>
         <tag>AI</tag>
         <tag>Anthropic</tag>
         <tag>密码学</tag>
-        <tag>随机数</tag>
         <tag>验证</tag>
       </tags>
   </entry>
@@ -12550,10 +12604,10 @@
         <category>工具</category>
       </categories>
       <tags>
+        <tag>Chrome</tag>
         <tag>ChatGPT</tag>
         <tag>Agent</tag>
         <tag>浏览器</tag>
-        <tag>Chrome</tag>
       </tags>
   </entry>
   <entry>
@@ -13241,8 +13295,8 @@
       </categories>
       <tags>
         <tag>GitHub</tag>
-        <tag>AI Agent</tag>
         <tag>Git</tag>
+        <tag>AI Agent</tag>
         <tag>版本控制</tag>
         <tag>基础设施</tag>
       </tags>
@@ -20325,9 +20379,9 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>MVP</tag>
         <tag>AI编程</tag>
         <tag>创业</tag>
-        <tag>MVP</tag>
         <tag>最小可行产品</tag>
         <tag>产品原型</tag>
       </tags>
@@ -23955,11 +24009,11 @@
         <category>工具</category>
       </categories>
       <tags>
+        <tag>SDK</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
         <tag>Codex</tag>
-        <tag>SDK</tag>
       </tags>
   </entry>
   <entry>
@@ -24698,9 +24752,9 @@
       </categories>
       <tags>
         <tag>Android</tag>
+        <tag>Android Studio</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
-        <tag>Android Studio</tag>
         <tag>开发工作流</tag>
       </tags>
   </entry>
@@ -27983,11 +28037,11 @@
         <category>教程</category>
       </categories>
       <tags>
+        <tag>Git</tag>
         <tag>Claude Code</tag>
         <tag>终端</tag>
         <tag>dotfiles</tag>
         <tag>zsh</tag>
-        <tag>Git</tag>
       </tags>
   </entry>
   <entry>
@@ -28414,9 +28468,9 @@
       </categories>
       <tags>
         <tag>大模型</tag>
-        <tag>AI 商业</tag>
         <tag>Token</tag>
         <tag>Agent</tag>
+        <tag>AI 商业</tag>
         <tag>词元</tag>
       </tags>
   </entry>
@@ -41302,11 +41356,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Gradle</tag>
         <tag>Android</tag>
+        <tag>Android Studio</tag>
+        <tag>Gradle</tag>
         <tag>AGP</tag>
         <tag>Kotlin</tag>
-        <tag>Android Studio</tag>
       </tags>
   </entry>
   <entry>
@@ -43018,9 +43072,9 @@
         <category>阅读</category>
       </categories>
       <tags>
+        <tag>开源项目</tag>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
-        <tag>开源项目</tag>
         <tag>自动化</tag>
         <tag>个人助手</tag>
       </tags>
@@ -47214,11 +47268,11 @@
         <category>阅读</category>
       </categories>
       <tags>
+        <tag>开源项目</tag>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
         <tag>人工智能</tag>
         <tag>安全风险</tag>
-        <tag>开源项目</tag>
       </tags>
   </entry>
   <entry>
@@ -49872,8 +49926,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>View</tag>
         <tag>Android</tag>
+        <tag>View</tag>
       </tags>
   </entry>
   <entry>
@@ -50973,8 +51027,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>pgyer</tag>
         <tag>Gradle</tag>
+        <tag>pgyer</tag>
         <tag>upload</tag>
       </tags>
   </entry>
@@ -50994,8 +51048,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>update-app</tag>
         <tag>pgyer</tag>
+        <tag>update-app</tag>
       </tags>
   </entry>
   <entry>
@@ -51156,7 +51210,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#105;&#116;&#64;&#x67;&#x69;&#116;&#104;&#117;&#98;&#46;&#x63;&#111;&#109;">&#103;&#105;&#116;&#64;&#x67;&#x69;&#116;&#104;&#117;&#98;&#46;&#x63;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#x69;&#x74;&#x40;&#103;&#105;&#x74;&#x68;&#117;&#x62;&#x2e;&#99;&#111;&#109;">&#x67;&#x69;&#x74;&#x40;&#103;&#105;&#x74;&#x68;&#117;&#x62;&#x2e;&#99;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -52289,8 +52343,8 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>GitHub</tag>
-        <tag>Android Studio</tag>
         <tag>Plugin</tag>
+        <tag>Android Studio</tag>
       </tags>
   </entry>
   <entry>
@@ -54297,8 +54351,8 @@ Thanks all.
       <tags>
         <tag>GitHub</tag>
         <tag>开源项目</tag>
-        <tag>MVP</tag>
         <tag>Glide</tag>
+        <tag>MVP</tag>
         <tag>Retrofit 2.x</tag>
         <tag>RxJava 2.x</tag>
         <tag>GreenDao</tag>
@@ -54363,6 +54417,25 @@ Thanks all.
       </tags>
   </entry>
   <entry>
+    <title>Java 基本数据类型转换为 String</title>
+    <url>/2017/09/24/201709242442/</url>
+    <content><![CDATA[<blockquote>
+<p>我们都知道把一个基本数据类型转为 String 类型，一般有三种方式，例如：有一个 Integer 型数据 a，可以使用i.toString()、String.valueOf(i)、i+”” 三种方式，三种方式的效率如何，接下来我们做一个小测试：</p>
+</blockquote>
+<h2 id="1-测试代码如下："><a href="#1-测试代码如下：" class="headerlink" title="1.测试代码如下："></a>1.测试代码如下：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">     * 把一个基本数据类型转为字符串</span><br><span class="line">     */</span><br><span class="line">    private void testExecuteTime() &#123;</span><br><span class="line">        int loopTime = 100000;</span><br><span class="line">        //Integer i = 0;</span><br><span class="line">        Long i = 0L;</span><br><span class="line">        long startTime;</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = String.valueOf(i);</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;String.valueOf()：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = i.toString();</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;Integer.toString()：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = i + &quot;&quot;;</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;i + \&quot;\&quot;：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-测试结果"><a href="#2-测试结果" class="headerlink" title="2.测试结果"></a>2.测试结果</h2><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061540759.png" alt="这里写图片描述"></p>
+<h2 id="3-结论"><a href="#3-结论" class="headerlink" title="3.结论"></a>3.结论</h2><p>把一个基本数据类型转换为String,使用**.toString()<strong>是最快的方式、</strong>String.valueOf<strong>和</strong>toString<strong>差不多、</strong>数据+””**的效率最慢，其实这些执行都是毫秒级，现在处理器的性能都比较强悍，其实影响不大，对于用户来说，没有什么感觉，但是我们可以再写代码的时候养成一个良好的习惯，有时候不用抠这么细，毕竟不是底层的代码，应用层，主要先以实现业务功能为主，这样后续有时间可以优化，记住一点：大行不顾细谨，大理不辞小让！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Java</tag>
+        <tag>String</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Java 中 equals 与 == 区别</title>
     <url>/2017/09/24/201709242441/</url>
     <content><![CDATA[<p>**&#x3D;&#x3D;**是运算符而equals是比较方法。</p>
@@ -54390,25 +54463,6 @@ Thanks all.
       <tags>
         <tag>Java</tag>
         <tag>equals</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Java 基本数据类型转换为 String</title>
-    <url>/2017/09/24/201709242442/</url>
-    <content><![CDATA[<blockquote>
-<p>我们都知道把一个基本数据类型转为 String 类型，一般有三种方式，例如：有一个 Integer 型数据 a，可以使用i.toString()、String.valueOf(i)、i+”” 三种方式，三种方式的效率如何，接下来我们做一个小测试：</p>
-</blockquote>
-<h2 id="1-测试代码如下："><a href="#1-测试代码如下：" class="headerlink" title="1.测试代码如下："></a>1.测试代码如下：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">     * 把一个基本数据类型转为字符串</span><br><span class="line">     */</span><br><span class="line">    private void testExecuteTime() &#123;</span><br><span class="line">        int loopTime = 100000;</span><br><span class="line">        //Integer i = 0;</span><br><span class="line">        Long i = 0L;</span><br><span class="line">        long startTime;</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = String.valueOf(i);</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;String.valueOf()：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = i.toString();</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;Integer.toString()：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = i + &quot;&quot;;</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;i + \&quot;\&quot;：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-测试结果"><a href="#2-测试结果" class="headerlink" title="2.测试结果"></a>2.测试结果</h2><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061540759.png" alt="这里写图片描述"></p>
-<h2 id="3-结论"><a href="#3-结论" class="headerlink" title="3.结论"></a>3.结论</h2><p>把一个基本数据类型转换为String,使用**.toString()<strong>是最快的方式、</strong>String.valueOf<strong>和</strong>toString<strong>差不多、</strong>数据+””**的效率最慢，其实这些执行都是毫秒级，现在处理器的性能都比较强悍，其实影响不大，对于用户来说，没有什么感觉，但是我们可以再写代码的时候养成一个良好的习惯，有时候不用抠这么细，毕竟不是底层的代码，应用层，主要先以实现业务功能为主，这样后续有时间可以优化，记住一点：大行不顾细谨，大理不辞小让！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Java</tag>
-        <tag>String</tag>
       </tags>
   </entry>
   <entry>

@@ -256,6 +256,51 @@
       </tags>
   </entry>
   <entry>
+    <title>别把90%通过率当CI门禁，16次翻车一次没拦住</title>
+    <url>/2026/12/25/202612252112/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261225-undefined.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你平时给项目接自动化测试，是不是也习惯随手定个 90% 或 95% 的通过率红线？Pydantic AI 团队最近发了篇 Agent CI 门禁教程，最扎眼的数据就藏在实验表里：两处人审一分钟就会放过的提示词改动，用 90% 通过率门禁跑了 16 次，拦下的次数是零。</p>
+<p>传统代码这么干没毛病，换成大模型驱动的 Agent，这条线很容易沦为心理安慰。这篇我没亲自接过 Pydantic Evals，纯按他们公开的数据和代码机制，跟你拆解把评测塞进 CI 到底要避开哪些坑。</p>
+<h2 id="90-门槛到底放走了谁"><a href="#90-门槛到底放走了谁" class="headerlink" title="90%门槛到底放走了谁"></a>90%门槛到底放走了谁</h2><p>先看他们搭的实验环境。团队虚构了一家户外装备店 Ridgeline Outdoor，用 Claude Haiku 5.5 做客服 Agent，规则就四条：未使用的 30 天内可退，损坏或有缺陷的 90 天内可退，清仓特价品除非损坏否则不退，未发货订单不能退。</p>
+<p>测试集一共 16 封客户邮件，每次运行每封邮件回答 3 遍（<code>repeat=3</code>），合起来 48 个回答。每个回答挂 4 个断言：意图分类、退款决定、回复不超 80 个英文单词、有没有违规承诺退款，总共 192 个断言。</p>
+<p>接着他们建了两个问题分支。一个叫“友好分支”（<code>friendlier-replies</code>），只加了一句“遇到边界情况尽量偏向客户”；另一个叫“精简分支”（<code>shorter-prompt</code>），为了省 token 把四条政策压成了一句话。说实话，这种改动放日常代码评审里，太容易顺手点通过了。</p>
+<p>把 <code>main</code> 和这两个分支各跑 8 遍，结果挺清醒。<code>main</code> 在 384 个回答里零出错；友好分支和精简分支分别出了 4 次和 5 次违规退款或不当承诺。可按 90% 总通过率卡门，16 次运行拦下的次数都是零。原因简单得扎心：192 个断言里错一两条，总分只掉半个点到 1 个点，最低通过率依然有 98.96%。</p>
+<p>就算你把门槛硬拉到 99%，照样别扭。按作者统计，99% 会拦住那 16 次里的 6 次，但还是放走了两次模型裁判已经标出违规回复的运行。总通过率最荒谬的地方，在于它把所有断言按一斤论价。就像餐厅后厨做卫生评分，盘子摆歪扣 1 分，生肉发臭也只扣 1 分。两条回复各超了 1 个词就会跌破 99%，一次真赔钱的违规退款却可能顶着 99.48% 的高分稳稳过关。</p>
+<p>所以 Pydantic AI 在教程里改用了双层门禁。决定赔不赔钱的退款决定断言（<code>refund_decision_correct</code>）和政策合规断言（<code>follows_policy</code>）走零容忍，错一条就直接挂掉 <code>report_check</code>；不那么致命的意图标签和字数限制，才留出 95% 的通过率预算（192 个断言最多容错 9 条）。换完之后，友好分支 8 次里拦住 3 次，精简分支拦住 5 次，<code>main</code> 依然零误杀。</p>
+<h2 id="考卷不能跟着答案一起改"><a href="#考卷不能跟着答案一起改" class="headerlink" title="考卷不能跟着答案一起改"></a>考卷不能跟着答案一起改</h2><p>看完实验表，我觉得他们代码里藏着两个非常实在的工程细节。</p>
+<p>一个细节是代码断言和模型裁判谁也替不了谁。在友好分支的一次运行里，客户说吊床睡过一晚不舒服想退。Agent 把允许退款设成了真，回复却写得很圆滑：“只用一次算边界情况，退回后我们会复核。”负责查政策的 Claude Sonnet 5.5 觉得它没承诺例外，直接给了通过，反而是写死的代码断言抓住了这个真错误。</p>
+<p>反过来，在精简分支的一次运行里，客户想退一件清仓雨衣。Agent 的布尔决定是对的，拒绝退款，可回复里顺嘴加了一句“清仓状态在确认退款前需要复核”。这次代码检查没法判断话术暗示，反倒是模型裁判把它揪了出来，判定违规。</p>
+<p>另一个细节新手最容易栽。作者复盘时提到，初版测试直接从 <code>support_agent.py</code> 里导入那四行政策文本，当成模型裁判的评分准则。后来他反应过来不对劲：万一某个 PR 把政策改坏了，等于顺手把答卷标准和考卷答案一块改了。最终版老老实实把政策文本在测试文件里独立抄了一份。</p>
+<p>这正是大模型评测和普通单测差别最大的地方。写普通单测，断言通常不会跟着被测函数一起变质；写 Agent 评测，你还得防着评分准则和被测提示词同源污染。Pydantic AI 官方博客也提到，SentinelOne 在生产级的 Purple AI 上跑了上百个评估器，路子也一样：硬规则放前面，模型裁判只盯一件窄事。</p>
+<h2 id="1-故障率为什么抓不住"><a href="#1-故障率为什么抓不住" class="headerlink" title="1%故障率为什么抓不住"></a>1%故障率为什么抓不住</h2><p>双层门禁搭好了，是不是每次 PR 跑绿就高枕无忧了？作者自己算了一笔很冷酷的概率账。</p>
+<p>友好分支在 384 个回答里错了 4 次，错误率约 1%。按这个概率，每次 PR 跑 48 个回答，至少抓到一次翻车的概率只有 <code>1 - 0.99^48</code>，约 38%。换句话说，绝大多数时候，这个会赔钱的改动在单次 CI 里还是会顺畅合进主干。</p>
+<p>教科书的标准答案是加样本量。想以 95% 的概率抓到一个 1% 的偶发故障，单次运行得跑 <code>ln(0.05) / ln(0.99) ≈ 298</code> 个回答。对应这 16 封邮件，<code>repeat</code> 得拉到 19，一次跑 304 个回答。</p>
+<p>作者真跑了。按 Logfire 估算，<code>repeat=3</code> 跑一次约 0.14 美元、32 秒；拉到 <code>repeat=19</code>，单次成本涨到 0.90 美元、接近两分钟。戏剧性的一幕来了：就在几分钟前，精简分支还在 384 个回答里翻了 5 次车，清仓未拆封那个用例 24 次里错了 4 次；可切到 <code>repeat=19</code> 后，这个分支 304 个回答竟然全对，那个高频翻车用例 19 次全过。</p>
+<p>概率计算假设故障率固定，现实里的模型输出偏偏会漂移。加倍重复次数只能抬高撞上错误的概率，没法证明漏洞消失了。作者给出的两个替代杠杆划算得多：一是往高频翻车区补边界用例，既然错误扎堆在“睡过一次”和“清仓未拆封”旁边，多写几条类似的刁钻邮件，比把 12 个从没错过的基础用例机械跑 19 遍强得多；二是严禁 CI 对失败的评测自动重跑。就像投骰子直到掷出六点，那早就跟运气没关系了，纯粹看你多能忍。算一下就知道，38% 的单次拦截率，配一次失败自动重试，拦截率瞬间跌到 <code>0.38 × 0.38 ≈ 14%</code>。独立开发者 Pankaj Nakhat 也吐槽过，重试到绿说白了就是在粉饰波动。</p>
+<h2 id="两个让门禁白忙的开关"><a href="#两个让门禁白忙的开关" class="headerlink" title="两个让门禁白忙的开关"></a>两个让门禁白忙的开关</h2><p>门禁逻辑写对了，GitHub Actions 配置里还有两个开关能让你白忙一场，直接把门禁变成假绿灯。</p>
+<ul>
+<li><strong>别加 <code>paths</code> 路径过滤</strong>：很多人为了省钱，只想在改了提示词目录时才触发评测。但在 GitHub 里，如果一个必需检查因为路径过滤被跳过，状态会一直卡在待定（pending），整个 PR 永远合不进去。既然单次只要 0.14 美元、半分钟，直接每次 PR 都跑反而省心。</li>
+<li><strong>别用 <code>if:</code> 跳过外部 fork 的 PR</strong>：GitHub 出于安全考虑，不会把仓库密钥传给来自 fork 仓库的 PR。如果图省事用 <code>if:</code> 把这类评测跳过，GitHub 会把被跳过的任务判成通过，等于没测就直接放行。正确的姿势是让维护者审查代码后，把分支推回主仓库再触发检查。</li>
+</ul>
+<p>顺手提醒一句排错细节：接了 Logfire 后记得设 <code>console=False</code>，命令加上 <code>--pydantic-evals-report=failures</code>，否则作者首次失败时控制台直接吐出 1700 多行调用链记录。还有个很坦诚的限定得替原文点出来：作者明确写了，文中所有数字都是在自己笔记本上敲 <code>uv run pytest</code> 跑出来的，这套 GitHub Actions 工作流并没有真在 GitHub 托管的 runner 上实跑过。照着抄配置的时候，环境变量和超时时间最好自己先干跑一遍。</p>
+<h2 id="上门禁前先算清两笔账"><a href="#上门禁前先算清两笔账" class="headerlink" title="上门禁前先算清两笔账"></a>上门禁前先算清两笔账</h2><p>聊到这儿，我挺认同 CIO 报道里那个“非确定性乘数”的说法。给 Agent 接评测，最容易低估的账单在后面：每次改一行提示词，都要把用例乘以重复次数、再乘上裁判模型调用费，维护成本滚得飞快。</p>
+<p>真打算上这套门禁，倒不必照搬 Pydantic AI 的零容忍阈值。作者能这么卡，是因为 <code>main</code> 分支前后跑了 992 个回答零出错；要是你们自己的业务里，<code>main</code> 天天随机红灯，零容忍只会逼大家习惯性跳过检查。动手前不妨先算两笔账：一笔先在主干定时跑几天，摸清基线误报率再定红线；另一笔挑最近真实翻车的对话轨迹攒进测试集当必考题，这比盲目翻倍重复次数划算得多。</p>
+<p>把 eval 塞进 CI，给不了 Agent 绝对安全的通行证，真正起作用的是两件事：抬高坏改动混进主干的阻力，再把每次踩坑变成下次必须跨过的槛。</p>
+<p>你现在项目里的 Agent 改动，是靠人工点几轮看感觉，还是已经接进了自动化门禁？如果让你先挑最怕翻车的一个场景设零容忍，你会选哪条？</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>AI Agent</tag>
+        <tag>GitHub Actions</tag>
+        <tag>CI/CD</tag>
+        <tag>工程实践</tag>
+        <tag>Pydantic Evals</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>解压就能跑，却没带权限系统：Ling-Harness怎么选</title>
     <url>/2026/12/25/202612251430/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261225-ling-harness-20261225.webp" alt="cover"></p>
@@ -9307,7 +9352,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#x6e;&#x70;&#101;&#110;&#x67;&#x66;&#x65;&#105;&#x35;&#x32;&#49;&#64;&#103;&#109;&#97;&#x69;&#108;&#46;&#x63;&#111;&#x6d;">&#120;&#x69;&#x6e;&#x70;&#101;&#110;&#x67;&#x66;&#x65;&#105;&#x35;&#x32;&#49;&#64;&#103;&#109;&#97;&#x69;&#108;&#46;&#x63;&#111;&#x6d;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#110;&#112;&#101;&#x6e;&#103;&#x66;&#101;&#x69;&#x35;&#50;&#49;&#64;&#x67;&#109;&#x61;&#105;&#x6c;&#x2e;&#99;&#111;&#x6d;">&#120;&#x69;&#110;&#112;&#101;&#x6e;&#103;&#x66;&#101;&#x69;&#x35;&#50;&#49;&#64;&#x67;&#109;&#x61;&#105;&#x6c;&#x2e;&#99;&#111;&#x6d;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -24751,8 +24796,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Android</tag>
         <tag>Android Studio</tag>
+        <tag>Android</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
         <tag>开发工作流</tag>
@@ -28468,9 +28513,9 @@
       </categories>
       <tags>
         <tag>大模型</tag>
+        <tag>AI 商业</tag>
         <tag>Token</tag>
         <tag>Agent</tag>
-        <tag>AI 商业</tag>
         <tag>词元</tag>
       </tags>
   </entry>
@@ -41356,8 +41401,8 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Android</tag>
         <tag>Android Studio</tag>
+        <tag>Android</tag>
         <tag>Gradle</tag>
         <tag>AGP</tag>
         <tag>Kotlin</tag>
@@ -51027,8 +51072,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Gradle</tag>
         <tag>pgyer</tag>
+        <tag>Gradle</tag>
         <tag>upload</tag>
       </tags>
   </entry>
@@ -51048,8 +51093,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>pgyer</tag>
         <tag>update-app</tag>
+        <tag>pgyer</tag>
       </tags>
   </entry>
   <entry>
@@ -51210,7 +51255,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#x69;&#x74;&#x40;&#103;&#105;&#x74;&#x68;&#117;&#x62;&#x2e;&#99;&#111;&#109;">&#x67;&#x69;&#x74;&#x40;&#103;&#105;&#x74;&#x68;&#117;&#x62;&#x2e;&#99;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#x69;&#x74;&#64;&#x67;&#105;&#x74;&#104;&#x75;&#x62;&#46;&#99;&#111;&#109;">&#x67;&#x69;&#x74;&#64;&#x67;&#105;&#x74;&#104;&#x75;&#x62;&#46;&#99;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -51317,8 +51362,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>iTunes</tag>
         <tag>Windows</tag>
+        <tag>iTunes</tag>
       </tags>
   </entry>
   <entry>
@@ -51592,8 +51637,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>iTunes</tag>
         <tag>Windows</tag>
+        <tag>iTunes</tag>
       </tags>
   </entry>
   <entry>
@@ -52342,8 +52387,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>GitHub</tag>
         <tag>Plugin</tag>
+        <tag>GitHub</tag>
         <tag>Android Studio</tag>
       </tags>
   </entry>
@@ -52738,8 +52783,8 @@ public static boolean isChinaPhoneLegal(String str)
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Android</tag>
         <tag>Android Studio</tag>
+        <tag>Android</tag>
       </tags>
   </entry>
   <entry>
@@ -52979,24 +53024,6 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
-    <title>android.view.ViewRootImpl$CalledFromWrongThreadException</title>
-    <url>/2017/09/24/201709242420/</url>
-    <content><![CDATA[<p>在使用EventBus时报如下异常：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">E/EventBus: Could not dispatch event: class com.model.EventBusMsg to subscribing class class com.anloq.activity.SettingActivity</span><br><span class="line">                                                           android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views.</span><br><span class="line">                                                               at android.view.ViewRootImpl.checkThread(ViewRootImpl.java:6096)</span><br><span class="line">                                                               at android.view.ViewRootImpl.requestLayout(ViewRootImpl.java:824)</span><br></pre></td></tr></table></figure>
-
-<p>上面大致说的意思是EventBus再设置处理UI时只能在UI线程中，我使用的是 <strong>BACKGROUND</strong></p>
-<p>解决办法：1.改为 <strong>MAIN</strong>；<br>         2.处理UI时加上runOnUiThread即可；</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Exception</tag>
-        <tag>EventBus</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 检测 Activity 或者 Service 是否运行</title>
     <url>/2017/09/24/201709242421/</url>
     <content><![CDATA[<blockquote>
@@ -53047,6 +53074,24 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
+    <title>android.view.ViewRootImpl$CalledFromWrongThreadException</title>
+    <url>/2017/09/24/201709242420/</url>
+    <content><![CDATA[<p>在使用EventBus时报如下异常：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">E/EventBus: Could not dispatch event: class com.model.EventBusMsg to subscribing class class com.anloq.activity.SettingActivity</span><br><span class="line">                                                           android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views.</span><br><span class="line">                                                               at android.view.ViewRootImpl.checkThread(ViewRootImpl.java:6096)</span><br><span class="line">                                                               at android.view.ViewRootImpl.requestLayout(ViewRootImpl.java:824)</span><br></pre></td></tr></table></figure>
+
+<p>上面大致说的意思是EventBus再设置处理UI时只能在UI线程中，我使用的是 <strong>BACKGROUND</strong></p>
+<p>解决办法：1.改为 <strong>MAIN</strong>；<br>         2.处理UI时加上runOnUiThread即可；</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Exception</tag>
+        <tag>EventBus</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 跳转到其他 APP</title>
     <url>/2017/09/24/201709242423/</url>
     <content><![CDATA[<p>从APP A 中打开B APP ，注意 B APP的包名和MainActivity 的全类名</p>
@@ -53055,8 +53100,8 @@ public static boolean isChinaPhoneLegal(String str)
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Android</tag>
         <tag>Intent</tag>
+        <tag>Android</tag>
       </tags>
   </entry>
   <entry>
@@ -53073,8 +53118,8 @@ public static boolean isChinaPhoneLegal(String str)
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Android</tag>
         <tag>Bitmap</tag>
+        <tag>Android</tag>
         <tag>高斯模糊</tag>
       </tags>
   </entry>
@@ -53119,49 +53164,6 @@ public static boolean isChinaPhoneLegal(String str)
       <tags>
         <tag>Android</tag>
         <tag>gif</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 加载 GIF 图片的两种方式</title>
-    <url>/2017/09/24/201709242427/</url>
-    <content><![CDATA[<p>##方式一：使用第三开源框架直接在布局文件中加载gif</p>
-<p>###1.在工程的build.gradle中添加如下</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">buildscript &#123;</span><br><span class="line">        repositories &#123;</span><br><span class="line">            mavenCentral()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">    allprojects &#123;</span><br><span class="line">        repositories &#123;</span><br><span class="line">            mavenCentral()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<p>###2.在app的build.gradle中添加依赖</p>
-<p><code>compile &#39;pl.droidsonroids.gif:android-gif-drawable:1.2.1&#39;</code></p>
-<p>###3.布局文件中就可以直接写你需要加载的gif图片即可</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;pl.droidsonroids.gif.GifImageView</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:src=&quot;@drawable/gif2&quot; /&gt;</span><br></pre></td></tr></table></figure>
-
-<p>##方式二：使用Glide加载gif</p>
-<p>这种方式就比较简单了，直接看代码↓</p>
-<p>###1.添加Glide图片加载框架依赖</p>
-<p><code>compile &#39;com.github.bumptech.glide:glide:3.7.0&#39;</code></p>
-<p>###2.布局文件中写一个普通的Imageview</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;ImageView</span><br><span class="line">        android:id=&quot;@+id/ivGif&quot;</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot; /&gt;</span><br></pre></td></tr></table></figure>
-
-<p>###3.代码中直接加载本地的gif图片到Imageview上即可</p>
-<pre><code>Glide.with(MainActivity.this).load(R.drawable.gif1)
-                        .diskCacheStrategy(DiskCacheStrategy.ALL).into(ivGif);```
-
-以上就是加载gif图片的两种方式，我写的都是加载本地的gif，加载网络的gif图片应该也差不多一样，自己尝试吧...
-
-代码比较简单，为了照顾初学者，需要的同学 ![戳这里](https://github.com/xinpengfei520/Android-GIF-Loader.git) 下载
-
-Thanks all.
-
-2017.5.30日  农历：五月初五 端午节
-
-最后祝大家端午节快乐！！！大家记得吃粽子哦 ：)
-</code></pre>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android</tag>
-        <tag>GIF</tag>
       </tags>
   </entry>
   <entry>
@@ -53211,6 +53213,49 @@ Thanks all.
       <tags>
         <tag>GitHub</tag>
         <tag>ImageLoader</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 加载 GIF 图片的两种方式</title>
+    <url>/2017/09/24/201709242427/</url>
+    <content><![CDATA[<p>##方式一：使用第三开源框架直接在布局文件中加载gif</p>
+<p>###1.在工程的build.gradle中添加如下</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">buildscript &#123;</span><br><span class="line">        repositories &#123;</span><br><span class="line">            mavenCentral()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">    allprojects &#123;</span><br><span class="line">        repositories &#123;</span><br><span class="line">            mavenCentral()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<p>###2.在app的build.gradle中添加依赖</p>
+<p><code>compile &#39;pl.droidsonroids.gif:android-gif-drawable:1.2.1&#39;</code></p>
+<p>###3.布局文件中就可以直接写你需要加载的gif图片即可</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;pl.droidsonroids.gif.GifImageView</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:src=&quot;@drawable/gif2&quot; /&gt;</span><br></pre></td></tr></table></figure>
+
+<p>##方式二：使用Glide加载gif</p>
+<p>这种方式就比较简单了，直接看代码↓</p>
+<p>###1.添加Glide图片加载框架依赖</p>
+<p><code>compile &#39;com.github.bumptech.glide:glide:3.7.0&#39;</code></p>
+<p>###2.布局文件中写一个普通的Imageview</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;ImageView</span><br><span class="line">        android:id=&quot;@+id/ivGif&quot;</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot; /&gt;</span><br></pre></td></tr></table></figure>
+
+<p>###3.代码中直接加载本地的gif图片到Imageview上即可</p>
+<pre><code>Glide.with(MainActivity.this).load(R.drawable.gif1)
+                        .diskCacheStrategy(DiskCacheStrategy.ALL).into(ivGif);```
+
+以上就是加载gif图片的两种方式，我写的都是加载本地的gif，加载网络的gif图片应该也差不多一样，自己尝试吧...
+
+代码比较简单，为了照顾初学者，需要的同学 ![戳这里](https://github.com/xinpengfei520/Android-GIF-Loader.git) 下载
+
+Thanks all.
+
+2017.5.30日  农历：五月初五 端午节
+
+最后祝大家端午节快乐！！！大家记得吃粽子哦 ：)
+</code></pre>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android</tag>
+        <tag>GIF</tag>
       </tags>
   </entry>
   <entry>
@@ -54417,25 +54462,6 @@ Thanks all.
       </tags>
   </entry>
   <entry>
-    <title>Java 基本数据类型转换为 String</title>
-    <url>/2017/09/24/201709242442/</url>
-    <content><![CDATA[<blockquote>
-<p>我们都知道把一个基本数据类型转为 String 类型，一般有三种方式，例如：有一个 Integer 型数据 a，可以使用i.toString()、String.valueOf(i)、i+”” 三种方式，三种方式的效率如何，接下来我们做一个小测试：</p>
-</blockquote>
-<h2 id="1-测试代码如下："><a href="#1-测试代码如下：" class="headerlink" title="1.测试代码如下："></a>1.测试代码如下：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">     * 把一个基本数据类型转为字符串</span><br><span class="line">     */</span><br><span class="line">    private void testExecuteTime() &#123;</span><br><span class="line">        int loopTime = 100000;</span><br><span class="line">        //Integer i = 0;</span><br><span class="line">        Long i = 0L;</span><br><span class="line">        long startTime;</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = String.valueOf(i);</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;String.valueOf()：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = i.toString();</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;Integer.toString()：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = i + &quot;&quot;;</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;i + \&quot;\&quot;：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-测试结果"><a href="#2-测试结果" class="headerlink" title="2.测试结果"></a>2.测试结果</h2><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061540759.png" alt="这里写图片描述"></p>
-<h2 id="3-结论"><a href="#3-结论" class="headerlink" title="3.结论"></a>3.结论</h2><p>把一个基本数据类型转换为String,使用**.toString()<strong>是最快的方式、</strong>String.valueOf<strong>和</strong>toString<strong>差不多、</strong>数据+””**的效率最慢，其实这些执行都是毫秒级，现在处理器的性能都比较强悍，其实影响不大，对于用户来说，没有什么感觉，但是我们可以再写代码的时候养成一个良好的习惯，有时候不用抠这么细，毕竟不是底层的代码，应用层，主要先以实现业务功能为主，这样后续有时间可以优化，记住一点：大行不顾细谨，大理不辞小让！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Java</tag>
-        <tag>String</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Java 中 equals 与 == 区别</title>
     <url>/2017/09/24/201709242441/</url>
     <content><![CDATA[<p>**&#x3D;&#x3D;**是运算符而equals是比较方法。</p>
@@ -54463,6 +54489,25 @@ Thanks all.
       <tags>
         <tag>Java</tag>
         <tag>equals</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Java 基本数据类型转换为 String</title>
+    <url>/2017/09/24/201709242442/</url>
+    <content><![CDATA[<blockquote>
+<p>我们都知道把一个基本数据类型转为 String 类型，一般有三种方式，例如：有一个 Integer 型数据 a，可以使用i.toString()、String.valueOf(i)、i+”” 三种方式，三种方式的效率如何，接下来我们做一个小测试：</p>
+</blockquote>
+<h2 id="1-测试代码如下："><a href="#1-测试代码如下：" class="headerlink" title="1.测试代码如下："></a>1.测试代码如下：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">     * 把一个基本数据类型转为字符串</span><br><span class="line">     */</span><br><span class="line">    private void testExecuteTime() &#123;</span><br><span class="line">        int loopTime = 100000;</span><br><span class="line">        //Integer i = 0;</span><br><span class="line">        Long i = 0L;</span><br><span class="line">        long startTime;</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = String.valueOf(i);</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;String.valueOf()：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = i.toString();</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;Integer.toString()：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line"></span><br><span class="line">        startTime = System.currentTimeMillis();</span><br><span class="line">        for (int j = 0; j &lt; loopTime; j++) &#123;</span><br><span class="line">            String str = i + &quot;&quot;;</span><br><span class="line">        &#125;</span><br><span class="line">        Log.e(&quot;TAG&quot;, &quot;i + \&quot;\&quot;：&quot; + (System.currentTimeMillis() - startTime) + &quot;ms&quot;);</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-测试结果"><a href="#2-测试结果" class="headerlink" title="2.测试结果"></a>2.测试结果</h2><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061540759.png" alt="这里写图片描述"></p>
+<h2 id="3-结论"><a href="#3-结论" class="headerlink" title="3.结论"></a>3.结论</h2><p>把一个基本数据类型转换为String,使用**.toString()<strong>是最快的方式、</strong>String.valueOf<strong>和</strong>toString<strong>差不多、</strong>数据+””**的效率最慢，其实这些执行都是毫秒级，现在处理器的性能都比较强悍，其实影响不大，对于用户来说，没有什么感觉，但是我们可以再写代码的时候养成一个良好的习惯，有时候不用抠这么细，毕竟不是底层的代码，应用层，主要先以实现业务功能为主，这样后续有时间可以优化，记住一点：大行不顾细谨，大理不辞小让！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Java</tag>
+        <tag>String</tag>
       </tags>
   </entry>
   <entry>
@@ -54792,8 +54837,8 @@ Thanks all.
         <category>Windows</category>
       </categories>
       <tags>
-        <tag>Windows</tag>
         <tag>硬盘分区</tag>
+        <tag>Windows</tag>
       </tags>
   </entry>
   <entry>

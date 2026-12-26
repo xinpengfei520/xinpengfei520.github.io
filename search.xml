@@ -256,6 +256,91 @@
       </tags>
   </entry>
   <entry>
+    <title>OpenRouter说批处理省75%，你别按这个做预算</title>
+    <url>/2026/12/26/202612260952/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261226-202612260952.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>这几天看 OpenRouter 晒批处理账单，很多人转来转去就剩一句话：批处理加缓存能省 75%。工单分类示例甚至从 19.89 美元压到了 1.21 美元。</p>
+<p>你要是真按这个数去做预算，月底对账大概率会肉疼。</p>
+<p>OpenRouter 近 30 天的真实大盘是这样的：46.5% 的批处理输入 token 命中了缓存。叠加输出后，头部计费模型的总花费确实比未缓存同步低了 60% 左右。最高能到 75%，可那是缓存重度任务才够得着的线。</p>
+<p>我还没把 OpenRouter 这套 Batch API 接进自己的项目跑过。这笔账是我把 12 月 21 日的工程博客和 12 月 23 日更新的官方文档对着翻了一遍，亲手复算出来的。</p>
+<p>省钱是真的。哪些钱省得下来、哪些坑会把折扣吃回去，咱们拆开算。</p>
+<h2 id="为什么折扣能叠到这么狠"><a href="#为什么折扣能叠到这么狠" class="headerlink" title="为什么折扣能叠到这么狠"></a>为什么折扣能叠到这么狠</h2><p>多数团队用批处理，只把它当一张固定的五折券。不着急等结果的任务打包扔后台，换个 24 小时内交差，单价砍一半完事。</p>
+<p>OpenRouter 这次想说的是：批处理和提示词缓存叠在一起，走的是乘法。</p>
+<p>打个比方，这就像错峰吃半价自助，顺带自己提前备好了锅底。批处理负责错峰备菜，输入输出统一先打五折。提示词缓存负责复用同一锅底，只要每条请求开头那段说明、规则或资料一模一样，提供商就不用每次重煮，只收一点保温费。</p>
+<p>平时做交互对话，请求隔三差五来一条。上一轮熬好的锅底放着放着就凉了，缓存保质期一过就得重新写。</p>
+<p>批处理把几百上千条请求打包一起发，大家共用同一段前缀，锅底自然从头热到尾。而且在多数主流提供商那里，批处理模式下的缓存读取价，还要在常规缓存读取价上再砍一半。</p>
+<p>看看官方晒的那笔极限账单：1,000 条客服工单分类。每条共用约 9,210 个 token 的客服政策，后面跟一条约 188 个 token 的独立工单，输出简短 JSON。一共 940 万输入 token，10.9 万输出 token。</p>
+<table>
+<thead>
+<tr>
+<th>调用方式</th>
+<th>输入 &#x2F; 输出单价</th>
+<th>总费用</th>
+<th>相比同步省多少</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>同步无缓存</td>
+<td>2.00 &#x2F; 10.00 美元每百万</td>
+<td>19.89 美元</td>
+<td>基准</td>
+</tr>
+<tr>
+<td>纯批处理无缓存</td>
+<td>1.00 &#x2F; 5.00 美元每百万</td>
+<td>9.94 美元</td>
+<td>50.0%</td>
+</tr>
+<tr>
+<td>批处理加提示词缓存</td>
+<td>0.05 缓存读 + 1.00 输入 &#x2F; 5.00 输出</td>
+<td>1.21 美元</td>
+<td>93.9%</td>
+</tr>
+</tbody></table>
+<p>我顺手验算了基准行：9.4 乘以 2.00 是 18.80 美元，0.109 乘以 10.00 是 1.09 美元。加起来正好 19.89 美元，没差。</p>
+<p>翻原文时还发现一个有意思的细节。12 月 21 日的博客里，这个示例挂的型号是 <code>anthropic/claude-sonnet-5.6</code>，命中率 97.9%。两天后更新的文档摆了完全一样的三个费用数，却标成了 <code>Claude Sonnet 5.5</code>、约 9,200 token 前缀、默认 5 分钟保质期、1 条写入 999 条读取。</p>
+<p>不管归哪个小版本，这笔账能成立的前提只有一个：输入极胖，输出极瘦，几乎全在读同一份政策。</p>
+<h2 id="真实大盘为啥到不了九成"><a href="#真实大盘为啥到不了九成" class="headerlink" title="真实大盘为啥到不了九成"></a>真实大盘为啥到不了九成</h2><p>一旦离开这种「九成八都在抄同一段话」的理想工单，账面立马回到人间。</p>
+<p>看 OpenRouter 近 30 天的大盘（5.174 亿次批处理请求，覆盖 137 个模型）：所有输入 token 里，真正命中缓存的只有 **46.5%**。闭源模型常见在六成到七成四，开源权重靠隐式缓存凑到四成半，DeepSeek 高点到 53%。大盘跟示例里那九成八差着一大截。</p>
+<p>真正拉低总折扣的，其实是另一半账单：输出 token。</p>
+<p>缓存折扣只管输入，不管输出。输出 token 在批处理里顶多吃个五折。跑分类、打标、抽字段，输出几十个 token，省下的钱几乎全是输入缓存贡献的。</p>
+<p>可要是你拿批处理去跑重度推理呢？</p>
+<p>OpenRouter 自己给了一个很扎实的数。2026 年 11 月 9 日到 12 月 8 日，全平台批处理输出了 1,461 亿个 token，其中 581 亿个花在了推理思考上，占比 **39.8%**。</p>
+<p>说白了，配菜和现炒占了大头。锅底就算打一折，结账时总价也降不到一成去。反过来，如果你只有短前缀、又开着长思考，叠加缓存压根救不了大头，能省下的基本也就批处理那层五折。</p>
+<p>别忘了还有平台费。OpenRouter 对底层模型单价不加价，充值时收 5.5% 的标准平台费，企业版是 8%。自带各家密钥走渠道，额度内能免掉这笔钱。直接充值算 ROI，记得把这几个点加回预算表。</p>
+<h2 id="哪些坑会把折扣吃回去"><a href="#哪些坑会把折扣吃回去" class="headerlink" title="哪些坑会把折扣吃回去"></a>哪些坑会把折扣吃回去</h2><p>就算你的活确实是「大前缀、小输出」，官方文档也写了几条专吃折扣的边界。</p>
+<p>头一个坑是并发乱序。批处理里的上千条请求，不会排队一条条老实跑。后台可以同时、乱序执行。你以为第 1 条会先写好缓存，后面 999 条乖乖去读。现实可能是几十条同时冲进去，各自发现缓存是空的，齐刷刷付了一次写入费。</p>
+<p>写入费在部分提供商那里比普通输入更贵。拿 Anthropic 来说，默认 5 分钟保质期的缓存写入是普通输入的 1.25 倍，1 小时保质期是 2.0 倍。你要是不小心把每条工单独有的正文也标进缓存块，等于每条都在花溢价买一次永远没人读的缓存。省钱秒变倒贴。</p>
+<p>还有一类踩坑是前置条件没凑齐。每家都有最低起缓门槛：Sonnet 4 到 4.6 和 OpenAI 是 1,024 token（差不多一页短文档），Opus 4.5 到 4.8 和 Haiku 4.5 要 4,096 token。短提示词压根上不了桌。</p>
+<p>把变动的时间戳塞进系统提示词开头，整段前缀也会直接废掉。想确认到底省没省到钱，得盯每条返回结果里 <code>usage.prompt_tokens_details</code> 下面的 <code>cached_tokens</code> 和 <code>cache_write_tokens</code>。前者大于零，才算真命中。</p>
+<h2 id="别只盯着单价看等待时间"><a href="#别只盯着单价看等待时间" class="headerlink" title="别只盯着单价看等待时间"></a>别只盯着单价看等待时间</h2><p>批处理能打五折，本质上是拿等待时间换钱。近一个月的 231 万个批次里，中位完成时间确实漂亮，只有 7.0 分钟，将近九成在一小时内跑完。</p>
+<p>做工程不能只看中位数，得盯最慢的那一截。</p>
+<p>同样是 1,000 条以上的大批任务，跑在 Google Vertex 上的 Gemini 很稳：103,985 个批次里，九成九 37 分钟收工。换到其他提供商合并看（78,835 个批次），中位 15.5 分钟还挺好看，可最慢的那 1% 要等 <strong>22 小时</strong>。睡前丢进去想早上拿结果，醒来多半还在队列里。</p>
+<p>取消任务也藏着个坑。中途发现提示词写错想紧急叫停，在 OpenAI 之外的其他支持取消的提供商那里，点完取消，OpenRouter 不会把取消前已经跑完的结果返给你。但提供商照样会为那部分已完成的请求扣费。</p>
+<p>另外提一嘴适用范围：用户盯着屏幕等回复的实时对话、音频输出、图片编辑、联网搜索，以及零数据留存业务，都不在 Batch API 能力圈里，动工前先排除。</p>
+<h2 id="上线前先过这四步"><a href="#上线前先过这四步" class="headerlink" title="上线前先过这四步"></a>上线前先过这四步</h2><p>想把哪条离线任务迁过去试水，别急着拿全量预算做承诺。按这几步先过一遍：</p>
+<ol>
+<li>把前缀固定在最前。规则、示例、参考文档放消息最开头，用对应模型的显式缓存标记圈起来（Anthropic 用 <code>cache_control</code>，OpenAI GPT-5.6 及以上用 <code>prompt_cache_breakpoint</code>）。变动内容挪到标记后面。</li>
+<li>先算输出到底有多胖。抽 50 条真实样本跑同步接口，统计平均输入、共享前缀、推理加输出各占多少 token。前缀够长、输出不臃肿，叠加缓存才值当。</li>
+<li>小批预热再查账。先拿小批量跑一趟，盯紧 <code>cache_write_tokens</code> 和 <code>cached_tokens</code> 核实命中率。必要时先发一条同步请求把长前缀预热进缓存，再发大批。</li>
+<li>提前验好输入再提交。对时长敏感的夜间流水线，盯住目标提供商的九成九耗时。提交前做好校验，免得中途写错提示词，落个取消后钱花了却拿不到结果的尴尬。</li>
+</ol>
+<p>批处理叠缓存确实是眼下 API 控本里杠杆很高的一招。它卖的就是一份打包价：只服务不怕等、前缀重、输出短、校验稳的后台任务。</p>
+<p>下次有人拿「省 75%」报预算，你只需反问一句：这批活里，推理输出占几成，最慢那 1% 能等几个小时？算清这两笔，再谈省钱。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>Prompt Caching</tag>
+        <tag>OpenRouter</tag>
+        <tag>Batch API</tag>
+        <tag>API成本优化</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>别把90%通过率当CI门禁，16次翻车一次没拦住</title>
     <url>/2026/12/25/202612252112/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261225-undefined.webp" alt="cover"></p>
@@ -9352,7 +9437,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#110;&#112;&#101;&#x6e;&#103;&#x66;&#101;&#x69;&#x35;&#50;&#49;&#64;&#x67;&#109;&#x61;&#105;&#x6c;&#x2e;&#99;&#111;&#x6d;">&#120;&#x69;&#110;&#112;&#101;&#x6e;&#103;&#x66;&#101;&#x69;&#x35;&#50;&#49;&#64;&#x67;&#109;&#x61;&#105;&#x6c;&#x2e;&#99;&#111;&#x6d;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#110;&#112;&#x65;&#x6e;&#103;&#x66;&#101;&#105;&#53;&#50;&#49;&#x40;&#x67;&#x6d;&#97;&#x69;&#108;&#x2e;&#x63;&#111;&#109;">&#120;&#105;&#110;&#112;&#x65;&#x6e;&#103;&#x66;&#101;&#105;&#53;&#50;&#49;&#x40;&#x67;&#x6d;&#97;&#x69;&#108;&#x2e;&#x63;&#111;&#109;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -12649,10 +12734,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Chrome</tag>
         <tag>ChatGPT</tag>
         <tag>Agent</tag>
         <tag>浏览器</tag>
+        <tag>Chrome</tag>
       </tags>
   </entry>
   <entry>
@@ -44244,9 +44329,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>Agentic Coding</tag>
         <tag>npm</tag>
         <tag>终端调试</tag>
+        <tag>Agentic Coding</tag>
       </tags>
   </entry>
   <entry>
@@ -44367,9 +44452,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
+        <tag>Agentic Coding</tag>
         <tag>Debug</tag>
         <tag>新手开发</tag>
-        <tag>Agentic Coding</tag>
       </tags>
   </entry>
   <entry>
@@ -51255,7 +51340,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#x69;&#x74;&#64;&#x67;&#105;&#x74;&#104;&#x75;&#x62;&#46;&#99;&#111;&#109;">&#x67;&#x69;&#x74;&#64;&#x67;&#105;&#x74;&#104;&#x75;&#x62;&#46;&#99;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#105;&#x74;&#x40;&#x67;&#x69;&#x74;&#x68;&#117;&#98;&#46;&#x63;&#x6f;&#109;">&#x67;&#105;&#x74;&#x40;&#x67;&#x69;&#x74;&#x68;&#117;&#98;&#46;&#x63;&#x6f;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -51949,6 +52034,29 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>Android 使用 Glide 实现圆形和圆角图片</title>
+    <url>/2017/09/24/201709242353/</url>
+    <content><![CDATA[<h2 id="1-实现圆形图片"><a href="#1-实现圆形图片" class="headerlink" title="1.实现圆形图片"></a>1.实现圆形图片</h2><h3 id="1-1自定义圆形处理工具类"><a href="#1-1自定义圆形处理工具类" class="headerlink" title="1.1自定义圆形处理工具类"></a>1.1自定义圆形处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideCircleTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    public GlideCircleTransform(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return circleCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap circleCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        // TODO this could be acquired from the pool too</span><br><span class="line">        Bitmap squared = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(squared, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        float r = size / 2f;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String getId() &#123;</span><br><span class="line">        return getClass().getName();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="1-2用法"><a href="#1-2用法" class="headerlink" title="1.2用法"></a>1.2用法</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                         .load(headpic)</span><br><span class="line">                         .diskCacheStrategy(DiskCacheStrategy.NONE)</span><br><span class="line">                         .transform(new GlideCircleTransform(mContext))</span><br><span class="line">                         .crossFade()</span><br><span class="line">                         .into(ivIcon);</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-实现加载圆角图片"><a href="#2-实现加载圆角图片" class="headerlink" title="2.实现加载圆角图片"></a>2.实现加载圆角图片</h2><h3 id="2-1自定义圆角处理工具类"><a href="#2-1自定义圆角处理工具类" class="headerlink" title="2.1自定义圆角处理工具类"></a>2.1自定义圆角处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.content.res.Resources;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideRoundTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    private static float radius = 0f;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context) &#123;</span><br><span class="line">        this(context, 4);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context, int dp) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">        this.radius = Resources.getSystem().getDisplayMetrics().density * dp;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return roundCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap roundCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(source, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        RectF rectF = new RectF(0f, 0f, source.getWidth(), source.getHeight());</span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override public String getId() &#123;</span><br><span class="line">        return getClass().getName() + Math.round(radius);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="2-1用法示例"><a href="#2-1用法示例" class="headerlink" title="2.1用法示例"></a>2.1用法示例</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                     .load(image_url)</span><br><span class="line">                     .transform(new GlideRoundTransform(mContext))</span><br><span class="line">                     .crossFade()</span><br><span class="line">                     .into(ivCard);</span><br></pre></td></tr></table></figure>
+
+<p>当然圆角的radius可以自己定义，使用重载带radius的构造传入即可</p>
+<p>好了，今天就到这里吧~</p>
+<p>夜深了，晚安咯(￣o￣) . z Z</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Glide</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android EasyPermission 优雅地实现动态权限申请</title>
     <url>/2017/09/24/201709242352/</url>
     <content><![CDATA[<p>Google开源的动态权限适配库，用起来比较简洁和清晰，总体还不错，如果喜欢链式调用的就用 <strong>RxPermission</strong> 或者 <strong>AndPermission</strong> 都是不错的选择。</p>
@@ -52141,29 +52249,6 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>GitHub</tag>
         <tag>EasyPermission</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 使用 Glide 实现圆形和圆角图片</title>
-    <url>/2017/09/24/201709242353/</url>
-    <content><![CDATA[<h2 id="1-实现圆形图片"><a href="#1-实现圆形图片" class="headerlink" title="1.实现圆形图片"></a>1.实现圆形图片</h2><h3 id="1-1自定义圆形处理工具类"><a href="#1-1自定义圆形处理工具类" class="headerlink" title="1.1自定义圆形处理工具类"></a>1.1自定义圆形处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideCircleTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    public GlideCircleTransform(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return circleCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap circleCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        // TODO this could be acquired from the pool too</span><br><span class="line">        Bitmap squared = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(squared, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        float r = size / 2f;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String getId() &#123;</span><br><span class="line">        return getClass().getName();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="1-2用法"><a href="#1-2用法" class="headerlink" title="1.2用法"></a>1.2用法</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                         .load(headpic)</span><br><span class="line">                         .diskCacheStrategy(DiskCacheStrategy.NONE)</span><br><span class="line">                         .transform(new GlideCircleTransform(mContext))</span><br><span class="line">                         .crossFade()</span><br><span class="line">                         .into(ivIcon);</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-实现加载圆角图片"><a href="#2-实现加载圆角图片" class="headerlink" title="2.实现加载圆角图片"></a>2.实现加载圆角图片</h2><h3 id="2-1自定义圆角处理工具类"><a href="#2-1自定义圆角处理工具类" class="headerlink" title="2.1自定义圆角处理工具类"></a>2.1自定义圆角处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.content.res.Resources;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideRoundTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    private static float radius = 0f;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context) &#123;</span><br><span class="line">        this(context, 4);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context, int dp) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">        this.radius = Resources.getSystem().getDisplayMetrics().density * dp;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return roundCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap roundCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(source, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        RectF rectF = new RectF(0f, 0f, source.getWidth(), source.getHeight());</span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override public String getId() &#123;</span><br><span class="line">        return getClass().getName() + Math.round(radius);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="2-1用法示例"><a href="#2-1用法示例" class="headerlink" title="2.1用法示例"></a>2.1用法示例</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                     .load(image_url)</span><br><span class="line">                     .transform(new GlideRoundTransform(mContext))</span><br><span class="line">                     .crossFade()</span><br><span class="line">                     .into(ivCard);</span><br></pre></td></tr></table></figure>
-
-<p>当然圆角的radius可以自己定义，使用重载带radius的构造传入即可</p>
-<p>好了，今天就到这里吧~</p>
-<p>夜深了，晚安咯(￣o￣) . z Z</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Glide</tag>
       </tags>
   </entry>
   <entry>
@@ -52387,9 +52472,9 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Plugin</tag>
         <tag>GitHub</tag>
         <tag>Android Studio</tag>
+        <tag>Plugin</tag>
       </tags>
   </entry>
   <entry>
@@ -53024,6 +53109,24 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
+    <title>android.view.ViewRootImpl$CalledFromWrongThreadException</title>
+    <url>/2017/09/24/201709242420/</url>
+    <content><![CDATA[<p>在使用EventBus时报如下异常：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">E/EventBus: Could not dispatch event: class com.model.EventBusMsg to subscribing class class com.anloq.activity.SettingActivity</span><br><span class="line">                                                           android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views.</span><br><span class="line">                                                               at android.view.ViewRootImpl.checkThread(ViewRootImpl.java:6096)</span><br><span class="line">                                                               at android.view.ViewRootImpl.requestLayout(ViewRootImpl.java:824)</span><br></pre></td></tr></table></figure>
+
+<p>上面大致说的意思是EventBus再设置处理UI时只能在UI线程中，我使用的是 <strong>BACKGROUND</strong></p>
+<p>解决办法：1.改为 <strong>MAIN</strong>；<br>         2.处理UI时加上runOnUiThread即可；</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Exception</tag>
+        <tag>EventBus</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 检测 Activity 或者 Service 是否运行</title>
     <url>/2017/09/24/201709242421/</url>
     <content><![CDATA[<blockquote>
@@ -53071,24 +53174,6 @@ public static boolean isChinaPhoneLegal(String str)
         <tag>GitHub</tag>
         <tag>Android</tag>
         <tag>Alpha</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>android.view.ViewRootImpl$CalledFromWrongThreadException</title>
-    <url>/2017/09/24/201709242420/</url>
-    <content><![CDATA[<p>在使用EventBus时报如下异常：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">E/EventBus: Could not dispatch event: class com.model.EventBusMsg to subscribing class class com.anloq.activity.SettingActivity</span><br><span class="line">                                                           android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views.</span><br><span class="line">                                                               at android.view.ViewRootImpl.checkThread(ViewRootImpl.java:6096)</span><br><span class="line">                                                               at android.view.ViewRootImpl.requestLayout(ViewRootImpl.java:824)</span><br></pre></td></tr></table></figure>
-
-<p>上面大致说的意思是EventBus再设置处理UI时只能在UI线程中，我使用的是 <strong>BACKGROUND</strong></p>
-<p>解决办法：1.改为 <strong>MAIN</strong>；<br>         2.处理UI时加上runOnUiThread即可；</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Exception</tag>
-        <tag>EventBus</tag>
       </tags>
   </entry>
   <entry>
@@ -53167,6 +53252,49 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
+    <title>Android 加载 GIF 图片的两种方式</title>
+    <url>/2017/09/24/201709242427/</url>
+    <content><![CDATA[<p>##方式一：使用第三开源框架直接在布局文件中加载gif</p>
+<p>###1.在工程的build.gradle中添加如下</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">buildscript &#123;</span><br><span class="line">        repositories &#123;</span><br><span class="line">            mavenCentral()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">    allprojects &#123;</span><br><span class="line">        repositories &#123;</span><br><span class="line">            mavenCentral()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<p>###2.在app的build.gradle中添加依赖</p>
+<p><code>compile &#39;pl.droidsonroids.gif:android-gif-drawable:1.2.1&#39;</code></p>
+<p>###3.布局文件中就可以直接写你需要加载的gif图片即可</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;pl.droidsonroids.gif.GifImageView</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:src=&quot;@drawable/gif2&quot; /&gt;</span><br></pre></td></tr></table></figure>
+
+<p>##方式二：使用Glide加载gif</p>
+<p>这种方式就比较简单了，直接看代码↓</p>
+<p>###1.添加Glide图片加载框架依赖</p>
+<p><code>compile &#39;com.github.bumptech.glide:glide:3.7.0&#39;</code></p>
+<p>###2.布局文件中写一个普通的Imageview</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;ImageView</span><br><span class="line">        android:id=&quot;@+id/ivGif&quot;</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot; /&gt;</span><br></pre></td></tr></table></figure>
+
+<p>###3.代码中直接加载本地的gif图片到Imageview上即可</p>
+<pre><code>Glide.with(MainActivity.this).load(R.drawable.gif1)
+                        .diskCacheStrategy(DiskCacheStrategy.ALL).into(ivGif);```
+
+以上就是加载gif图片的两种方式，我写的都是加载本地的gif，加载网络的gif图片应该也差不多一样，自己尝试吧...
+
+代码比较简单，为了照顾初学者，需要的同学 ![戳这里](https://github.com/xinpengfei520/Android-GIF-Loader.git) 下载
+
+Thanks all.
+
+2017.5.30日  农历：五月初五 端午节
+
+最后祝大家端午节快乐！！！大家记得吃粽子哦 ：)
+</code></pre>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android</tag>
+        <tag>GIF</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>《Android源码设计模式》学习笔记之 ImageLoader</title>
     <url>/2017/09/24/201709242428/</url>
     <content><![CDATA[<blockquote>
@@ -53213,49 +53341,6 @@ public static boolean isChinaPhoneLegal(String str)
       <tags>
         <tag>GitHub</tag>
         <tag>ImageLoader</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 加载 GIF 图片的两种方式</title>
-    <url>/2017/09/24/201709242427/</url>
-    <content><![CDATA[<p>##方式一：使用第三开源框架直接在布局文件中加载gif</p>
-<p>###1.在工程的build.gradle中添加如下</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">buildscript &#123;</span><br><span class="line">        repositories &#123;</span><br><span class="line">            mavenCentral()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">    allprojects &#123;</span><br><span class="line">        repositories &#123;</span><br><span class="line">            mavenCentral()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<p>###2.在app的build.gradle中添加依赖</p>
-<p><code>compile &#39;pl.droidsonroids.gif:android-gif-drawable:1.2.1&#39;</code></p>
-<p>###3.布局文件中就可以直接写你需要加载的gif图片即可</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;pl.droidsonroids.gif.GifImageView</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:src=&quot;@drawable/gif2&quot; /&gt;</span><br></pre></td></tr></table></figure>
-
-<p>##方式二：使用Glide加载gif</p>
-<p>这种方式就比较简单了，直接看代码↓</p>
-<p>###1.添加Glide图片加载框架依赖</p>
-<p><code>compile &#39;com.github.bumptech.glide:glide:3.7.0&#39;</code></p>
-<p>###2.布局文件中写一个普通的Imageview</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;ImageView</span><br><span class="line">        android:id=&quot;@+id/ivGif&quot;</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot; /&gt;</span><br></pre></td></tr></table></figure>
-
-<p>###3.代码中直接加载本地的gif图片到Imageview上即可</p>
-<pre><code>Glide.with(MainActivity.this).load(R.drawable.gif1)
-                        .diskCacheStrategy(DiskCacheStrategy.ALL).into(ivGif);```
-
-以上就是加载gif图片的两种方式，我写的都是加载本地的gif，加载网络的gif图片应该也差不多一样，自己尝试吧...
-
-代码比较简单，为了照顾初学者，需要的同学 ![戳这里](https://github.com/xinpengfei520/Android-GIF-Loader.git) 下载
-
-Thanks all.
-
-2017.5.30日  农历：五月初五 端午节
-
-最后祝大家端午节快乐！！！大家记得吃粽子哦 ：)
-</code></pre>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android</tag>
-        <tag>GIF</tag>
       </tags>
   </entry>
   <entry>
@@ -55011,8 +55096,8 @@ Thanks all.
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Chrome</tag>
         <tag>Plugin</tag>
+        <tag>Chrome</tag>
       </tags>
   </entry>
 </search>

@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css?v=d08ae4b7">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="OpenRouter复盘批处理叠提示词缓存可省约60%至75%，但近30天仅46.5%输入命中缓存，39.8%输出花在推理上且不吃缓存折扣。本文拆解真实账本与乱序写入等工程边界。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="OpenRouter说批处理省75%，你别按这个做预算">
+<meta property="og:url" content="https://www.vance.xin/2026/12/26/202612260952/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="OpenRouter复盘批处理叠提示词缓存可省约60%至75%，但近30天仅46.5%输入命中缓存，39.8%输出花在推理上且不吃缓存折扣。本文拆解真实账本与乱序写入等工程边界。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261226-202612260952.webp">
+<meta property="article:published_time" content="2026-12-26T09:52:00.000Z">
+<meta property="article:modified_time" content="2026-12-26T01:53:57.816Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="Prompt Caching">
+<meta property="article:tag" content="OpenRouter">
+<meta property="article:tag" content="Batch API">
+<meta property="article:tag" content="API成本优化">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261226-202612260952.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/26/202612260952/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/26/202612260952/","path":"2026/12/26/202612260952/","title":"OpenRouter说批处理省75%，你别按这个做预算"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>OpenRouter说批处理省75%，你别按这个做预算 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "OpenRouter说批处理省75%，你别按这个做预算",
+  "url": "https://www.vance.xin/2026/12/26/202612260952/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/26/202612260952/",
+  "datePublished": "2026-12-26T09:52:00.000Z",
+  "dateModified": "2026-12-26T01:53:57.816Z",
+  "description": "OpenRouter复盘批处理叠提示词缓存可省约60%至75%，但近30天仅46.5%输入命中缓存，39.8%输出花在推理上且不吃缓存折扣。本文拆解真实账本与乱序写入等工程边界。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E6%8A%98%E6%89%A3%E8%83%BD%E5%8F%A0%E5%88%B0%E8%BF%99%E4%B9%88%E7%8B%A0"><span class="nav-text">为什么折扣能叠到这么狠</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%9C%9F%E5%AE%9E%E5%A4%A7%E7%9B%98%E4%B8%BA%E5%95%A5%E5%88%B0%E4%B8%8D%E4%BA%86%E4%B9%9D%E6%88%90"><span class="nav-text">真实大盘为啥到不了九成</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%93%AA%E4%BA%9B%E5%9D%91%E4%BC%9A%E6%8A%8A%E6%8A%98%E6%89%A3%E5%90%83%E5%9B%9E%E5%8E%BB"><span class="nav-text">哪些坑会把折扣吃回去</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%88%AB%E5%8F%AA%E7%9B%AF%E7%9D%80%E5%8D%95%E4%BB%B7%E7%9C%8B%E7%AD%89%E5%BE%85%E6%97%B6%E9%97%B4"><span class="nav-text">别只盯着单价看等待时间</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%8A%E7%BA%BF%E5%89%8D%E5%85%88%E8%BF%87%E8%BF%99%E5%9B%9B%E6%AD%A5"><span class="nav-text">上线前先过这四步</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">763</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1181</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/26/202612260952/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="OpenRouter说批处理省75%，你别按这个做预算 | 飞飞的AI实验室">
+      <meta itemprop="description" content="OpenRouter复盘批处理叠提示词缓存可省约60%至75%，但近30天仅46.5%输入命中缓存，39.8%输出花在推理上且不吃缓存折扣。本文拆解真实账本与乱序写入等工程边界。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          OpenRouter说批处理省75%，你别按这个做预算
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-26 09:52:00 / 修改时间：01:53:57" itemprop="dateCreated datePublished" datetime="2026-12-26T09:52:00+00:00">2026-12-26</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.1k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">OpenRouter复盘批处理叠提示词缓存可省约60%至75%，但近30天仅46.5%输入命中缓存，39.8%输出花在推理上且不吃缓存折扣。本文拆解真实账本与乱序写入等工程边界。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261226-202612260952.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>这几天看 OpenRouter 晒批处理账单，很多人转来转去就剩一句话：批处理加缓存能省 75%。工单分类示例甚至从 19.89 美元压到了 1.21 美元。</p>
+<p>你要是真按这个数去做预算，月底对账大概率会肉疼。</p>
+<p>OpenRouter 近 30 天的真实大盘是这样的：46.5% 的批处理输入 token 命中了缓存。叠加输出后，头部计费模型的总花费确实比未缓存同步低了 60% 左右。最高能到 75%，可那是缓存重度任务才够得着的线。</p>
+<p>我还没把 OpenRouter 这套 Batch API 接进自己的项目跑过。这笔账是我把 12 月 21 日的工程博客和 12 月 23 日更新的官方文档对着翻了一遍，亲手复算出来的。</p>
+<p>省钱是真的。哪些钱省得下来、哪些坑会把折扣吃回去，咱们拆开算。</p>
+<h2 id="为什么折扣能叠到这么狠"><a href="#为什么折扣能叠到这么狠" class="headerlink" title="为什么折扣能叠到这么狠"></a>为什么折扣能叠到这么狠</h2><p>多数团队用批处理，只把它当一张固定的五折券。不着急等结果的任务打包扔后台，换个 24 小时内交差，单价砍一半完事。</p>
+<p>OpenRouter 这次想说的是：批处理和提示词缓存叠在一起，走的是乘法。</p>
+<p>打个比方，这就像错峰吃半价自助，顺带自己提前备好了锅底。批处理负责错峰备菜，输入输出统一先打五折。提示词缓存负责复用同一锅底，只要每条请求开头那段说明、规则或资料一模一样，提供商就不用每次重煮，只收一点保温费。</p>
+<p>平时做交互对话，请求隔三差五来一条。上一轮熬好的锅底放着放着就凉了，缓存保质期一过就得重新写。</p>
+<p>批处理把几百上千条请求打包一起发，大家共用同一段前缀，锅底自然从头热到尾。而且在多数主流提供商那里，批处理模式下的缓存读取价，还要在常规缓存读取价上再砍一半。</p>
+<p>看看官方晒的那笔极限账单：1,000 条客服工单分类。每条共用约 9,210 个 token 的客服政策，后面跟一条约 188 个 token 的独立工单，输出简短 JSON。一共 940 万输入 token，10.9 万输出 token。</p>
+<table>
+<thead>
+<tr>
+<th>调用方式</th>
+<th>输入 &#x2F; 输出单价</th>
+<th>总费用</th>
+<th>相比同步省多少</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>同步无缓存</td>
+<td>2.00 &#x2F; 10.00 美元每百万</td>
+<td>19.89 美元</td>
+<td>基准</td>
+</tr>
+<tr>
+<td>纯批处理无缓存</td>
+<td>1.00 &#x2F; 5.00 美元每百万</td>
+<td>9.94 美元</td>
+<td>50.0%</td>
+</tr>
+<tr>
+<td>批处理加提示词缓存</td>
+<td>0.05 缓存读 + 1.00 输入 &#x2F; 5.00 输出</td>
+<td>1.21 美元</td>
+<td>93.9%</td>
+</tr>
+</tbody></table>
+<p>我顺手验算了基准行：9.4 乘以 2.00 是 18.80 美元，0.109 乘以 10.00 是 1.09 美元。加起来正好 19.89 美元，没差。</p>
+<p>翻原文时还发现一个有意思的细节。12 月 21 日的博客里，这个示例挂的型号是 <code>anthropic/claude-sonnet-5.6</code>，命中率 97.9%。两天后更新的文档摆了完全一样的三个费用数，却标成了 <code>Claude Sonnet 5.5</code>、约 9,200 token 前缀、默认 5 分钟保质期、1 条写入 999 条读取。</p>
+<p>不管归哪个小版本，这笔账能成立的前提只有一个：输入极胖，输出极瘦，几乎全在读同一份政策。</p>
+<h2 id="真实大盘为啥到不了九成"><a href="#真实大盘为啥到不了九成" class="headerlink" title="真实大盘为啥到不了九成"></a>真实大盘为啥到不了九成</h2><p>一旦离开这种「九成八都在抄同一段话」的理想工单，账面立马回到人间。</p>
+<p>看 OpenRouter 近 30 天的大盘（5.174 亿次批处理请求，覆盖 137 个模型）：所有输入 token 里，真正命中缓存的只有 **46.5%**。闭源模型常见在六成到七成四，开源权重靠隐式缓存凑到四成半，DeepSeek 高点到 53%。大盘跟示例里那九成八差着一大截。</p>
+<p>真正拉低总折扣的，其实是另一半账单：输出 token。</p>
+<p>缓存折扣只管输入，不管输出。输出 token 在批处理里顶多吃个五折。跑分类、打标、抽字段，输出几十个 token，省下的钱几乎全是输入缓存贡献的。</p>
+<p>可要是你拿批处理去跑重度推理呢？</p>
+<p>OpenRouter 自己给了一个很扎实的数。2026 年 11 月 9 日到 12 月 8 日，全平台批处理输出了 1,461 亿个 token，其中 581 亿个花在了推理思考上，占比 **39.8%**。</p>
+<p>说白了，配菜和现炒占了大头。锅底就算打一折，结账时总价也降不到一成去。反过来，如果你只有短前缀、又开着长思考，叠加缓存压根救不了大头，能省下的基本也就批处理那层五折。</p>
+<p>别忘了还有平台费。OpenRouter 对底层模型单价不加价，充值时收 5.5% 的标准平台费，企业版是 8%。自带各家密钥走渠道，额度内能免掉这笔钱。直接充值算 ROI，记得把这几个点加回预算表。</p>
+<h2 id="哪些坑会把折扣吃回去"><a href="#哪些坑会把折扣吃回去" class="headerlink" title="哪些坑会把折扣吃回去"></a>哪些坑会把折扣吃回去</h2><p>就算你的活确实是「大前缀、小输出」，官方文档也写了几条专吃折扣的边界。</p>
+<p>头一个坑是并发乱序。批处理里的上千条请求，不会排队一条条老实跑。后台可以同时、乱序执行。你以为第 1 条会先写好缓存，后面 999 条乖乖去读。现实可能是几十条同时冲进去，各自发现缓存是空的，齐刷刷付了一次写入费。</p>
+<p>写入费在部分提供商那里比普通输入更贵。拿 Anthropic 来说，默认 5 分钟保质期的缓存写入是普通输入的 1.25 倍，1 小时保质期是 2.0 倍。你要是不小心把每条工单独有的正文也标进缓存块，等于每条都在花溢价买一次永远没人读的缓存。省钱秒变倒贴。</p>
+<p>还有一类踩坑是前置条件没凑齐。每家都有最低起缓门槛：Sonnet 4 到 4.6 和 OpenAI 是 1,024 token（差不多一页短文档），Opus 4.5 到 4.8 和 Haiku 4.5 要 4,096 token。短提示词压根上不了桌。</p>
+<p>把变动的时间戳塞进系统提示词开头，整段前缀也会直接废掉。想确认到底省没省到钱，得盯每条返回结果里 <code>usage.prompt_tokens_details</code> 下面的 <code>cached_tokens</code> 和 <code>cache_write_tokens</code>。前者大于零，才算真命中。</p>
+<h2 id="别只盯着单价看等待时间"><a href="#别只盯着单价看等待时间" class="headerlink" title="别只盯着单价看等待时间"></a>别只盯着单价看等待时间</h2><p>批处理能打五折，本质上是拿等待时间换钱。近一个月的 231 万个批次里，中位完成时间确实漂亮，只有 7.0 分钟，将近九成在一小时内跑完。</p>
+<p>做工程不能只看中位数，得盯最慢的那一截。</p>
+<p>同样是 1,000 条以上的大批任务，跑在 Google Vertex 上的 Gemini 很稳：103,985 个批次里，九成九 37 分钟收工。换到其他提供商合并看（78,835 个批次），中位 15.5 分钟还挺好看，可最慢的那 1% 要等 <strong>22 小时</strong>。睡前丢进去想早上拿结果，醒来多半还在队列里。</p>
+<p>取消任务也藏着个坑。中途发现提示词写错想紧急叫停，在 OpenAI 之外的其他支持取消的提供商那里，点完取消，OpenRouter 不会把取消前已经跑完的结果返给你。但提供商照样会为那部分已完成的请求扣费。</p>
+<p>另外提一嘴适用范围：用户盯着屏幕等回复的实时对话、音频输出、图片编辑、联网搜索，以及零数据留存业务，都不在 Batch API 能力圈里，动工前先排除。</p>
+<h2 id="上线前先过这四步"><a href="#上线前先过这四步" class="headerlink" title="上线前先过这四步"></a>上线前先过这四步</h2><p>想把哪条离线任务迁过去试水，别急着拿全量预算做承诺。按这几步先过一遍：</p>
+<ol>
+<li>把前缀固定在最前。规则、示例、参考文档放消息最开头，用对应模型的显式缓存标记圈起来（Anthropic 用 <code>cache_control</code>，OpenAI GPT-5.6 及以上用 <code>prompt_cache_breakpoint</code>）。变动内容挪到标记后面。</li>
+<li>先算输出到底有多胖。抽 50 条真实样本跑同步接口，统计平均输入、共享前缀、推理加输出各占多少 token。前缀够长、输出不臃肿，叠加缓存才值当。</li>
+<li>小批预热再查账。先拿小批量跑一趟，盯紧 <code>cache_write_tokens</code> 和 <code>cached_tokens</code> 核实命中率。必要时先发一条同步请求把长前缀预热进缓存，再发大批。</li>
+<li>提前验好输入再提交。对时长敏感的夜间流水线，盯住目标提供商的九成九耗时。提交前做好校验，免得中途写错提示词，落个取消后钱花了却拿不到结果的尴尬。</li>
+</ol>
+<p>批处理叠缓存确实是眼下 API 控本里杠杆很高的一招。它卖的就是一份打包价：只服务不怕等、前缀重、输出短、校验稳的后台任务。</p>
+<p>下次有人拿「省 75%」报预算，你只需反问一句：这批活里，推理输出占几成，最慢那 1% 能等几个小时？算清这两笔，再谈省钱。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Prompt-Caching/" rel="tag"># Prompt Caching</a>
+              <a href="/tags/OpenRouter/" rel="tag"># OpenRouter</a>
+              <a href="/tags/Batch-API/" rel="tag"># Batch API</a>
+              <a href="/tags/API%E6%88%90%E6%9C%AC%E4%BC%98%E5%8C%96/" rel="tag"># API成本优化</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/25/202612252112/" rel="prev" title="别把90%通过率当CI门禁，16次翻车一次没拦住">
+                  <i class="fa fa-angle-left"></i> 别把90%通过率当CI门禁，16次翻车一次没拦住
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.4m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">36:26</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

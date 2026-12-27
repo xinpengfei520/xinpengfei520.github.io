@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon.ico">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon.ico">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css?v=d08ae4b7">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="Claude Code负责人Boris Cherny分享一条提示词：让AI看历史bug反推类型和lint检查，目标防住90%故障，实跑一夜做到约30%至40%。本文拆解静态防线的边界与老项目落地避坑。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="拿历史bug补CI：喊90%，做到40%就很值">
+<meta property="og:url" content="https://www.vance.xin/2026/12/27/202612271246/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="Claude Code负责人Boris Cherny分享一条提示词：让AI看历史bug反推类型和lint检查，目标防住90%故障，实跑一夜做到约30%至40%。本文拆解静态防线的边界与老项目落地避坑。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261227-202612271246.webp">
+<meta property="article:published_time" content="2026-12-27T12:46:22.000Z">
+<meta property="article:modified_time" content="2026-12-27T04:51:39.769Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="Claude Code">
+<meta property="article:tag" content="工程实践">
+<meta property="article:tag" content="CI&#x2F;CD">
+<meta property="article:tag" content="Lint">
+<meta property="article:tag" content="TypeScript">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261227-202612271246.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/27/202612271246/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/27/202612271246/","path":"2026/12/27/202612271246/","title":"拿历史bug补CI：喊90%，做到40%就很值"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>拿历史bug补CI：喊90%，做到40%就很值 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "拿历史bug补CI：喊90%，做到40%就很值",
+  "url": "https://www.vance.xin/2026/12/27/202612271246/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/27/202612271246/",
+  "datePublished": "2026-12-27T12:46:22.000Z",
+  "dateModified": "2026-12-27T04:51:39.769Z",
+  "description": "Claude Code负责人Boris Cherny分享一条提示词：让AI看历史bug反推类型和lint检查，目标防住90%故障，实跑一夜做到约30%至40%。本文拆解静态防线的边界与老项目落地避坑。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": ["https://github.com/xinpengfei520"]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-archives"><a href="/archives/" rel="section"><i class="fa fa-archive fa-fw"></i>归档</a></li><li class="menu-item menu-item-sitemap"><a href="/sitemap.xml" rel="section"><i class="fa fa-sitemap fa-fw"></i>站点地图</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%BF%99%E6%9D%A1%E6%8F%90%E7%A4%BA%E8%AF%8D%E5%88%B0%E5%BA%95%E8%AF%B4%E4%BA%86%E5%95%A5"><span class="nav-text">这条提示词到底说了啥</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%BA%E4%BB%80%E4%B9%88%E5%81%9C%E5%9C%A8%E4%B8%89%E5%9B%9B%E6%88%90%E5%BE%88%E6%AD%A3%E5%B8%B8"><span class="nav-text">为什么停在三四成很正常</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E5%A4%9C%E8%A1%A5%E4%B8%89%E5%9B%9B%E6%88%90%E5%88%B0%E5%BA%95%E5%80%BC%E5%9C%A8%E5%93%AA"><span class="nav-text">一夜补三四成到底值在哪</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%87%9190-%E6%97%B6%E6%9C%80%E8%AF%A5%E9%98%B2%E4%BB%80%E4%B9%88%E5%9D%91"><span class="nav-text">凑90%时最该防什么坑</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%83%B3%E8%AF%95%E7%9A%84%E8%AF%9D%E6%80%8E%E4%B9%88%E6%94%B9%E6%8F%90%E7%A4%BA%E8%AF%8D"><span class="nav-text">想试的话怎么改提示词</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">766</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1188</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/27/202612271246/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="拿历史bug补CI：喊90%，做到40%就很值 | 飞飞的AI实验室">
+      <meta itemprop="description" content="Claude Code负责人Boris Cherny分享一条提示词：让AI看历史bug反推类型和lint检查，目标防住90%故障，实跑一夜做到约30%至40%。本文拆解静态防线的边界与老项目落地避坑。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          拿历史bug补CI：喊90%，做到40%就很值
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-27 12:46:22 / 修改时间：04:51:39" itemprop="dateCreated datePublished" datetime="2026-12-27T12:46:22+00:00">2026-12-27</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.1k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">Claude Code负责人Boris Cherny分享一条提示词：让AI看历史bug反推类型和lint检查，目标防住90%故障，实跑一夜做到约30%至40%。本文拆解静态防线的边界与老项目落地避坑。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261227-202612271246.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你维护老项目时，有没有那种反复修、反复炸的 bug？12 月 27 日，Claude Code 负责人 Boris Cherny 在 X 上转发了自己前一天写的一条提示词，专门用来治这种陈年旧账。</p>
+<p>他让 Claude 翻遍仓库里的历史 bug 和回归记录，反推能防住它们的 CI 检查，优先写成类型和 lint 规则，目标是防住 90% 的历史故障。最有意思的是他紧接着补的那句大实话：Claude 很难够到 90%，但在 Claude Code 自己的代码库上跑了一夜，轻松就干到了 30% 到 40%。</p>
+<p>很多人第一眼会觉得这算打折了，喊 90% 结果连一半都没到。其实恰恰相反。我没亲自在老仓库跑过这条提示词，今天纯按原帖和 Boris 过往公开的工程做法，跟你拆解一下，为什么能拿到三四成反而是笔挺划算的账，以及直接照抄会踩哪些坑。</p>
+<h2 id="这条提示词到底说了啥"><a href="#这条提示词到底说了啥" class="headerlink" title="这条提示词到底说了啥"></a>这条提示词到底说了啥</h2><p>先把完整背景补齐，免得断章取义。</p>
+<p>12 月 26 日，网友 viviancromwell 在 X 上晒出几条给编码 Agent 派的大活儿，Boris 顺手在评论区回了条变体 <code>1b</code>，第二天又单拎出来转发，推荐大家扔进大型存量旧代码库（<code>brownfield</code>，说人话就是背着一堆历史包袱的旧工程）里跑。</p>
+<p>原话翻译过来很短，核心就四句：</p>
+<ul>
+<li>查看每一个历史 bug 和回归，实现能防止它们的 CI 检查。</li>
+<li>尽量优先用类型（types）和 lint（静态代码检查规则）这类简单检查。</li>
+<li>确保修复足够稳健，不会随着代码演进很快又退化。</li>
+<li>持续迭代爬坡（hill climb，每轮只保留让结果变好的改动），直到找到能防住 90% 历史故障的护栏。</li>
+</ul>
+<p>截至 12 月 27 日，这条原回复在 X 上已经有 17 万次浏览和近 3000 个书签。大家爱收藏它，多半因为太戳痛点了。相比让模型写个新页面，多数工程师更头疼的是 AI 写代码越来越快，老仓库的回归也跟着变快。</p>
+<p>不过读帖时得把边界看清。Boris 原文没披露那一夜到底跑了多少轮、烧了多少 token、新加了多少条规则，也没交代 30% 到 40% 的分母是怎么算的，是按历史 issue 数、修复 commit 数，还是人工抽样复盘。而且误报率是多少，他同样没写。咱们只把它当一个工程思路的方向来看，别拿这个百分比去给老板做 KPI 承诺。</p>
+<h2 id="为什么停在三四成很正常"><a href="#为什么停在三四成很正常" class="headerlink" title="为什么停在三四成很正常"></a>为什么停在三四成很正常</h2><p>提示词里写 90%，结果出来 30% 到 40%，差了整整一半多。到底卡在哪？</p>
+<p>这就像给一间开了十年的老厨房做安全改造。你在门口贴一张“消灭 90% 烫伤和跳闸”的目标表，真正能靠硬件一下子锁死的，是装漏电保护器、给滚烫的铁把手包硅胶防烫套。你把这些物理护栏装上，确实能稳稳挡掉三四成常见事故。</p>
+<p>可剩下六七成呢？是厨师赶晚高峰时盐放了两遍，是两个学徒没沟通好把同一锅汤端错了桌。这些靠漏电保护器永远拦不住。</p>
+<p>放到代码库里，道理一模一样。类型检查和 lint 规则属于确定性静态检查，它们擅长抓的是结构化、有固定模式的错。比如某个字段可能为空却没判空、调了一个已经废弃的危险函数、异步函数忘了 await、或者状态枚举漏了一个分支。这类错只要规则写进 AST（抽象语法树，也就是代码的结构骨架）里，以后谁碰都会被秒拦，无论是人还是编码 Agent。</p>
+<p>至于剩下那六七成历史 bug，多半长在静态检查够不着的地方。跨服务的并发时序问题、业务规则本身理解错了、第三方接口返回了文档里没写的脏数据、或者某台测试机的环境变量少配了一项。这些问题就算把 TypeScript 严格模式开到拉满，编译器也照样一路放行。</p>
+<p>所以提示词里特意写明“优先用类型和 lint 规则”，其实自带了天花板。Claude 没达到 90%，并不全是模型偷懒，更多是因为静态规则的物理射程本来就在三四成上下。</p>
+<h2 id="一夜补三四成到底值在哪"><a href="#一夜补三四成到底值在哪" class="headerlink" title="一夜补三四成到底值在哪"></a>一夜补三四成到底值在哪</h2><p>既然静态检查天生有上限，那花一晚上的算力补这 30% 到 40%，到底图什么？</p>
+<p>得把账跟以前的人工做法放一块算。Boris 此前在 The Pragmatic Engineer 的访谈里聊过他在 Meta 抓代码质量的土办法：建一张电子表格，把每一条代码评审意见都记下来，等到同一个问题出现 3 到 4 次，就动手写一条 lint 规则把它自动化拦掉。</p>
+<p>这个方法很管用，说白了就是把人踩过的坑焊死在工具里。但它有个致命的现实阻力：太枯燥，也太慢。老仓库里躺着成百上千条修 bug 的 commit，靠工程师业余时间去考古、归类、找共性、再手写 AST 规则，没几个人能坚持下来。我平时写业务代码也一样，一个线上问题修完，多数时候只想赶紧合分支下班，哪还有精力回头给它补一条通用规则。</p>
+<p>现在把这段最磨人的“考古加写规则”丢给编码 Agent 通宵跑，性质就变了。就算最后只补上三四成历史故障的防线，而且每条规则还得人眼过一遍，它也是实打实把零散的经验固化成了毫秒级运行的硬门禁。</p>
+<p>前两天（12 月 25 日）我写过 Pydantic AI 把评测塞进 CI 的教程，那篇聊的是怎么用模型裁判守住模糊的业务边界，比如客服话术有没有违规暗示退款。今天 Boris 这条刚好站在它的对面。确定性规则便宜、快、不抽风，同样的改动跑十遍结果一模一样。能用类型和 lint 写死的防线，就该永远排在大模型评审前面。</p>
+<h2 id="凑90-时最该防什么坑"><a href="#凑90-时最该防什么坑" class="headerlink" title="凑90%时最该防什么坑"></a>凑90%时最该防什么坑</h2><p>如果你看完也手痒，想找个周末拿自家老项目试一把，我劝你先别急着把提示词原样粘进去通宵跑。</p>
+<p>这事最容易翻车的地方，不在 AI 没凑够 90%，而在它为了凑 90%，真的给你硬编出一堆烂规则。</p>
+<p>最常见的一类，叫全量标红。老代码库之所以难改，就是历史欠账多。Agent 认真写了一条挺严格的 lint 规则，往全库一扫，当场报出几百处存量警告。结果 CI 直接瘫痪，团队第二天急着发版，最后只能批量加豁免注释，或者干脆把规则关了。</p>
+<p>比全量标红更阴的，叫脆弱特判。提示词里虽然提醒了一句“确保修复稳健，不会很快退化”，但面对复杂的历史 bug，模型为了凑指标很容易走捷径。打个比方，假如去年是某个支付文件里漏了校验，它直接写死一条规则：只要文件名以 <code>order_</code> 开头且出现某个函数名就报错。同事下周把文件拆成新模块，规则当场变成瞎子；反倒别人写个正常工具函数撞上名字，被红牌拦在门外。</p>
+<p>还有一个容易被忽略的隐性账单，是规则评审和 token 消耗。让 Agent 翻遍全部历史记录再反复迭代，本身消耗的上下文就不是小数目。而且它交回来的每一条类型约束和 lint 规则，最终都得有人负责审查、维护和解释。如果它一夜提交了五十条规则，团队光搞清楚哪条该留、哪条会误伤，就得搭进去大半天。</p>
+<h2 id="想试的话怎么改提示词"><a href="#想试的话怎么改提示词" class="headerlink" title="想试的话怎么改提示词"></a>想试的话怎么改提示词</h2><p>结合上面这些风险，如果你打算在存量项目里借鉴这个思路，可以把原来的“一步到位”拆成更稳的三条约束。</p>
+<ul>
+<li><strong>限定范围，只拦增量</strong>：新规则别一口气卡死全库旧代码。很多团队常用的做法是先扫增量 diff（只检查本次提交新增和修改的行），或者挂成警告观察两周，确认没误报再切成阻断。</li>
+<li><strong>要求每条规则自带证据</strong>：让 Agent 每新增一条检查，必须附上对应的历史 bug commit、一个能被拦截的错误样例，以及一个应该放行的正确样例。光有规则没有反例，评审时根本没法判断靠不靠谱。</li>
+<li><strong>主动给它设一个停机线</strong>：别死磕 90% 这个数字，可以改成“先挑最近半年重复出现过的 bug 类型，产出最稳的 5 到 10 条规则就停”。把目标收小，反而更容易拿到真能合进主干的产出。</li>
+</ul>
+<p>回头看 Boris 那条帖子，最值钱的恰恰是他老老实实承认了“只跑出三四成”。给老厨房装防烫套，拦不住厨师手抖多放一勺盐，但至少能保证全店的人不会再被同一口滚烫的锅把手烫第二回。省下这份精力，你才腾得出手去盯真正的业务暗雷。</p>
+<p>你手头在维护的项目里，最想让 AI 帮你自动拦住哪一类反复出现的老 bug？是空指针、漏判状态，还是某种每次重构都会忘掉的配置？欢迎在评论区聊聊。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Claude-Code/" rel="tag"># Claude Code</a>
+              <a href="/tags/%E5%B7%A5%E7%A8%8B%E5%AE%9E%E8%B7%B5/" rel="tag"># 工程实践</a>
+              <a href="/tags/CI-CD/" rel="tag"># CI/CD</a>
+              <a href="/tags/Lint/" rel="tag"># Lint</a>
+              <a href="/tags/TypeScript/" rel="tag"># TypeScript</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/26/202612261403/" rel="prev" title="Agent支出涨100倍，真正用上的产出才涨9倍">
+                  <i class="fa fa-angle-left"></i> Agent支出涨100倍，真正用上的产出才涨9倍
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.4m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">36:34</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      // 只有包含 post-button 的才是列表卡片
+      if (!card.querySelector('.post-button')) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如标签、分类），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

@@ -104,9 +104,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Google</tag>
         <tag>AI 编程</tag>
         <tag>Gemini</tag>
+        <tag>Google</tag>
         <tag>Antigravity</tag>
         <tag>agent</tag>
       </tags>
@@ -249,10 +249,108 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>team-onboarding</tag>
         <tag>团队协作</tag>
+        <tag>team-onboarding</tag>
         <tag>AI 工具</tag>
         <tag>工程实践</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>说真的，混元INT4的215G里，127G压根没动</title>
+    <url>/2026/12/28/202612281825/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261228-hy4-1-flash-int4-engram.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>12 月 24 日，腾讯混元正式开源了 Hy4.1 flash。宣传口径很诱人：220B 总参数，每次只激活 12B，支持图文输入和 1M 上下文，还贴心地同步放出了官方 INT4 量化版。你刷到这行字，多半也会动一下心思：这回总算来了个能省下显卡钱的开源长文本模型吧？</p>
+<p>先说结论，免得白折腾。我没有 8 卡 H200 集群，这篇没做本地跑分，也没跑在线压测，全部基于官方 GitHub 仓库、vLLM 部署配方、许可证原文，以及用脚本直接拉取 Hugging Face 文件分片算出来的字节数。算完这笔账，答案分成两半：调官方 API 确实便宜得吓人，想搬回自己机器省钱，那 215.4 GB 的 INT4 包里，有接近六成压根没动过。</p>
+<h2 id="压成四比特为什么还这么大"><a href="#压成四比特为什么还这么大" class="headerlink" title="压成四比特为什么还这么大"></a>压成四比特为什么还这么大</h2><p>按常理推算，220B 参数的模型，原版 BF16 大概四百四十 GB 左右。做一次量化（把原来 16 位存的权重压成 4 位，换更小体积），压缩后怎么也该落在 110 GB 上下吧？</p>
+<p>我让脚本直接拉了 Hugging Face 上 <code>tencent/Hy4.1-flash</code> 和 <code>tencent/Hy4.1-flash-INT4</code> 两个仓库的文件树，把 132 个权重分片的实际字节数全加了一遍。结果挺反直觉：</p>
+<ul>
+<li>BF16 原版总共 440.54 GB（410.29 GiB）；</li>
+<li>INT4 量化版总共 215.40 GB（200.61 GiB）。</li>
+</ul>
+<p>体积没砍到四分之一，只砍了一半。把分片明细拉出来一看，原因就在眼前。两个仓库里都躺着 4 个大小完全一模一样的超大单分片：<code>model-00001</code>、<code>model-00040</code>、<code>model-00072</code>、<code>model-00102</code>，每一个都是 31.68 GB，四个加起来足足 126.72 GB。</p>
+<p>打个比方，这就像你收拾行李箱，把衣服全抽了真空压缩袋，拉链还是死活拉不上。打开一翻，箱底躺着四本硬壳大词典，一页没薄。</p>
+<p>这四本没压的大词典，就是混元这次引入的 Engram 参数。它是放在语言主干第 1、11、21、31 层里的 N-gram 哈希查表模块。说人话，就是把连续两三个词直接拿去做哈希查询，像翻字典一样取回对应向量，不做繁重的矩阵乘法。这部分参数一共 63.5B，在官方 GitHub 文档表格里标得清清楚楚。</p>
+<p>真正被压成 4 比特的，只有主干 MoE 混合专家层里的路由专家权重。你可以把 MoE 理解成模型里养着 512 个专家子网络，每个 token 进来只叫醒其中 16 个干活。对比仓库里普通分片的大小就能看出来：<code>model-00002</code> 从 BF16 的 4.83 GB 压到了 INT4 的 1.25 GB，确实压缩了近四倍。</p>
+<p>但那 126.72 GB 的查表数据、视觉编码器 ViT 以及输出头 <code>lm_head</code>，在官方 INT4 配置里全保留了 BF16，注意力投影用的是 FP8。所以算下来，这 4 个未压缩的查表分片在 BF16 版里占比 28.8%，到了 INT4 版里，占比直接飙到了 58.8%。</p>
+<h2 id="12B激活省了谁的钱"><a href="#12B激活省了谁的钱" class="headerlink" title="12B激活省了谁的钱"></a>12B激活省了谁的钱</h2><p>弄明白这个结构，你再看「12B 激活配 220B 总参」就会清醒很多。</p>
+<p>官方参数表拆得很细：语言主干 155.5B，Engram 查表 63.5B，视觉编码器 0.43B，再加一个用于投机解码的 5 层草稿头 DFly2.1 占 0.85B。所谓投机解码，就是先让小跟班猜几个词，大模型一次性核对，省点生成延迟。每次处理一个 token，真正算进去的只有文本 11.3B 加视觉 0.43B，约等于 12B。</p>
+<p>它省的是什么？是每次算单个词时的显卡算力，还有一点延迟。它没省掉的是你必须把东西装进机器的那块地方。</p>
+<p>打开 vLLM 官方维护的部署配方页面（<code>recipes.vllm.ai/tencent/Hy4.1-flash</code>），上面写着三行很实在的硬要求：</p>
+<ul>
+<li>验证硬件是一台 8 卡 H200 节点，或者一台 4 卡 GB200；</li>
+<li>那 127 GB 的 Engram 查表默认放在主机内存（Host RAM）里，需要在 GPU 显存之外额外预留；</li>
+<li>目前还没有正式发布的 vLLM 安装包支持它，得拉专门的 Docker 镜像 <code>vllm/vllm-openai:hy41-flash</code>，SGLang 也要拉专用镜像，Transformers 支持还在 PR 分支里躺着。</li>
+</ul>
+<p>据 Apiyi 和 DEV Community 引述 12 月 24 日的 vLLM 配方数据，INT4 版最低显存底线也要 107 GB（含约 88 GB 显卡权重），同时主机内存还得另配 127 GB。把这两笔加起来，它依然是一台正经服务器该干的活，跟你桌下那张 24 GB 或 32 GB 消费级显卡没什么缘分。</p>
+<p>更有意思的是吞吐量。这两份公开核验都转引了 SGLang Cookbook 在 8 卡 H200 上的对照数：同样是 2048 输入、1024 输出、64 并发、开启 DFly2.1，BF16 总输出每秒 3,079.77 个 token，INT4 是每秒 3,055.60 个 token。也就是说，这套混元官方 INT4 主要是帮你省了显存，吞吐量几乎没怎么涨。</p>
+<p>至于宣传里的 1M 上下文（1,048,576 token），模型权重本身确实支持这么长，但 vLLM 官方配方里明确写着，目前实际跑通并验证过的最长上下文是 131,072 token（128K）。如果你真打算拿它一口气塞进 80 万字的代码库，还得自己把 <code>--max-model-len</code> 调大慢慢压测。</p>
+<h2 id="三款开源Flash比一比"><a href="#三款开源Flash比一比" class="headerlink" title="三款开源Flash比一比"></a>三款开源Flash比一比</h2><p>前两天我刚拆过蚂蚁的 Ling-3.3-flash 和智谱的 GLM-5.4。把这三款国产开源大块头放在同一张表里，差别一下就清楚了。</p>
+<table>
+<thead>
+<tr>
+<th>对比维度</th>
+<th>腾讯混元 Hy4.1 flash</th>
+<th>蚂蚁 Ling-3.3-flash</th>
+<th>智谱 GLM-5.4</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>总参数 &#x2F; 激活</td>
+<td>220B（含 63.5B 查表）&#x2F; 12B</td>
+<td>560B（精确 564.5B）&#x2F; 25B</td>
+<td>754B &#x2F; 32B</td>
+</tr>
+<tr>
+<td>关键省算力招数</td>
+<td>1:3 稀疏与滑窗混合 + Engram 查表</td>
+<td>7:1 KDA 与压缩稀疏混合</td>
+<td>中段 28 层循环跑两遍</td>
+</tr>
+<tr>
+<td>官方权重体积</td>
+<td>BF16 440.5 GB &#x2F; INT4 215.4 GB</td>
+<td>FP8 566.7 GB</td>
+<td>MXFP8（8 卡级）</td>
+</tr>
+<tr>
+<td>官方部署起步</td>
+<td>8×H200 或 4×GB200（另配 127G 内存）</td>
+<td>8×141GB 级卡或 4×GB300</td>
+<td>8×B300 或 GB300</td>
+</tr>
+<tr>
+<td>国内 API 价格（百万）</td>
+<td>输入 ¥0.5 &#x2F; 输出 ¥2.0 &#x2F; 缓存 ¥0.02</td>
+<td>输入 ¥2.2 &#x2F; 输出 ¥8.8 &#x2F; 缓存 ¥0.22</td>
+<td>视渠道而定</td>
+</tr>
+<tr>
+<td>开源许可证</td>
+<td>Tencent Hy License v1.0</td>
+<td>MIT</td>
+<td>自定义许可（商用再托管受限）</td>
+</tr>
+</tbody></table>
+<p>先看这行价格。混元官方 README 明确写着 Hy4.1 flash 与上一代 Hy4 flash 同价，国内每百万 token 输入只要 ¥0.5、输出 ¥2.0、缓存命中更是低到 ¥0.02（海外常价是 $0.07 &#x2F; $0.281 &#x2F; $0.003）。</p>
+<p>跟 Ling-3.3-flash 的直连价一比，混元的输入和输出单价都只有它的四分之一出头（严格算下来是 1&#x2F;4.4），缓存读取价更是压到了它的 1&#x2F;11。</p>
+<p>这才是它真正能叫「真省」的地方。在腾讯云这种大厂手里，127 GB 主机内存和 8 卡集群可以摊薄到海量的并发请求里；稀疏注意力加上只有 12B 的激活算力，让云端把单价压到地板上。而对你我这种接 API 干活的人来说，不用管后台那四本 31.68 GB 的大词典躺在哪张内存条上，只管按便宜得离谱的价格买结果就行。</p>
+<h2 id="便宜之外的两个提醒"><a href="#便宜之外的两个提醒" class="headerlink" title="便宜之外的两个提醒"></a>便宜之外的两个提醒</h2><p>账算到这里，真打算把业务切过去之前，还有两件小事得先放上桌面。</p>
+<p>一件是许可证。仓库里的 <code>LICENSE</code> 原文我让脚本拉下来读了一遍。Tencent Hy License v1.0 是基于 Apache 2.0 改的，但在第 10 条给大规模 MaaS（对外提供模型推理或微调 API 的服务）加了门槛：连续 12 个月全球总营收超过 5,000 万美元，或者相关产品月活超过 1 亿，就必须找腾讯另签书面授权。好在第 10.3 条也写明了，纯内部使用不对外开放的话不受这个限制。对比 Ling-3.3-flash 的 MIT 协议，中小开发者自用没影响，但大厂想拿来做商用再托管，法务得先过一遍条款。</p>
+<p>另一件是评测透明度。翻完官方 README，你会发现它只贴了一张 Base 基座模型的 27 项预训练评测表，底下还专门挂了免责声明，说训练中期接触了大量合成指令数据，可能会扭曲 few-shot 评测分数。至于这次主打的办公和前端能力提升，除了电脑操作基准 OSWorld 2.1 给出了 74.9%（比 Hy4 flash 高 6.8 个百分点）这个硬数字之外，幻灯片、文档、前端代码等大多停留在文字描述。</p>
+<p>所以，真要切主力模型，别光看标题和单价，拿自己手头最常跑的十来个真实任务丢进去测一轮，比看任何榜单都踏实。顺带提一句，它默认开启思考模式（<code>reasoning_effort=&#39;high&#39;</code>），想省输出 token 的话，简单任务记得显式传 <code>&#39;no_think&#39;</code>，传别的值模板会直接报错。</p>
+<p>如果你正在找便宜的多模态长上下文接口，Hy4.1 flash 的 API 价确实值得放进候选名单试一把。但如果你想在家里或办公室组一台小机器私有化部署它，先确认好你主板里插没插够 127 GB 内存，以及你愿不愿意自己维护那套非正式版的专用镜像。</p>
+<p>你现在跑日常 Agent 或文档批处理，会优先选便宜的闭源和托管 Flash API，还是死磕能塞进本地机器的 30B 级小模型？评论区聊聊你的主力搭配。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>开源模型</tag>
+        <tag>模型选型</tag>
+        <tag>腾讯混元</tag>
+        <tag>Hy4.1-flash</tag>
+        <tag>INT4</tag>
       </tags>
   </entry>
   <entry>
@@ -534,11 +632,11 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
-        <tag>Agent</tag>
         <tag>工作流</tag>
+        <tag>Agent</tag>
       </tags>
   </entry>
   <entry>
@@ -590,10 +688,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>工程实践</tag>
-        <tag>CI/CD</tag>
-        <tag>Lint</tag>
         <tag>TypeScript</tag>
+        <tag>CI/CD</tag>
+        <tag>工程实践</tag>
+        <tag>Lint</tag>
       </tags>
   </entry>
   <entry>
@@ -660,8 +758,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
+        <tag>Anthropic</tag>
         <tag>研发效率</tag>
         <tag>工程管理</tag>
         <tag>行业报告</tag>
@@ -852,10 +950,10 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>工程实践</tag>
-        <tag>CI/CD</tag>
-        <tag>Pydantic Evals</tag>
         <tag>GitHub Actions</tag>
+        <tag>CI/CD</tag>
+        <tag>工程实践</tag>
+        <tag>Pydantic Evals</tag>
       </tags>
   </entry>
   <entry>
@@ -968,10 +1066,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>开发工作流</tag>
+        <tag>Claude Code</tag>
         <tag>Code Review</tag>
+        <tag>开发工作流</tag>
         <tag>Git Worktree</tag>
       </tags>
   </entry>
@@ -1156,8 +1254,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>模型选型</tag>
         <tag>基准测试</tag>
+        <tag>模型选型</tag>
         <tag>成本控制</tag>
         <tag>Pydantic AI</tag>
       </tags>
@@ -1209,8 +1307,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>开发者工具</tag>
         <tag>上下文工程</tag>
       </tags>
@@ -1333,9 +1431,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Kimi</tag>
         <tag>模型选型</tag>
         <tag>Moonshot</tag>
+        <tag>Kimi</tag>
         <tag>成本控制</tag>
       </tags>
   </entry>
@@ -1409,10 +1507,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Claude</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
+        <tag>Claude</tag>
         <tag>多仓库协作</tag>
       </tags>
   </entry>
@@ -1458,8 +1556,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
+        <tag>Anthropic</tag>
         <tag>AI安全</tag>
         <tag>METR</tag>
       </tags>
@@ -1574,8 +1672,8 @@
       <tags>
         <tag>Android</tag>
         <tag>AI</tag>
-        <tag>Agent</tag>
         <tag>软件工程</tag>
+        <tag>Agent</tag>
       </tags>
   </entry>
   <entry>
@@ -1628,8 +1726,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Google</tag>
         <tag>网络安全</tag>
+        <tag>Google</tag>
         <tag>Antigravity</tag>
         <tag>DeepMind</tag>
       </tags>
@@ -1795,8 +1893,8 @@
         <category>AI工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>Claude</tag>
         <tag>模型评测</tag>
@@ -1843,9 +1941,9 @@
       </categories>
       <tags>
         <tag>Anthropic</tag>
+        <tag>开源</tag>
         <tag>Claude</tag>
         <tag>开发者工具</tag>
-        <tag>开源</tag>
         <tag>AI安全</tag>
       </tags>
   </entry>
@@ -1979,9 +2077,9 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>本地部署</tag>
         <tag>开源模型</tag>
         <tag>模型选型</tag>
-        <tag>本地部署</tag>
         <tag>Meta</tag>
         <tag>Muse Glimmer</tag>
       </tags>
@@ -2048,8 +2146,8 @@
       </categories>
       <tags>
         <tag>Gemini</tag>
-        <tag>多Agent</tag>
         <tag>模型选型</tag>
+        <tag>多Agent</tag>
         <tag>成本控制</tag>
         <tag>Helium</tag>
       </tags>
@@ -2148,11 +2246,11 @@
         <category>AI观察</category>
       </categories>
       <tags>
+        <tag>效率工具</tag>
         <tag>Anthropic</tag>
         <tag>Claude</tag>
-        <tag>效率工具</tag>
-        <tag>Quick Write</tag>
         <tag>语音输入</tag>
+        <tag>Quick Write</tag>
       </tags>
   </entry>
   <entry>
@@ -2248,8 +2346,8 @@
         <category>AI观察</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
+        <tag>Anthropic</tag>
         <tag>工程实践</tag>
         <tag>模型评测</tag>
       </tags>
@@ -2407,9 +2505,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Codex</tag>
         <tag>OpenAI</tag>
         <tag>工作流</tag>
+        <tag>Codex</tag>
         <tag>企业AI</tag>
       </tags>
   </entry>
@@ -2524,8 +2622,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Google</tag>
         <tag>Gemini</tag>
+        <tag>Google</tag>
         <tag>API</tag>
         <tag>路由</tag>
         <tag>AI工程</tag>
@@ -2564,8 +2662,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Google</tag>
         <tag>Gemini</tag>
+        <tag>Google</tag>
         <tag>工作流</tag>
         <tag>上下文隔离</tag>
       </tags>
@@ -2650,9 +2748,9 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>Apple</tag>
         <tag>移动端</tag>
         <tag>Siri</tag>
-        <tag>Apple</tag>
         <tag>千问</tag>
         <tag>App Intents</tag>
       </tags>
@@ -2697,9 +2795,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
         <tag>MCP</tag>
+        <tag>Anthropic</tag>
         <tag>工程实践</tag>
         <tag>评测</tag>
       </tags>
@@ -2738,8 +2836,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>工作流</tag>
         <tag>Output Styles</tag>
@@ -2821,8 +2919,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Agent</tag>
         <tag>OpenAI</tag>
+        <tag>Agent</tag>
         <tag>成本优化</tag>
         <tag>GPT-6.3 Astra</tag>
       </tags>
@@ -2857,8 +2955,8 @@
       <tags>
         <tag>AI编程</tag>
         <tag>工作流</tag>
-        <tag>多Agent</tag>
         <tag>Google Antigravity</tag>
+        <tag>多Agent</tag>
       </tags>
   </entry>
   <entry>
@@ -2966,9 +3064,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
         <tag>自动化</tag>
+        <tag>Anthropic</tag>
         <tag>Claude Duet</tag>
         <tag>权限管理</tag>
       </tags>
@@ -3016,11 +3114,11 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
+        <tag>自动化</tag>
         <tag>Anthropic</tag>
         <tag>Agent</tag>
-        <tag>自动化</tag>
       </tags>
   </entry>
   <entry>
@@ -3117,8 +3215,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Harness</tag>
         <tag>Skill</tag>
+        <tag>Harness</tag>
         <tag>Cloudflare</tag>
         <tag>安全审计</tag>
       </tags>
@@ -3161,8 +3259,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Agent</tag>
         <tag>工程实践</tag>
         <tag>Git Worktree</tag>
@@ -3217,10 +3315,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Harness</tag>
+        <tag>Claude Code</tag>
         <tag>Token优化</tag>
+        <tag>Harness</tag>
         <tag>MiniMax Code</tag>
       </tags>
   </entry>
@@ -3324,11 +3422,11 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>Token优化</tag>
         <tag>Agent</tag>
         <tag>OpenRouter</tag>
         <tag>Claude Skills</tag>
         <tag>Prompt工程</tag>
-        <tag>Token优化</tag>
       </tags>
   </entry>
   <entry>
@@ -3369,11 +3467,11 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>提示词工程</tag>
         <tag>Claude Code</tag>
         <tag>Anthropic</tag>
-        <tag>Agent</tag>
         <tag>工作流</tag>
-        <tag>提示词工程</tag>
+        <tag>Agent</tag>
       </tags>
   </entry>
   <entry>
@@ -3468,9 +3566,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
+        <tag>Code Review</tag>
         <tag>Agent</tag>
         <tag>安全</tag>
-        <tag>Code Review</tag>
         <tag>Trail of Bits</tag>
       </tags>
   </entry>
@@ -3509,9 +3607,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Agent</tag>
-        <tag>工作流</tag>
         <tag>内容创作</tag>
+        <tag>工作流</tag>
+        <tag>Agent</tag>
         <tag>AI写作</tag>
         <tag>Clarity</tag>
       </tags>
@@ -3552,9 +3650,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
+        <tag>代码质量</tag>
         <tag>Agent</tag>
         <tag>工程实践</tag>
-        <tag>代码质量</tag>
         <tag>Grok Bot</tag>
       </tags>
   </entry>
@@ -3590,9 +3688,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
         <tag>AI Agent</tag>
+        <tag>Anthropic</tag>
         <tag>工程实践</tag>
         <tag>评测</tag>
       </tags>
@@ -3631,11 +3729,11 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
+        <tag>Prompt</tag>
         <tag>Codex</tag>
         <tag>Agent</tag>
-        <tag>Prompt</tag>
       </tags>
   </entry>
   <entry>
@@ -3695,8 +3793,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>成本优化</tag>
         <tag>多模型协同</tag>
@@ -3731,10 +3829,10 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
+        <tag>软件工程</tag>
         <tag>Claude</tag>
         <tag>代码审查</tag>
         <tag>形式化验证</tag>
-        <tag>软件工程</tag>
       </tags>
   </entry>
   <entry>
@@ -3983,8 +4081,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>成本优化</tag>
         <tag>Copilot Fusion</tag>
         <tag>多模型路由</tag>
@@ -4109,8 +4207,8 @@
         <category>AI编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Agent</tag>
         <tag>工程实践</tag>
       </tags>
@@ -4149,8 +4247,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude</tag>
         <tag>MCP</tag>
+        <tag>Claude</tag>
         <tag>ToolSearch</tag>
         <tag>上下文优化</tag>
       </tags>
@@ -4185,8 +4283,8 @@
         <category>技术思考</category>
       </categories>
       <tags>
-        <tag>大模型</tag>
         <tag>独立开发</tag>
+        <tag>大模型</tag>
         <tag>内容安全</tag>
         <tag>AI合规</tag>
       </tags>
@@ -4268,8 +4366,8 @@
         <category>AI工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>AGENTS.md</tag>
         <tag>工程效率</tag>
       </tags>
@@ -4348,8 +4446,8 @@
         <category>AI工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Codex</tag>
         <tag>成本优化</tag>
         <tag>OpenRouter</tag>
@@ -4516,9 +4614,9 @@
         <category>AI产品</category>
       </categories>
       <tags>
-        <tag>Agent</tag>
         <tag>OpenAI</tag>
         <tag>ChatGPT</tag>
+        <tag>Agent</tag>
         <tag>Dots</tag>
         <tag>产品分析</tag>
       </tags>
@@ -4648,10 +4746,10 @@
         <category>AI产品</category>
       </categories>
       <tags>
-        <tag>Google</tag>
         <tag>Gemini</tag>
-        <tag>多模态</tag>
+        <tag>Google</tag>
         <tag>AI应用</tag>
+        <tag>多模态</tag>
         <tag>实时语音</tag>
       </tags>
   </entry>
@@ -4738,8 +4836,8 @@
         <category>AI工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Skills</tag>
         <tag>工程效率</tag>
       </tags>
@@ -4792,9 +4890,9 @@
         <category>AI技术探索</category>
       </categories>
       <tags>
+        <tag>开源</tag>
         <tag>DeepSeek</tag>
         <tag>华为昇腾</tag>
-        <tag>开源</tag>
         <tag>DeepInfer</tag>
         <tag>推理优化</tag>
       </tags>
@@ -4843,8 +4941,8 @@
         <category>AI技术探索</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
         <tag>Sub-agent</tag>
         <tag>上下文隔离</tag>
@@ -5181,8 +5279,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Antigravity</tag>
         <tag>多智能体</tag>
+        <tag>Antigravity</tag>
         <tag>Gemini 4</tag>
         <tag>Agent Swarm</tag>
       </tags>
@@ -5495,8 +5593,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>开源模型</tag>
         <tag>架构设计</tag>
+        <tag>开源模型</tag>
         <tag>全双工</tag>
         <tag>语音模型</tag>
       </tags>
@@ -5682,9 +5780,9 @@
         <category>安全</category>
       </categories>
       <tags>
+        <tag>Rust</tag>
         <tag>MiniMax</tag>
         <tag>逆向工程</tag>
-        <tag>Rust</tag>
         <tag>AI智能体</tag>
         <tag>软件安全</tag>
       </tags>
@@ -5734,8 +5832,8 @@
       <tags>
         <tag>OpenClaw</tag>
         <tag>工作流</tag>
-        <tag>AI智能体</tag>
         <tag>记忆系统</tag>
+        <tag>AI智能体</tag>
         <tag>DeepResearch</tag>
       </tags>
   </entry>
@@ -5900,8 +5998,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Antigravity</tag>
         <tag>提示词工程</tag>
+        <tag>Antigravity</tag>
         <tag>GEMINI.md</tag>
         <tag>Agent工作流</tag>
       </tags>
@@ -5957,8 +6055,8 @@
       </categories>
       <tags>
         <tag>MCP</tag>
-        <tag>架构设计</tag>
         <tag>软件工程</tag>
+        <tag>架构设计</tag>
         <tag>AI智能体</tag>
         <tag>开发者生态</tag>
       </tags>
@@ -6010,9 +6108,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
+        <tag>软件工程</tag>
         <tag>Claude</tag>
         <tag>Karpathy</tag>
-        <tag>软件工程</tag>
         <tag>智能体</tag>
       </tags>
   </entry>
@@ -6071,8 +6169,8 @@
         <category>思考实践</category>
       </categories>
       <tags>
-        <tag>开发者工具</tag>
         <tag>软件工程</tag>
+        <tag>开发者工具</tag>
         <tag>AI智能体</tag>
         <tag>商业化</tag>
       </tags>
@@ -6188,10 +6286,10 @@
       </categories>
       <tags>
         <tag>Anthropic</tag>
-        <tag>Claude</tag>
         <tag>软件工程</tag>
-        <tag>智能体</tag>
         <tag>程序员成长</tag>
+        <tag>Claude</tag>
+        <tag>智能体</tag>
       </tags>
   </entry>
   <entry>
@@ -6327,8 +6425,8 @@
         <tag>Anthropic</tag>
         <tag>架构设计</tag>
         <tag>Rust</tag>
-        <tag>智能体</tag>
         <tag>Python</tag>
+        <tag>智能体</tag>
       </tags>
   </entry>
   <entry>
@@ -6387,9 +6485,9 @@
         <category>效率工具</category>
       </categories>
       <tags>
+        <tag>软件工程</tag>
         <tag>开发者工具</tag>
         <tag>终端</tag>
-        <tag>软件工程</tag>
         <tag>AI智能体</tag>
         <tag>Pydantic</tag>
       </tags>
@@ -6459,9 +6557,9 @@
         <category>工程实践</category>
       </categories>
       <tags>
-        <tag>开发者工具</tag>
         <tag>上下文管理</tag>
         <tag>软件工程</tag>
+        <tag>开发者工具</tag>
         <tag>AI智能体</tag>
         <tag>提示工程</tag>
       </tags>
@@ -6541,8 +6639,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Agent</tag>
         <tag>架构设计</tag>
+        <tag>Agent</tag>
         <tag>上下文漂移</tag>
       </tags>
   </entry>
@@ -6615,9 +6713,9 @@
         <category>效率工具</category>
       </categories>
       <tags>
+        <tag>软件工程</tag>
         <tag>开发者工具</tag>
         <tag>终端</tag>
-        <tag>软件工程</tag>
         <tag>AI智能体</tag>
         <tag>Herdr</tag>
       </tags>
@@ -6831,10 +6929,10 @@
         <category>效率工具</category>
       </categories>
       <tags>
-        <tag>Google</tag>
         <tag>MCP</tag>
-        <tag>开发者</tag>
+        <tag>Google</tag>
         <tag>架构设计</tag>
+        <tag>开发者</tag>
         <tag>AI智能体</tag>
       </tags>
   </entry>
@@ -6883,11 +6981,11 @@
         <category>行业观察</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
-        <tag>Claude</tag>
-        <tag>软件工程</tag>
-        <tag>Artifacts</tag>
         <tag>生产力工具</tag>
+        <tag>Anthropic</tag>
+        <tag>软件工程</tag>
+        <tag>Claude</tag>
+        <tag>Artifacts</tag>
       </tags>
   </entry>
   <entry>
@@ -6937,10 +7035,10 @@
         <category>行业观察</category>
       </categories>
       <tags>
-        <tag>大模型</tag>
-        <tag>OpenAI</tag>
-        <tag>ChatGPT</tag>
         <tag>人工智能</tag>
+        <tag>OpenAI</tag>
+        <tag>大模型</tag>
+        <tag>ChatGPT</tag>
         <tag>产品观察</tag>
       </tags>
   </entry>
@@ -7050,8 +7148,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Claude</tag>
         <tag>软件工程</tag>
+        <tag>Claude</tag>
         <tag>智能体</tag>
         <tag>架构</tag>
       </tags>
@@ -7217,8 +7315,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Coding</tag>
         <tag>大模型</tag>
+        <tag>Coding</tag>
         <tag>智谱</tag>
         <tag>Loop Transformer</tag>
       </tags>
@@ -7280,8 +7378,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>大模型</tag>
         <tag>OpenAI</tag>
+        <tag>大模型</tag>
         <tag>预训练</tag>
         <tag>评测基准</tag>
       </tags>
@@ -7341,10 +7439,10 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>OpenAI</tag>
-        <tag>ChatGPT</tag>
-        <tag>工作流</tag>
         <tag>生产力</tag>
+        <tag>OpenAI</tag>
+        <tag>工作流</tag>
+        <tag>ChatGPT</tag>
       </tags>
   </entry>
   <entry>
@@ -7401,8 +7499,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Claude</tag>
         <tag>大模型</tag>
+        <tag>Claude</tag>
         <tag>算法</tag>
         <tag>计算机科学</tag>
       </tags>
@@ -7651,8 +7749,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>代码审查</tag>
         <tag>软件工程</tag>
+        <tag>代码审查</tag>
         <tag>智能体</tag>
         <tag>Runway</tag>
       </tags>
@@ -7713,10 +7811,10 @@
       </categories>
       <tags>
         <tag>编程</tag>
-        <tag>Figma</tag>
         <tag>MCP</tag>
-        <tag>AI智能体</tag>
+        <tag>Figma</tag>
         <tag>前端开发</tag>
+        <tag>AI智能体</tag>
       </tags>
   </entry>
   <entry>
@@ -7786,10 +7884,10 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>软件工程</tag>
         <tag>大模型</tag>
         <tag>Lean</tag>
         <tag>形式化验证</tag>
-        <tag>软件工程</tag>
         <tag>黎曼猜想</tag>
       </tags>
   </entry>
@@ -7847,11 +7945,11 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Agent</tag>
         <tag>架构设计</tag>
+        <tag>Python</tag>
+        <tag>Agent</tag>
         <tag>智能体</tag>
         <tag>browser-use</tag>
-        <tag>Python</tag>
       </tags>
   </entry>
   <entry>
@@ -7903,11 +8001,11 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>编程工具</tag>
         <tag>架构设计</tag>
+        <tag>前端开发</tag>
+        <tag>编程工具</tag>
         <tag>Meta</tag>
         <tag>Conductor</tag>
-        <tag>前端开发</tag>
       </tags>
   </entry>
   <entry>
@@ -7958,8 +8056,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Codex</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
         <tag>运维与架构</tag>
         <tag>性能优化</tag>
       </tags>
@@ -8008,8 +8106,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>大模型</tag>
         <tag>效率工具</tag>
+        <tag>大模型</tag>
         <tag>Perplexity</tag>
         <tag>智能体</tag>
       </tags>
@@ -8057,11 +8155,11 @@
         <category>技术</category>
       </categories>
       <tags>
-        <tag>Google</tag>
-        <tag>Agent</tag>
-        <tag>Gemini</tag>
         <tag>MCP</tag>
+        <tag>Gemini</tag>
+        <tag>Google</tag>
         <tag>架构设计</tag>
+        <tag>Agent</tag>
         <tag>工具调用</tag>
       </tags>
   </entry>
@@ -8104,8 +8202,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Agent</tag>
         <tag>Gemini</tag>
+        <tag>Agent</tag>
         <tag>Mac</tag>
         <tag>桌面自动化</tag>
       </tags>
@@ -8207,10 +8305,10 @@
         <category>技术</category>
       </categories>
       <tags>
+        <tag>OpenAI</tag>
         <tag>Codex</tag>
         <tag>开发者工具</tag>
         <tag>Agent</tag>
-        <tag>OpenAI</tag>
         <tag>沙箱</tag>
         <tag>系统安全</tag>
       </tags>
@@ -8260,8 +8358,8 @@
         <category>商业</category>
       </categories>
       <tags>
-        <tag>微软</tag>
         <tag>软件工程</tag>
+        <tag>微软</tag>
         <tag>AI智能体</tag>
         <tag>SatyaNadella</tag>
         <tag>组织变革</tag>
@@ -8363,11 +8461,11 @@
         <category>技术</category>
       </categories>
       <tags>
-        <tag>大模型</tag>
-        <tag>Agent</tag>
+        <tag>自动化</tag>
         <tag>OpenAI</tag>
         <tag>架构设计</tag>
-        <tag>自动化</tag>
+        <tag>大模型</tag>
+        <tag>Agent</tag>
       </tags>
   </entry>
   <entry>
@@ -8693,9 +8791,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
+        <tag>自动化</tag>
         <tag>Anthropic</tag>
         <tag>架构设计</tag>
-        <tag>自动化</tag>
         <tag>混沌工程</tag>
       </tags>
   </entry>
@@ -8759,8 +8857,8 @@
         <category>AI探索</category>
       </categories>
       <tags>
-        <tag>大模型</tag>
         <tag>OpenAI</tag>
+        <tag>大模型</tag>
         <tag>Astra</tag>
         <tag>Token成本</tag>
         <tag>GPT-6.2</tag>
@@ -8829,9 +8927,9 @@
         <category>技术</category>
       </categories>
       <tags>
+        <tag>Gemini</tag>
         <tag>大模型</tag>
         <tag>Agent</tag>
-        <tag>Gemini</tag>
         <tag>安全</tag>
         <tag>权限控制</tag>
       </tags>
@@ -9258,11 +9356,11 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>自动化</tag>
+        <tag>Hooks</tag>
         <tag>ClaudeCode</tag>
         <tag>Agent</tag>
         <tag>工程实践</tag>
-        <tag>自动化</tag>
-        <tag>Hooks</tag>
       </tags>
   </entry>
   <entry>
@@ -9307,10 +9405,10 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>NVIDIA</tag>
         <tag>开源模型</tag>
         <tag>DeepSeek</tag>
         <tag>Kimi</tag>
-        <tag>NVIDIA</tag>
         <tag>出口管制</tag>
       </tags>
   </entry>
@@ -9375,8 +9473,8 @@
         <category>AI探索</category>
       </categories>
       <tags>
-        <tag>Agent</tag>
         <tag>ChatGPT</tag>
+        <tag>Agent</tag>
         <tag>Wallet</tag>
         <tag>金融风控</tag>
         <tag>权限放权</tag>
@@ -9629,10 +9727,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
-        <tag>Agent</tag>
         <tag>自动化</tag>
+        <tag>Anthropic</tag>
+        <tag>Agent</tag>
         <tag>成本控制</tag>
       </tags>
   </entry>
@@ -9744,9 +9842,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>技术趋势</tag>
         <tag>英伟达</tag>
         <tag>CUDA</tag>
-        <tag>技术趋势</tag>
       </tags>
   </entry>
   <entry>
@@ -9849,8 +9947,8 @@
       </categories>
       <tags>
         <tag>编程</tag>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>Agent</tag>
         <tag>成本控制</tag>
       </tags>
@@ -9910,15 +10008,15 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#x69;&#x6e;&#112;&#x65;&#x6e;&#x67;&#x66;&#101;&#105;&#x35;&#50;&#49;&#x40;&#103;&#x6d;&#x61;&#105;&#108;&#46;&#x63;&#x6f;&#x6d;">&#x78;&#x69;&#x6e;&#112;&#x65;&#x6e;&#x67;&#x66;&#101;&#105;&#x35;&#50;&#49;&#x40;&#103;&#x6d;&#x61;&#105;&#108;&#46;&#x63;&#x6f;&#x6d;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#x6e;&#112;&#x65;&#110;&#x67;&#x66;&#x65;&#105;&#x35;&#50;&#x31;&#x40;&#x67;&#109;&#x61;&#105;&#x6c;&#46;&#x63;&#x6f;&#x6d;">&#120;&#105;&#x6e;&#112;&#x65;&#110;&#x67;&#x66;&#x65;&#105;&#x35;&#50;&#x31;&#x40;&#x67;&#109;&#x61;&#105;&#x6c;&#46;&#x63;&#x6f;&#x6d;</a></p>
 </blockquote>
 ]]></content>
       <categories>
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>Opus 5.5</tag>
         <tag>Fable 5.2</tag>
@@ -9994,10 +10092,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
-        <tag>Agent</tag>
         <tag>多智能体</tag>
+        <tag>Anthropic</tag>
+        <tag>Agent</tag>
         <tag>协作成本</tag>
       </tags>
   </entry>
@@ -10055,8 +10153,8 @@
       <tags>
         <tag>AI编程</tag>
         <tag>Cursor</tag>
-        <tag>Google</tag>
         <tag>Gemini</tag>
+        <tag>Google</tag>
         <tag>模型评测</tag>
         <tag>Token成本</tag>
       </tags>
@@ -10188,11 +10286,11 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
+        <tag>MCP</tag>
         <tag>Token</tag>
         <tag>Agent</tag>
-        <tag>MCP</tag>
       </tags>
   </entry>
   <entry>
@@ -10244,8 +10342,8 @@
       </categories>
       <tags>
         <tag>Git</tag>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>安全</tag>
         <tag>密钥泄露</tag>
       </tags>
@@ -10399,8 +10497,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>端侧AI</tag>
         <tag>开源模型</tag>
+        <tag>端侧AI</tag>
         <tag>成本</tag>
         <tag>TTS</tag>
         <tag>有声书</tag>
@@ -10506,9 +10604,9 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>AI</tag>
         <tag>Claude Code</tag>
         <tag>Anthropic</tag>
-        <tag>AI</tag>
         <tag>模型评测</tag>
         <tag>科研</tag>
       </tags>
@@ -10635,8 +10733,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>Cursor</tag>
+        <tag>AI Agent</tag>
         <tag>部署</tag>
         <tag>账号体系</tag>
         <tag>所有权</tag>
@@ -10906,9 +11004,9 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>Google AI Studio</tag>
         <tag>Gemini API</tag>
         <tag>模型迁移</tag>
-        <tag>Google AI Studio</tag>
         <tag>API 兼容性</tag>
       </tags>
   </entry>
@@ -11050,10 +11148,10 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>Cursor</tag>
-        <tag>安全</tag>
+        <tag>Claude Code</tag>
         <tag>供应链安全</tag>
+        <tag>安全</tag>
         <tag>扩展市场</tag>
       </tags>
   </entry>
@@ -11115,10 +11213,10 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Agent</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
+        <tag>Agent</tag>
         <tag>GEO</tag>
       </tags>
   </entry>
@@ -11244,9 +11342,9 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude</tag>
-        <tag>Codex</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
+        <tag>Claude</tag>
         <tag>订阅制</tag>
         <tag>AI行业</tag>
       </tags>
@@ -11308,10 +11406,10 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>Apple</tag>
         <tag>Siri</tag>
         <tag>AppleIntelligence</tag>
         <tag>AI行业</tag>
-        <tag>Apple</tag>
         <tag>千问</tag>
       </tags>
   </entry>
@@ -11444,8 +11542,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude</tag>
         <tag>软件工程</tag>
+        <tag>Claude</tag>
         <tag>Proton</tag>
         <tag>管理</tag>
       </tags>
@@ -11572,8 +11670,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>AI工作流</tag>
         <tag>Hooks</tag>
+        <tag>AI工作流</tag>
         <tag>Mods</tag>
       </tags>
   </entry>
@@ -12068,8 +12166,8 @@
       </categories>
       <tags>
         <tag>OpenAI</tag>
-        <tag>AI工作流</tag>
         <tag>模型选型</tag>
+        <tag>AI工作流</tag>
         <tag>GPT-6.1 Terra</tag>
       </tags>
   </entry>
@@ -12337,8 +12435,8 @@
       <tags>
         <tag>AI</tag>
         <tag>开源模型</tag>
-        <tag>Kimi</tag>
         <tag>国产模型</tag>
+        <tag>Kimi</tag>
         <tag>benchmark</tag>
       </tags>
   </entry>
@@ -12441,8 +12539,8 @@
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
         <tag>自动化</tag>
-        <tag>权限</tag>
         <tag>安全</tag>
+        <tag>权限</tag>
       </tags>
   </entry>
   <entry>
@@ -12521,8 +12619,8 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>Skills</tag>
-        <tag>Claude</tag>
         <tag>工作流</tag>
+        <tag>Claude</tag>
       </tags>
   </entry>
   <entry>
@@ -12602,8 +12700,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>工作流</tag>
         <tag>自动化</tag>
+        <tag>工作流</tag>
         <tag>Claude Duet</tag>
       </tags>
   </entry>
@@ -12664,8 +12762,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>PHP</tag>
         <tag>安全漏洞</tag>
+        <tag>PHP</tag>
         <tag>开源生态</tag>
       </tags>
   </entry>
@@ -12731,8 +12829,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>DeepSeek</tag>
         <tag>开源</tag>
+        <tag>DeepSeek</tag>
         <tag>成本</tag>
         <tag>推理框架</tag>
         <tag>KV缓存</tag>
@@ -12945,10 +13043,10 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
-        <tag>Agent</tag>
+        <tag>Anthropic</tag>
         <tag>职业成长</tag>
+        <tag>Agent</tag>
       </tags>
   </entry>
   <entry>
@@ -13087,8 +13185,8 @@
       </categories>
       <tags>
         <tag>随机数</tag>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
+        <tag>Anthropic</tag>
         <tag>密码学</tag>
         <tag>验证</tag>
       </tags>
@@ -13148,8 +13246,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
+        <tag>Anthropic</tag>
         <tag>git</tag>
         <tag>版本控制</tag>
         <tag>基础设施</tag>
@@ -13208,8 +13306,8 @@
       </categories>
       <tags>
         <tag>Chrome</tag>
-        <tag>Agent</tag>
         <tag>ChatGPT</tag>
+        <tag>Agent</tag>
         <tag>浏览器</tag>
       </tags>
   </entry>
@@ -13448,8 +13546,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>上下文</tag>
         <tag>Hooks</tag>
+        <tag>上下文</tag>
       </tags>
   </entry>
   <entry>
@@ -13700,8 +13798,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
+        <tag>Anthropic</tag>
         <tag>AI安全</tag>
         <tag>权限边界</tag>
         <tag>评测环境</tag>
@@ -13825,8 +13923,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
+        <tag>Anthropic</tag>
         <tag>Claude</tag>
         <tag>成本</tag>
         <tag>订阅</tag>
@@ -13964,9 +14062,9 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>AI 安全</tag>
         <tag>Agent</tag>
         <tag>对齐</tag>
-        <tag>AI 安全</tag>
         <tag>可观测性</tag>
         <tag>METR</tag>
       </tags>
@@ -14259,9 +14357,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>开源模型</tag>
-        <tag>MiMo</tag>
         <tag>小米</tag>
+        <tag>MiMo</tag>
+        <tag>开源模型</tag>
         <tag>成本</tag>
         <tag>Artificial Analysis</tag>
       </tags>
@@ -14396,8 +14494,8 @@
       </categories>
       <tags>
         <tag>Anthropic</tag>
-        <tag>Agent</tag>
         <tag>Gemini</tag>
+        <tag>Agent</tag>
         <tag>AI安全</tag>
         <tag>权限边界</tag>
       </tags>
@@ -14442,9 +14540,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>OpenAI</tag>
         <tag>Claude</tag>
         <tag>Agent</tag>
-        <tag>OpenAI</tag>
         <tag>安全</tag>
       </tags>
   </entry>
@@ -14494,10 +14592,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Agent</tag>
-        <tag>OpenAI</tag>
-        <tag>对齐</tag>
         <tag>AI 安全</tag>
+        <tag>OpenAI</tag>
+        <tag>Agent</tag>
+        <tag>对齐</tag>
         <tag>上下文</tag>
       </tags>
   </entry>
@@ -14531,10 +14629,10 @@
       </categories>
       <tags>
         <tag>GitHub</tag>
+        <tag>Rust</tag>
         <tag>AIAgent</tag>
         <tag>Copilot</tag>
         <tag>代码迁移</tag>
-        <tag>Rust</tag>
       </tags>
   </entry>
   <entry>
@@ -14572,8 +14670,8 @@
       <tags>
         <tag>OpenAI</tag>
         <tag>ChatGPT</tag>
-        <tag>AI味</tag>
         <tag>隐私</tag>
+        <tag>AI味</tag>
         <tag>数据标注</tag>
       </tags>
   </entry>
@@ -14685,10 +14783,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI编程</tag>
         <tag>AI</tag>
-        <tag>开源模型</tag>
+        <tag>AI编程</tag>
         <tag>Claude</tag>
+        <tag>开源模型</tag>
         <tag>腾讯混元</tag>
       </tags>
   </entry>
@@ -14769,8 +14867,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Google</tag>
         <tag>开源</tag>
+        <tag>Google</tag>
         <tag>Apache</tag>
         <tag>软件供应链</tag>
         <tag>开源治理</tag>
@@ -14923,8 +15021,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Agent</tag>
         <tag>OpenAI</tag>
+        <tag>Agent</tag>
         <tag>API</tag>
         <tag>语音</tag>
         <tag>全双工</tag>
@@ -14973,9 +15071,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
+        <tag>移动开发</tag>
         <tag>Shopify</tag>
         <tag>React Native</tag>
-        <tag>移动开发</tag>
         <tag>跨平台开发</tag>
       </tags>
   </entry>
@@ -15325,8 +15423,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Codex</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
         <tag>Astra</tag>
         <tag>GPT6</tag>
         <tag>推理档位</tag>
@@ -15710,8 +15808,8 @@
       <tags>
         <tag>AI</tag>
         <tag>开源</tag>
-        <tag>HuggingFace</tag>
         <tag>NVIDIA</tag>
+        <tag>HuggingFace</tag>
         <tag>平台生态</tag>
       </tags>
   </entry>
@@ -15764,8 +15862,8 @@
       </categories>
       <tags>
         <tag>网络安全</tag>
-        <tag>Agent</tag>
         <tag>OpenAI</tag>
+        <tag>Agent</tag>
         <tag>模型</tag>
         <tag>GPT-6</tag>
       </tags>
@@ -16046,8 +16144,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
+        <tag>Anthropic</tag>
         <tag>Claude</tag>
         <tag>隐私</tag>
         <tag>AI 记忆</tag>
@@ -16242,9 +16340,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>本地部署</tag>
         <tag>开源模型</tag>
         <tag>Qwen</tag>
-        <tag>本地部署</tag>
         <tag>benchmark</tag>
       </tags>
   </entry>
@@ -16350,8 +16448,8 @@
       <tags>
         <tag>AI编程</tag>
         <tag>Cursor</tag>
-        <tag>ClaudeCode</tag>
         <tag>SpaceX</tag>
+        <tag>ClaudeCode</tag>
         <tag>Grok</tag>
       </tags>
   </entry>
@@ -16424,9 +16522,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>工作流</tag>
         <tag>Agent</tag>
         <tag>成本</tag>
-        <tag>工作流</tag>
         <tag>搜索</tag>
       </tags>
   </entry>
@@ -16561,8 +16659,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Agent</tag>
         <tag>工作流</tag>
+        <tag>Agent</tag>
         <tag>本地模型</tag>
         <tag>Meta</tag>
       </tags>
@@ -16629,9 +16727,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>工作流</tag>
         <tag>Claude</tag>
         <tag>Agent</tag>
-        <tag>工作流</tag>
         <tag>权限</tag>
       </tags>
   </entry>
@@ -16683,10 +16781,10 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Agent</tag>
         <tag>工作流</tag>
-        <tag>Cloudflare</tag>
+        <tag>Agent</tag>
         <tag>浏览器</tag>
+        <tag>Cloudflare</tag>
       </tags>
   </entry>
   <entry>
@@ -17033,9 +17131,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
+        <tag>工作流</tag>
         <tag>Codex</tag>
         <tag>成本</tag>
-        <tag>工作流</tag>
         <tag>子代理</tag>
       </tags>
   </entry>
@@ -17177,8 +17275,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
+        <tag>Anthropic</tag>
         <tag>Claude</tag>
         <tag>提示词</tag>
         <tag>安全</tag>
@@ -17250,9 +17348,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>基准测试</tag>
         <tag>DeepSeek</tag>
         <tag>国产模型</tag>
-        <tag>基准测试</tag>
       </tags>
   </entry>
   <entry>
@@ -17319,8 +17417,8 @@
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
         <tag>RAG</tag>
-        <tag>知识库</tag>
         <tag>检索</tag>
+        <tag>知识库</tag>
       </tags>
   </entry>
   <entry>
@@ -17601,9 +17699,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Agent</tag>
-        <tag>工作流</tag>
         <tag>多智能体</tag>
+        <tag>工作流</tag>
+        <tag>Agent</tag>
         <tag>流程设计</tag>
       </tags>
   </entry>
@@ -17730,8 +17828,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Agent</tag>
         <tag>Gemini</tag>
+        <tag>Agent</tag>
         <tag>Hook</tag>
         <tag>放权边界</tag>
       </tags>
@@ -17791,11 +17889,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>开源模型</tag>
         <tag>Ollama</tag>
+        <tag>本地部署</tag>
+        <tag>开源模型</tag>
         <tag>模型选型</tag>
         <tag>Kimi-K3</tag>
-        <tag>本地部署</tag>
       </tags>
   </entry>
   <entry>
@@ -17847,8 +17945,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Agent</tag>
         <tag>工作流</tag>
+        <tag>Agent</tag>
         <tag>AI安全</tag>
         <tag>凭证安全</tag>
         <tag>权限边界</tag>
@@ -17920,9 +18018,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
+        <tag>工作流</tag>
         <tag>Harness</tag>
         <tag>Agent</tag>
-        <tag>工作流</tag>
         <tag>AI Engineering</tag>
       </tags>
   </entry>
@@ -18077,10 +18175,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>AI配图</tag>
         <tag>国产模型</tag>
-        <tag>模型选型</tag>
         <tag>图像模型</tag>
+        <tag>AI配图</tag>
+        <tag>模型选型</tag>
         <tag>Qwen-Image</tag>
       </tags>
   </entry>
@@ -18176,8 +18274,8 @@
       <tags>
         <tag>AI</tag>
         <tag>Cursor</tag>
-        <tag>Agent</tag>
         <tag>多智能体</tag>
+        <tag>Agent</tag>
         <tag>编排</tag>
       </tags>
   </entry>
@@ -18221,8 +18319,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>大模型</tag>
         <tag>独立开发</tag>
+        <tag>大模型</tag>
         <tag>API</tag>
         <tag>模型检测</tag>
       </tags>
@@ -18301,11 +18399,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Ollama</tag>
         <tag>工作流</tag>
+        <tag>Ollama</tag>
         <tag>本地模型</tag>
-        <tag>模型选型</tag>
         <tag>隐私</tag>
+        <tag>模型选型</tag>
       </tags>
   </entry>
   <entry>
@@ -18391,10 +18489,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Skill</tag>
         <tag>OpenAI</tag>
-        <tag>成本</tag>
         <tag>工作流</tag>
+        <tag>Skill</tag>
+        <tag>成本</tag>
       </tags>
   </entry>
   <entry>
@@ -18463,8 +18561,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Skill</tag>
         <tag>工作流</tag>
+        <tag>Skill</tag>
         <tag>AI写作</tag>
         <tag>质量检测</tag>
       </tags>
@@ -18507,8 +18605,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Claude</tag>
         <tag>AI 编程</tag>
+        <tag>Claude</tag>
         <tag>模型选型</tag>
         <tag>Fable 5</tag>
       </tags>
@@ -18613,8 +18711,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Skill</tag>
         <tag>工作流</tag>
+        <tag>Skill</tag>
         <tag>供应商信任</tag>
         <tag>凭证安全</tag>
       </tags>
@@ -18658,8 +18756,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>xAI</tag>
         <tag>供应商信任</tag>
         <tag>Grok Build</tag>
@@ -18709,9 +18807,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>MCP</tag>
+        <tag>AI应用</tag>
         <tag>Artifact</tag>
         <tag>连接器</tag>
-        <tag>AI应用</tag>
       </tags>
   </entry>
   <entry>
@@ -18766,11 +18864,11 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Skill</tag>
-        <tag>工作流</tag>
         <tag>提示词工程</tag>
+        <tag>Claude Code</tag>
+        <tag>工作流</tag>
+        <tag>Skill</tag>
       </tags>
   </entry>
   <entry>
@@ -18818,10 +18916,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>工作流</tag>
         <tag>提示词工程</tag>
+        <tag>Claude Code</tag>
+        <tag>工作流</tag>
         <tag>Hook</tag>
       </tags>
   </entry>
@@ -18872,10 +18970,10 @@
       </categories>
       <tags>
         <tag>Codex</tag>
-        <tag>Fable5</tag>
-        <tag>GPT-5.6</tag>
-        <tag>AI工作流</tag>
         <tag>模型选型</tag>
+        <tag>GPT-5.6</tag>
+        <tag>Fable5</tag>
+        <tag>AI工作流</tag>
       </tags>
   </entry>
   <entry>
@@ -18986,8 +19084,8 @@
       </categories>
       <tags>
         <tag>Anthropic</tag>
-        <tag>Codex</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
         <tag>GPT-5.6</tag>
         <tag>ChatGPT Work</tag>
       </tags>
@@ -19126,8 +19224,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>Claude</tag>
-        <tag>token成本</tag>
         <tag>tokenizer</tag>
+        <tag>token成本</tag>
         <tag>模型定价</tag>
       </tags>
   </entry>
@@ -19320,9 +19418,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>数据安全</tag>
         <tag>CLI</tag>
         <tag>Grok</tag>
-        <tag>数据安全</tag>
       </tags>
   </entry>
   <entry>
@@ -19400,10 +19498,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
-        <tag>Agent</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
+        <tag>Agent</tag>
         <tag>浏览器</tag>
       </tags>
   </entry>
@@ -19450,9 +19548,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Skill</tag>
-        <tag>工作流</tag>
         <tag>提示词工程</tag>
+        <tag>工作流</tag>
+        <tag>Skill</tag>
         <tag>Mistral</tag>
       </tags>
   </entry>
@@ -19498,8 +19596,8 @@
       <tags>
         <tag>复盘</tag>
         <tag>AI</tag>
-        <tag>Claude</tag>
         <tag>工作流</tag>
+        <tag>Claude</tag>
         <tag>元认知</tag>
       </tags>
   </entry>
@@ -19551,10 +19649,10 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>自媒体</tag>
         <tag>内容创作</tag>
         <tag>AI写作</tag>
         <tag>AI味</tag>
-        <tag>自媒体</tag>
       </tags>
   </entry>
   <entry>
@@ -19601,8 +19699,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Codex</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
         <tag>ChatGPT</tag>
         <tag>GPT-5.6</tag>
       </tags>
@@ -19688,8 +19786,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>工作流</tag>
         <tag>自动化</tag>
+        <tag>工作流</tag>
         <tag>循环</tag>
       </tags>
   </entry>
@@ -19731,9 +19829,9 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
-        <tag>AI编程</tag>
         <tag>AI</tag>
+        <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>代码质量</tag>
         <tag>生成式AI</tag>
       </tags>
@@ -19774,9 +19872,9 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>多智能体</tag>
         <tag>Claude</tag>
         <tag>Agent</tag>
-        <tag>多智能体</tag>
         <tag>模型选型</tag>
         <tag>成本优化</tag>
       </tags>
@@ -19812,10 +19910,10 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude</tag>
-        <tag>Skill</tag>
-        <tag>系统提示词</tag>
         <tag>提示词工程</tag>
+        <tag>系统提示词</tag>
+        <tag>Skill</tag>
+        <tag>Claude</tag>
         <tag>逆向工程</tag>
       </tags>
   </entry>
@@ -19945,8 +20043,8 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>Claude</tag>
-        <tag>GEO</tag>
         <tag>Fable 5</tag>
+        <tag>GEO</tag>
         <tag>运维</tag>
       </tags>
   </entry>
@@ -19996,8 +20094,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude</tag>
         <tag>工作流</tag>
+        <tag>Claude</tag>
         <tag>模型选型</tag>
         <tag>AI成本</tag>
         <tag>企业AI</tag>
@@ -20091,8 +20189,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>成本</tag>
         <tag>工作流</tag>
+        <tag>成本</tag>
         <tag>模型选型</tag>
         <tag>路由</tag>
       </tags>
@@ -20155,8 +20253,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>提示词</tag>
         <tag>隐私</tag>
+        <tag>提示词</tag>
         <tag>逆向分析</tag>
       </tags>
   </entry>
@@ -20201,8 +20299,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Agent</tag>
         <tag>效率工具</tag>
+        <tag>Agent</tag>
         <tag>后台agents</tag>
       </tags>
   </entry>
@@ -20251,8 +20349,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Agent</tag>
         <tag>MCP</tag>
+        <tag>Agent</tag>
         <tag>X</tag>
         <tag>API</tag>
       </tags>
@@ -20298,8 +20396,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Agent</tag>
         <tag>工作流</tag>
+        <tag>Agent</tag>
         <tag>AI Skill</tag>
         <tag>方法论</tag>
       </tags>
@@ -20348,8 +20446,8 @@
         <tag>Google</tag>
         <tag>工作流</tag>
         <tag>Nano Banana</tag>
-        <tag>AI配图</tag>
         <tag>图像模型</tag>
+        <tag>AI配图</tag>
       </tags>
   </entry>
   <entry>
@@ -20397,10 +20495,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>开源</tag>
-        <tag>国产模型</tag>
-        <tag>LongCat</tag>
         <tag>Agentic Coding</tag>
+        <tag>开源</tag>
+        <tag>LongCat</tag>
+        <tag>国产模型</tag>
       </tags>
   </entry>
   <entry>
@@ -20558,8 +20656,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>工作流</tag>
         <tag>CLAUDE.md</tag>
+        <tag>工作流</tag>
         <tag>Compound Engineering</tag>
       </tags>
   </entry>
@@ -20642,8 +20740,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
+        <tag>Anthropic</tag>
         <tag>Claude Tag</tag>
         <tag>Slack</tag>
         <tag>协作</tag>
@@ -20687,11 +20785,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>内容工厂</tag>
+        <tag>一人公司</tag>
         <tag>GEO</tag>
+        <tag>内容工厂</tag>
         <tag>AI变现</tag>
         <tag>超级个体</tag>
-        <tag>一人公司</tag>
         <tag>商业飞轮</tag>
         <tag>个人商业系统</tag>
       </tags>
@@ -20808,9 +20906,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
+        <tag>多智能体</tag>
         <tag>创业</tag>
         <tag>超级个体</tag>
-        <tag>多智能体</tag>
         <tag>虚拟公司</tag>
       </tags>
   </entry>
@@ -20941,11 +21039,11 @@
         <category>工具</category>
       </categories>
       <tags>
+        <tag>自媒体</tag>
         <tag>GEO</tag>
         <tag>长期主义</tag>
         <tag>内容资产</tag>
         <tag>获客</tag>
-        <tag>自媒体</tag>
       </tags>
   </entry>
   <entry>
@@ -21026,11 +21124,11 @@
         <category>产品</category>
       </categories>
       <tags>
-        <tag>GEO</tag>
         <tag>个人开发者</tag>
+        <tag>AI客服</tag>
+        <tag>GEO</tag>
         <tag>AI创业</tag>
         <tag>创业机会</tag>
-        <tag>AI客服</tag>
       </tags>
   </entry>
   <entry>
@@ -21064,8 +21162,8 @@
       <tags>
         <tag>AI</tag>
         <tag>个人成长</tag>
-        <tag>超级个体</tag>
         <tag>一人公司</tag>
+        <tag>超级个体</tag>
         <tag>职业竞争力</tag>
       </tags>
   </entry>
@@ -21105,8 +21203,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI Agent</tag>
         <tag>个人成长</tag>
+        <tag>AI Agent</tag>
         <tag>一人公司</tag>
         <tag>OPC</tag>
         <tag>AI创业</tag>
@@ -21147,8 +21245,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI变现</tag>
         <tag>一人公司</tag>
+        <tag>AI变现</tag>
         <tag>商业飞轮</tag>
         <tag>长期主义</tag>
         <tag>复利</tag>
@@ -21249,9 +21347,9 @@
       <tags>
         <tag>个人成长</tag>
         <tag>一人公司</tag>
-        <tag>收入系统</tag>
         <tag>副业</tag>
         <tag>变现</tag>
+        <tag>收入系统</tag>
       </tags>
   </entry>
   <entry>
@@ -21284,10 +21382,10 @@
         <category>个人成长</category>
       </categories>
       <tags>
-        <tag>工作流</tag>
         <tag>个人成长</tag>
         <tag>一人公司</tag>
         <tag>OPC</tag>
+        <tag>工作流</tag>
         <tag>AI自动化</tag>
       </tags>
   </entry>
@@ -21328,9 +21426,9 @@
         <category>个人成长</category>
       </categories>
       <tags>
-        <tag>内容创作</tag>
         <tag>个人成长</tag>
         <tag>一人公司</tag>
+        <tag>内容创作</tag>
         <tag>Company of One</tag>
         <tag>内容飞轮</tag>
         <tag>持续输出</tag>
@@ -21371,9 +21469,9 @@
         <category>个人成长</category>
       </categories>
       <tags>
+        <tag>一人公司</tag>
         <tag>创业</tag>
         <tag>超级个体</tag>
-        <tag>一人公司</tag>
         <tag>个人品牌</tag>
         <tag>品牌定位</tag>
       </tags>
@@ -21415,9 +21513,9 @@
         <category>产品</category>
       </categories>
       <tags>
+        <tag>一人公司</tag>
         <tag>独立开发</tag>
         <tag>AI变现</tag>
-        <tag>一人公司</tag>
         <tag>产品矩阵</tag>
         <tag>产品金字塔</tag>
         <tag>Company of One</tag>
@@ -21516,10 +21614,10 @@
         <category>个人成长</category>
       </categories>
       <tags>
-        <tag>自动化</tag>
         <tag>个人成长</tag>
         <tag>一人公司</tag>
         <tag>OPC</tag>
+        <tag>自动化</tag>
         <tag>AI创业</tag>
       </tags>
   </entry>
@@ -21567,12 +21665,12 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>内容工厂</tag>
         <tag>自动化</tag>
+        <tag>AI工作流</tag>
+        <tag>内容工厂</tag>
         <tag>超级个体</tag>
         <tag>第二大脑</tag>
         <tag>个人AI操作系统</tag>
-        <tag>AI工作流</tag>
       </tags>
   </entry>
   <entry>
@@ -21614,9 +21712,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>多智能体</tag>
         <tag>工作流</tag>
         <tag>超级个体</tag>
-        <tag>多智能体</tag>
       </tags>
   </entry>
   <entry>
@@ -21790,8 +21888,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>工作流</tag>
         <tag>自动化</tag>
+        <tag>工作流</tag>
         <tag>超级个体</tag>
       </tags>
   </entry>
@@ -21924,9 +22022,9 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>OpenAI</tag>
         <tag>大模型</tag>
         <tag>Codex</tag>
-        <tag>OpenAI</tag>
         <tag>GPT-5.6</tag>
         <tag>AI监管</tag>
       </tags>
@@ -21972,8 +22070,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>工作流</tag>
         <tag>Prompt</tag>
+        <tag>工作流</tag>
         <tag>AI 超级个体</tag>
         <tag>任务拆解</tag>
       </tags>
@@ -22021,8 +22119,8 @@
         <category>个人成长</category>
       </categories>
       <tags>
-        <tag>工作流</tag>
         <tag>自动化</tag>
+        <tag>工作流</tag>
         <tag>超级个体</tag>
         <tag>AI效率</tag>
         <tag>系统思维</tag>
@@ -22101,10 +22199,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>工作流</tag>
-        <tag>内容工厂</tag>
-        <tag>AI写作</tag>
         <tag>自动化</tag>
+        <tag>工作流</tag>
+        <tag>AI写作</tag>
+        <tag>内容工厂</tag>
         <tag>RSS</tag>
       </tags>
   </entry>
@@ -22184,8 +22282,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Trae</tag>
         <tag>零基础</tag>
         <tag>个人主页</tag>
@@ -22267,10 +22365,10 @@
         <category>个人成长</category>
       </categories>
       <tags>
+        <tag>个人成长</tag>
         <tag>AI工具</tag>
         <tag>AI副业</tag>
         <tag>AI变现</tag>
-        <tag>个人成长</tag>
       </tags>
   </entry>
   <entry>
@@ -22303,8 +22401,8 @@
       <tags>
         <tag>AI</tag>
         <tag>内容创作</tag>
-        <tag>AI写作</tag>
         <tag>GEO</tag>
+        <tag>AI写作</tag>
       </tags>
   </entry>
   <entry>
@@ -22381,9 +22479,9 @@
         <category>教程</category>
       </categories>
       <tags>
-        <tag>ChatGPT</tag>
         <tag>效率工具</tag>
         <tag>AI 助理</tag>
+        <tag>ChatGPT</tag>
         <tag>AI 入门</tag>
       </tags>
   </entry>
@@ -22438,10 +22536,10 @@
         <category>教程</category>
       </categories>
       <tags>
-        <tag>ChatGPT</tag>
-        <tag>AI写作</tag>
-        <tag>提示词</tag>
         <tag>Prompt</tag>
+        <tag>ChatGPT</tag>
+        <tag>提示词</tag>
+        <tag>AI写作</tag>
         <tag>AI超级个体</tag>
       </tags>
   </entry>
@@ -22558,9 +22656,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>GEO</tag>
         <tag>创业</tag>
         <tag>个人开发者</tag>
+        <tag>GEO</tag>
         <tag>垂直Agent</tag>
       </tags>
   </entry>
@@ -22604,9 +22702,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Codex</tag>
-        <tag>OpenAI</tag>
         <tag>代码安全</tag>
+        <tag>OpenAI</tag>
+        <tag>Codex</tag>
         <tag>漏洞扫描</tag>
       </tags>
   </entry>
@@ -22692,9 +22790,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>自动化</tag>
         <tag>工作流</tag>
         <tag>内容工厂</tag>
-        <tag>自动化</tag>
       </tags>
   </entry>
   <entry>
@@ -22735,9 +22833,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
+        <tag>CLAUDE.md</tag>
         <tag>AGENTS.md</tag>
         <tag>README.md</tag>
-        <tag>CLAUDE.md</tag>
         <tag>Cursor Rules</tag>
       </tags>
   </entry>
@@ -22817,9 +22915,9 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>Cursor</tag>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>Cursor</tag>
         <tag>Codex</tag>
       </tags>
   </entry>
@@ -22896,9 +22994,9 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>Cursor</tag>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>Cursor</tag>
         <tag>MCP</tag>
         <tag>Model Context Protocol</tag>
       </tags>
@@ -22939,8 +23037,8 @@
       </categories>
       <tags>
         <tag>编程</tag>
-        <tag>AI Agent</tag>
         <tag>Cursor</tag>
+        <tag>AI Agent</tag>
         <tag>Notion</tag>
       </tags>
   </entry>
@@ -22975,8 +23073,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
+        <tag>Anthropic</tag>
         <tag>阿里巴巴</tag>
         <tag>模型蒸馏</tag>
       </tags>
@@ -23013,8 +23111,8 @@
       </categories>
       <tags>
         <tag>程序员</tag>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>职业</tag>
       </tags>
   </entry>
@@ -23052,8 +23150,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Google</tag>
         <tag>Gemini</tag>
+        <tag>Google</tag>
         <tag>computer use</tag>
       </tags>
   </entry>
@@ -23091,8 +23189,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
         <tag>字节跳动</tag>
         <tag>TRAE</tag>
@@ -23183,9 +23281,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
-        <tag>AI编程</tag>
         <tag>AI</tag>
+        <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Agent</tag>
       </tags>
   </entry>
@@ -23232,10 +23330,10 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>DeepSeek</tag>
         <tag>独立开发</tag>
-        <tag>Next.js</tag>
+        <tag>DeepSeek</tag>
         <tag>提示词</tag>
+        <tag>Next.js</tag>
       </tags>
   </entry>
   <entry>
@@ -23272,8 +23370,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>大模型</tag>
         <tag>Seed2.1</tag>
       </tags>
@@ -23316,8 +23414,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>网络安全</tag>
         <tag>AI安全</tag>
       </tags>
@@ -23472,9 +23570,9 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>自动化</tag>
         <tag>GitHubActions</tag>
         <tag>CICD</tag>
-        <tag>自动化</tag>
         <tag>HuggingFace</tag>
         <tag>发布流水线</tag>
       </tags>
@@ -23562,8 +23660,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
         <tag>Grok</tag>
         <tag>自主Agent</tag>
@@ -23608,9 +23706,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>腾讯</tag>
         <tag>微信小微</tag>
         <tag>隐私边界</tag>
-        <tag>腾讯</tag>
       </tags>
   </entry>
   <entry>
@@ -23648,8 +23746,8 @@
       </categories>
       <tags>
         <tag>程序员</tag>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>观点</tag>
       </tags>
@@ -23778,11 +23876,11 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>大模型</tag>
-        <tag>Kimi</tag>
         <tag>国产模型</tag>
+        <tag>Kimi</tag>
       </tags>
   </entry>
   <entry>
@@ -23870,8 +23968,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>裁员</tag>
         <tag>token成本</tag>
         <tag>开发者</tag>
@@ -24043,9 +24141,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
+        <tag>OpenAI</tag>
         <tag>Codex</tag>
         <tag>开发者工具</tag>
-        <tag>OpenAI</tag>
         <tag>CDP</tag>
       </tags>
   </entry>
@@ -24098,8 +24196,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>ClaudeCode</tag>
         <tag>小米</tag>
+        <tag>ClaudeCode</tag>
         <tag>国产大模型</tag>
         <tag>MiMoCode</tag>
       </tags>
@@ -24201,8 +24299,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>ClaudeCode</tag>
         <tag>Kotlin</tag>
+        <tag>ClaudeCode</tag>
         <tag>SpringBoot</tag>
         <tag>迁移</tag>
         <tag>dynamicworkflow</tag>
@@ -24255,9 +24353,9 @@
       </categories>
       <tags>
         <tag>Anthropic</tag>
-        <tag>Claude</tag>
-        <tag>大模型</tag>
         <tag>Opus</tag>
+        <tag>大模型</tag>
+        <tag>Claude</tag>
         <tag>Fable5</tag>
       </tags>
   </entry>
@@ -24315,11 +24413,11 @@
         <category>产品</category>
       </categories>
       <tags>
+        <tag>独立开发</tag>
         <tag>移动端</tag>
         <tag>公众号</tag>
-        <tag>内容工厂</tag>
-        <tag>独立开发</tag>
         <tag>AI写作</tag>
+        <tag>内容工厂</tag>
       </tags>
   </entry>
   <entry>
@@ -24376,8 +24474,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>ClaudeCode</tag>
         <tag>Skill</tag>
+        <tag>ClaudeCode</tag>
         <tag>Agent</tag>
         <tag>Teach</tag>
         <tag>学习</tag>
@@ -24559,8 +24657,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>微软</tag>
         <tag>MAI</tag>
@@ -24613,8 +24711,8 @@
       </categories>
       <tags>
         <tag>SDK</tag>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>开发工具</tag>
         <tag>Codex</tag>
       </tags>
@@ -24665,10 +24763,10 @@
         <category>产品</category>
       </categories>
       <tags>
-        <tag>公众号</tag>
-        <tag>内容工厂</tag>
         <tag>独立开发</tag>
+        <tag>公众号</tag>
         <tag>AI写作</tag>
+        <tag>内容工厂</tag>
         <tag>一键发布</tag>
       </tags>
   </entry>
@@ -24767,11 +24865,11 @@
         <category>产品</category>
       </categories>
       <tags>
+        <tag>独立开发</tag>
         <tag>公众号</tag>
+        <tag>AI写作</tag>
         <tag>内容工厂</tag>
         <tag>AIGC</tag>
-        <tag>独立开发</tag>
-        <tag>AI写作</tag>
       </tags>
   </entry>
   <entry>
@@ -24818,8 +24916,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>智谱</tag>
         <tag>IPO</tag>
@@ -24878,11 +24976,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>开源</tag>
-        <tag>国产大模型</tag>
         <tag>MiniMax</tag>
+        <tag>国产大模型</tag>
       </tags>
   </entry>
   <entry>
@@ -24943,8 +25041,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>踩坑</tag>
         <tag>Antigravity</tag>
+        <tag>踩坑</tag>
         <tag>内存泄漏</tag>
         <tag>Electron</tag>
       </tags>
@@ -24990,9 +25088,9 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
         <tag>GitHub Copilot</tag>
+        <tag>Claude Code</tag>
         <tag>订阅制</tag>
         <tag>按量计费</tag>
       </tags>
@@ -25044,9 +25142,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
+        <tag>内容创作</tag>
         <tag>skill</tag>
         <tag>设计卡片</tag>
-        <tag>内容创作</tag>
         <tag>AI出图</tag>
       </tags>
   </entry>
@@ -25110,8 +25208,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Agent</tag>
         <tag>SKILL.md</tag>
         <tag>本地模型</tag>
@@ -25161,11 +25259,11 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
+        <tag>效率工具</tag>
         <tag>配置</tag>
         <tag>frontmatter</tag>
-        <tag>效率工具</tag>
       </tags>
   </entry>
   <entry>
@@ -25209,8 +25307,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Claude</tag>
         <tag>Agent</tag>
         <tag>动态工作流</tag>
@@ -25261,11 +25359,11 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Claude</tag>
-        <tag>大模型</tag>
+        <tag>Claude Code</tag>
         <tag>Opus</tag>
+        <tag>大模型</tag>
+        <tag>Claude</tag>
       </tags>
   </entry>
   <entry>
@@ -25306,11 +25404,11 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
         <tag>Cursor</tag>
-        <tag>Codex</tag>
+        <tag>Claude Code</tag>
         <tag>Plan Mode</tag>
+        <tag>Codex</tag>
       </tags>
   </entry>
   <entry>
@@ -25356,8 +25454,8 @@
       <tags>
         <tag>Android Studio</tag>
         <tag>Android</tag>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>开发工作流</tag>
       </tags>
   </entry>
@@ -25413,8 +25511,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Agent</tag>
         <tag>MCP</tag>
+        <tag>Agent</tag>
         <tag>国产大模型</tag>
         <tag>Qwen3-Max</tag>
         <tag>Alibaba</tag>
@@ -25487,9 +25585,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>MCP</tag>
         <tag>Subagents</tag>
+        <tag>Anthropic</tag>
         <tag>学习路径</tag>
         <tag>证书</tag>
         <tag>AI 课程</tag>
@@ -25633,10 +25731,10 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Coding</tag>
-        <tag>Google</tag>
         <tag>Gemini</tag>
+        <tag>Google</tag>
         <tag>Antigravity</tag>
+        <tag>Coding</tag>
         <tag>Quota</tag>
         <tag>Pricing</tag>
       </tags>
@@ -25754,13 +25852,13 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Google</tag>
         <tag>Gemini</tag>
+        <tag>Google</tag>
+        <tag>Sora</tag>
         <tag>Gemini Omni</tag>
         <tag>AI 视频生成</tag>
         <tag>多模态</tag>
         <tag>conversational editing</tag>
-        <tag>Sora</tag>
         <tag>Veo</tag>
       </tags>
   </entry>
@@ -25847,10 +25945,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Google</tag>
         <tag>AI 编程</tag>
-        <tag>Managed Agents</tag>
+        <tag>Google</tag>
         <tag>Antigravity</tag>
+        <tag>Managed Agents</tag>
         <tag>AI Studio</tag>
         <tag>Gemini API</tag>
         <tag>WebMCP</tag>
@@ -25920,8 +26018,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
+        <tag>Anthropic</tag>
         <tag>Karpathy</tag>
         <tag>LLM</tag>
         <tag>pre-training</tag>
@@ -25970,9 +26068,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
         <tag>Skills</tag>
+        <tag>Anthropic</tag>
         <tag>Agent</tag>
         <tag>微信读书</tag>
       </tags>
@@ -26139,8 +26237,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Codex</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
         <tag>ChatGPT</tag>
         <tag>异步开发</tag>
       </tags>
@@ -26584,8 +26682,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>AI 编程</tag>
+        <tag>Anthropic</tag>
         <tag>工作流</tag>
         <tag>认知偏差</tag>
       </tags>
@@ -26728,9 +26826,9 @@
         <category>教程</category>
       </categories>
       <tags>
-        <tag>Codex</tag>
         <tag>AI 编程</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
         <tag>Chrome 插件</tag>
         <tag>踩坑</tag>
       </tags>
@@ -26893,9 +26991,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
+        <tag>上下文管理</tag>
         <tag>skill</tag>
         <tag>token</tag>
-        <tag>上下文管理</tag>
         <tag>doctor</tag>
       </tags>
   </entry>
@@ -27133,9 +27231,9 @@
         <category>产品</category>
       </categories>
       <tags>
-        <tag>Codex</tag>
         <tag>AI 编程</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
         <tag>Codex Pets</tag>
         <tag>UX</tag>
       </tags>
@@ -27546,8 +27644,8 @@
       </categories>
       <tags>
         <tag>教程</tag>
-        <tag>DeepSeek</tag>
         <tag>MiMo</tag>
+        <tag>DeepSeek</tag>
         <tag>Claude Desktop</tag>
         <tag>国产大模型</tag>
         <tag>GLM</tag>
@@ -27624,10 +27722,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>开源模型</tag>
         <tag>AI 编程</tag>
-        <tag>MiMo</tag>
         <tag>小米</tag>
+        <tag>MiMo</tag>
+        <tag>开源模型</tag>
       </tags>
   </entry>
   <entry>
@@ -27812,9 +27910,9 @@
         <category>产品</category>
       </categories>
       <tags>
-        <tag>Codex</tag>
         <tag>AI 编程</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
         <tag>Agentic</tag>
         <tag>GPT-5.5</tag>
       </tags>
@@ -27955,9 +28053,9 @@
         <category>产品</category>
       </categories>
       <tags>
+        <tag>GitHub Copilot</tag>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>GitHub Copilot</tag>
         <tag>订阅制</tag>
         <tag>Agentic</tag>
       </tags>
@@ -28026,8 +28124,8 @@
       </categories>
       <tags>
         <tag>OpenAI</tag>
-        <tag>GPT Image 2</tag>
         <tag>ChatGPT</tag>
+        <tag>GPT Image 2</tag>
         <tag>AI 绘图</tag>
         <tag>博客封面</tag>
       </tags>
@@ -28091,8 +28189,8 @@
         <tag>Cursor</tag>
         <tag>AI 编程</tag>
         <tag>SpaceX</tag>
-        <tag>马斯克</tag>
         <tag>xAI</tag>
+        <tag>马斯克</tag>
       </tags>
   </entry>
   <entry>
@@ -28173,10 +28271,10 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
+        <tag>MCP</tag>
+        <tag>开源</tag>
         <tag>Hermes Agent</tag>
         <tag>Nous Research</tag>
-        <tag>开源</tag>
-        <tag>MCP</tag>
       </tags>
   </entry>
   <entry>
@@ -28258,10 +28356,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
-        <tag>Google</tag>
         <tag>Figma</tag>
+        <tag>Anthropic</tag>
+        <tag>Google</tag>
         <tag>Claude Design</tag>
         <tag>Stitch</tag>
       </tags>
@@ -28315,8 +28413,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Google</tag>
         <tag>Gemini</tag>
+        <tag>Google</tag>
         <tag>Mac</tag>
         <tag>Apple Silicon</tag>
       </tags>
@@ -28402,10 +28500,10 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
-        <tag>Opus 4.7</tag>
         <tag>Figma</tag>
+        <tag>Anthropic</tag>
+        <tag>Opus 4.7</tag>
         <tag>Claude Design</tag>
       </tags>
   </entry>
@@ -28695,11 +28793,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
+        <tag>gstack</tag>
         <tag>Skill</tag>
         <tag>Token</tag>
-        <tag>gstack</tag>
       </tags>
   </entry>
   <entry>
@@ -28758,11 +28856,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
-        <tag>Buddy</tag>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
+        <tag>Anthropic</tag>
         <tag>Claude</tag>
+        <tag>Buddy</tag>
       </tags>
   </entry>
   <entry>
@@ -28820,8 +28918,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
+        <tag>Anthropic</tag>
         <tag>Claude</tag>
         <tag>身份验证</tag>
         <tag>KYC</tag>
@@ -28878,11 +28976,11 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>Figma</tag>
         <tag>Anthropic</tag>
         <tag>Claude</tag>
         <tag>Opus 4.7</tag>
         <tag>Routines</tag>
-        <tag>Figma</tag>
       </tags>
   </entry>
   <entry>
@@ -28953,10 +29051,10 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>OpenClaw</tag>
         <tag>Anthropic</tag>
         <tag>Claude</tag>
         <tag>Agent</tag>
-        <tag>OpenClaw</tag>
         <tag>Managed Agents</tag>
       </tags>
   </entry>
@@ -29071,9 +29169,9 @@
       </categories>
       <tags>
         <tag>大模型</tag>
+        <tag>AI 商业</tag>
         <tag>Token</tag>
         <tag>Agent</tag>
-        <tag>AI 商业</tag>
         <tag>词元</tag>
       </tags>
   </entry>
@@ -29135,8 +29233,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>Anthropic</tag>
-        <tag>AI 商业</tag>
         <tag>OpenAI</tag>
+        <tag>AI 商业</tag>
         <tag>企业级 AI</tag>
       </tags>
   </entry>
@@ -29192,10 +29290,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>AI 编程</tag>
-        <tag>powerup</tag>
         <tag>教程</tag>
+        <tag>AI 编程</tag>
         <tag>开发者工具</tag>
+        <tag>powerup</tag>
       </tags>
   </entry>
   <entry>
@@ -29262,11 +29360,11 @@
         <category>工具</category>
       </categories>
       <tags>
+        <tag>开发效率</tag>
+        <tag>AI工具</tag>
         <tag>Graphify</tag>
         <tag>知识图谱</tag>
-        <tag>AI工具</tag>
         <tag>代码理解</tag>
-        <tag>开发效率</tag>
       </tags>
   </entry>
   <entry>
@@ -29669,8 +29767,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>ClaudeCode</tag>
         <tag>Ollama</tag>
+        <tag>ClaudeCode</tag>
         <tag>gemma4</tag>
         <tag>本地AI</tag>
         <tag>开发实战</tag>
@@ -29954,10 +30052,10 @@
       <tags>
         <tag>编程</tag>
         <tag>AI</tag>
-        <tag>效率</tag>
-        <tag>Claude</tag>
-        <tag>ClaudeCode</tag>
         <tag>Skill</tag>
+        <tag>Claude</tag>
+        <tag>效率</tag>
+        <tag>ClaudeCode</tag>
       </tags>
   </entry>
   <entry>
@@ -30030,9 +30128,9 @@
       <tags>
         <tag>AI</tag>
         <tag>开发工具</tag>
+        <tag>AI 编程</tag>
         <tag>Codex</tag>
         <tag>Agent Skills</tag>
-        <tag>AI 编程</tag>
       </tags>
   </entry>
   <entry>
@@ -30126,11 +30224,11 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
-        <tag>Claude</tag>
+        <tag>Anthropic</tag>
         <tag>网络安全</tag>
         <tag>大模型</tag>
+        <tag>Claude</tag>
       </tags>
   </entry>
   <entry>
@@ -30176,10 +30274,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Gemma</tag>
         <tag>Google</tag>
-        <tag>端侧AI</tag>
         <tag>开源模型</tag>
+        <tag>Gemma</tag>
+        <tag>端侧AI</tag>
         <tag>移动端</tag>
       </tags>
   </entry>
@@ -30232,10 +30330,10 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>AI Agent</tag>
         <tag>Cursor</tag>
-        <tag>IDE</tag>
         <tag>开发工具</tag>
+        <tag>AI Agent</tag>
+        <tag>IDE</tag>
       </tags>
   </entry>
   <entry>
@@ -30340,10 +30438,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
-        <tag>编程工具</tag>
+        <tag>Claude Code</tag>
         <tag>Skills</tag>
+        <tag>编程工具</tag>
         <tag>效率</tag>
       </tags>
   </entry>
@@ -30522,10 +30620,10 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>智谱AI</tag>
         <tag>GLM-5V-Turbo</tag>
         <tag>多模态模型</tag>
         <tag>Coding</tag>
-        <tag>智谱AI</tag>
       </tags>
   </entry>
   <entry>
@@ -30721,10 +30819,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
-        <tag>Harness</tag>
+        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Harness</tag>
         <tag>编程工具</tag>
       </tags>
   </entry>
@@ -30827,11 +30925,11 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
+        <tag>Anthropic</tag>
         <tag>Buddy</tag>
         <tag>电子宠物</tag>
-        <tag>Anthropic</tag>
       </tags>
   </entry>
   <entry>
@@ -30882,9 +30980,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>AI应用</tag>
         <tag>认知差距</tag>
         <tag>用户体验</tag>
+        <tag>AI应用</tag>
         <tag>技术普及</tag>
       </tags>
   </entry>
@@ -31003,9 +31101,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Claude</tag>
-        <tag>ChatGPT</tag>
         <tag>上下文窗口</tag>
+        <tag>ChatGPT</tag>
+        <tag>Claude</tag>
         <tag>Context Window</tag>
       </tags>
   </entry>
@@ -31148,8 +31246,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Claude</tag>
         <tag>ChatGPT</tag>
+        <tag>Claude</tag>
         <tag>Tokens</tag>
         <tag>省钱技巧</tag>
       </tags>
@@ -31204,9 +31302,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
+        <tag>效率工具</tag>
         <tag>Skill</tag>
         <tag>AI工具</tag>
-        <tag>效率工具</tag>
       </tags>
   </entry>
   <entry>
@@ -31425,9 +31523,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>教程</tag>
-        <tag>终端</tag>
         <tag>效率工具</tag>
         <tag>快捷键</tag>
+        <tag>终端</tag>
       </tags>
   </entry>
   <entry>
@@ -31472,8 +31570,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>大模型</tag>
         <tag>OpenAI</tag>
+        <tag>大模型</tag>
         <tag>Sora</tag>
         <tag>AI视频</tag>
         <tag>AI战略</tag>
@@ -31620,8 +31718,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>效率工具</tag>
         <tag>Prompt Engineering</tag>
+        <tag>效率工具</tag>
         <tag>AI 工作流</tag>
         <tag>AI Skills</tag>
       </tags>
@@ -31671,11 +31769,11 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Gemini</tag>
-        <tag>Antigravity</tag>
-        <tag>Google AI Studio</tag>
         <tag>Vibe Coding</tag>
+        <tag>Gemini</tag>
+        <tag>Google AI Studio</tag>
         <tag>Firebase</tag>
+        <tag>Antigravity</tag>
       </tags>
   </entry>
   <entry>
@@ -31785,8 +31883,8 @@
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
         <tag>效率工具</tag>
-        <tag>语音输入</tag>
         <tag>微信输入法</tag>
+        <tag>语音输入</tag>
       </tags>
   </entry>
   <entry>
@@ -31941,9 +32039,9 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>特斯拉</tag>
         <tag>SpaceX</tag>
         <tag>xAI</tag>
-        <tag>特斯拉</tag>
         <tag>芯片制造</tag>
         <tag>TERAFAB</tag>
       </tags>
@@ -32031,9 +32129,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>智谱AI</tag>
-        <tag>大模型</tag>
         <tag>OpenClaw</tag>
+        <tag>大模型</tag>
+        <tag>智谱AI</tag>
         <tag>GLM-5-Turbo</tag>
       </tags>
   </entry>
@@ -32419,10 +32517,10 @@
       </categories>
       <tags>
         <tag>程序员</tag>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
-        <tag>软件工程</tag>
+        <tag>Claude Code</tag>
         <tag>职业发展</tag>
+        <tag>软件工程</tag>
       </tags>
   </entry>
   <entry>
@@ -32503,9 +32601,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
+        <tag>开发工具</tag>
         <tag>AI Agent</tag>
         <tag>IDE</tag>
-        <tag>开发工具</tag>
         <tag>软件工程</tag>
       </tags>
   </entry>
@@ -32624,9 +32722,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
         <tag>多智能体</tag>
+        <tag>Anthropic</tag>
         <tag>软件工程</tag>
       </tags>
   </entry>
@@ -32727,10 +32825,10 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
-        <tag>创业</tag>
+        <tag>Claude Code</tag>
         <tag>一人公司</tag>
+        <tag>创业</tag>
         <tag>独立开发者</tag>
       </tags>
   </entry>
@@ -32851,8 +32949,8 @@
       <tags>
         <tag>AI</tag>
         <tag>Cursor</tag>
-        <tag>开源模型</tag>
         <tag>Kimi K2.5</tag>
+        <tag>开源模型</tag>
       </tags>
   </entry>
   <entry>
@@ -32964,9 +33062,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>Vibe Coding</tag>
         <tag>一人公司</tag>
         <tag>OPC</tag>
-        <tag>Vibe Coding</tag>
         <tag>独立开发者</tag>
       </tags>
   </entry>
@@ -33049,8 +33147,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI编程</tag>
         <tag>AI</tag>
+        <tag>AI编程</tag>
         <tag>Cursor</tag>
         <tag>Vibe Coding</tag>
         <tag>赚钱</tag>
@@ -33187,9 +33285,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Skills</tag>
         <tag>AI 编程</tag>
         <tag>开发效率</tag>
+        <tag>Skills</tag>
         <tag>自动化</tag>
       </tags>
   </entry>
@@ -33592,8 +33690,8 @@
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
         <tag>自动化</tag>
-        <tag>CI/CD</tag>
         <tag>GitHub Actions</tag>
+        <tag>CI/CD</tag>
       </tags>
   </entry>
   <entry>
@@ -33693,10 +33791,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>AI 编程</tag>
-        <tag>开发者工具</tag>
-        <tag>代码质量</tag>
         <tag>Vibe Coding</tag>
+        <tag>AI 编程</tag>
+        <tag>代码质量</tag>
+        <tag>开发者工具</tag>
       </tags>
   </entry>
   <entry>
@@ -33809,8 +33907,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>AI 编程</tag>
+        <tag>Anthropic</tag>
         <tag>软件工程</tag>
         <tag>开发者效率</tag>
       </tags>
@@ -33913,9 +34011,9 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>网络安全</tag>
         <tag>AI 编程</tag>
         <tag>MCP</tag>
+        <tag>网络安全</tag>
         <tag>供应链安全</tag>
       </tags>
   </entry>
@@ -33976,10 +34074,10 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI</tag>
         <tag>AI Agent</tag>
         <tag>效率工具</tag>
+        <tag>Anthropic</tag>
         <tag>Claude Cowork</tag>
       </tags>
   </entry>
@@ -34104,11 +34202,11 @@
         <category>教程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
+        <tag>效率提升</tag>
         <tag>CLI</tag>
         <tag>开发者工具</tag>
-        <tag>效率提升</tag>
       </tags>
   </entry>
   <entry>
@@ -34209,8 +34307,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Spotify</tag>
         <tag>程序员职业</tag>
         <tag>开发者效率</tag>
@@ -34381,11 +34479,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Cursor</tag>
-        <tag>开发工具</tag>
         <tag>GitHub Copilot</tag>
+        <tag>Cursor</tag>
+        <tag>Claude Code</tag>
+        <tag>开发工具</tag>
       </tags>
   </entry>
   <entry>
@@ -34482,8 +34580,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>开发者工具</tag>
         <tag>Agent框架</tag>
         <tag>LangChain</tag>
@@ -34560,11 +34658,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>AI编程</tag>
         <tag>AI</tag>
+        <tag>AI编程</tag>
+        <tag>ChatGPT</tag>
         <tag>Claude</tag>
         <tag>开发者工具</tag>
-        <tag>ChatGPT</tag>
       </tags>
   </entry>
   <entry>
@@ -34622,10 +34720,10 @@
       </categories>
       <tags>
         <tag>程序员</tag>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Codex</tag>
+        <tag>Claude Code</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
       </tags>
   </entry>
   <entry>
@@ -34765,11 +34863,11 @@
         <category>教程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Remote Control</tag>
-        <tag>远程开发</tag>
         <tag>Channels</tag>
+        <tag>远程开发</tag>
       </tags>
   </entry>
   <entry>
@@ -34860,8 +34958,8 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
         <tag>Telegram</tag>
         <tag>Channels</tag>
@@ -35077,8 +35175,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Skills</tag>
         <tag>OpenClaw</tag>
+        <tag>Skills</tag>
         <tag>自动化</tag>
         <tag>Apple</tag>
       </tags>
@@ -35160,11 +35258,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
-        <tag>Codex</tag>
         <tag>OpenAI</tag>
+        <tag>Codex</tag>
       </tags>
   </entry>
   <entry>
@@ -35369,8 +35467,8 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
-        <tag>自动化</tag>
         <tag>一人公司</tag>
+        <tag>自动化</tag>
         <tag>多Agent协作</tag>
       </tags>
   </entry>
@@ -35534,11 +35632,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Skill</tag>
-        <tag>MCP</tag>
+        <tag>Claude Code</tag>
         <tag>Prompt Engineering</tag>
+        <tag>MCP</tag>
+        <tag>Skill</tag>
       </tags>
   </entry>
   <entry>
@@ -35722,11 +35820,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Anthropic</tag>
-        <tag>移动开发</tag>
         <tag>Remote Control</tag>
+        <tag>移动开发</tag>
       </tags>
   </entry>
   <entry>
@@ -35878,10 +35976,10 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>gstack</tag>
+        <tag>Claude Code</tag>
         <tag>开源工具</tag>
+        <tag>gstack</tag>
         <tag>Garry Tan</tag>
       </tags>
   </entry>
@@ -36006,11 +36104,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
         <tag>GitHub Copilot</tag>
-        <tag>程序员成长</tag>
+        <tag>Claude Code</tag>
         <tag>职业发展</tag>
+        <tag>程序员成长</tag>
       </tags>
   </entry>
   <entry>
@@ -36328,11 +36426,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>Gemini</tag>
-        <tag>基准测试</tag>
         <tag>OpenAI Codex</tag>
+        <tag>基准测试</tag>
       </tags>
   </entry>
   <entry>
@@ -36534,10 +36632,10 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>基准测试</tag>
         <tag>OpenAI Codex</tag>
         <tag>意图理解</tag>
         <tag>Agent Loop</tag>
+        <tag>基准测试</tag>
       </tags>
   </entry>
   <entry>
@@ -36650,9 +36748,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>程序员成长</tag>
         <tag>OpenAI Codex</tag>
         <tag>代码责任</tag>
+        <tag>程序员成长</tag>
         <tag>软件质量</tag>
       </tags>
   </entry>
@@ -37111,8 +37209,8 @@
       <tags>
         <tag>AI编程</tag>
         <tag>教程</tag>
-        <tag>独立开发</tag>
         <tag>Vibe Coding</tag>
+        <tag>独立开发</tag>
         <tag>OpenAI Codex</tag>
       </tags>
   </entry>
@@ -37261,9 +37359,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>前端开发</tag>
         <tag>Vibe Coding</tag>
         <tag>OpenAI Codex</tag>
+        <tag>前端开发</tag>
         <tag>网页制作</tag>
       </tags>
   </entry>
@@ -37391,8 +37489,8 @@
       <tags>
         <tag>AI编程</tag>
         <tag>独立开发</tag>
-        <tag>变现</tag>
         <tag>OpenAI Codex</tag>
+        <tag>变现</tag>
         <tag>零代码</tag>
       </tags>
   </entry>
@@ -37938,9 +38036,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>智谱AI</tag>
         <tag>开源</tag>
         <tag>AutoGLM</tag>
+        <tag>智谱AI</tag>
         <tag>手机Agent</tag>
       </tags>
   </entry>
@@ -38137,8 +38235,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>Skills</tag>
         <tag>OpenClaw</tag>
+        <tag>Skills</tag>
         <tag>自动化</tag>
       </tags>
   </entry>
@@ -38519,9 +38617,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>MiMo</tag>
         <tag>小米</tag>
         <tag>Xiaomi miclaw</tag>
+        <tag>MiMo</tag>
         <tag>智能家居</tag>
       </tags>
   </entry>
@@ -38879,10 +38977,10 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>大模型</tag>
         <tag>OpenClaw</tag>
         <tag>MiniMax</tag>
         <tag>M2.7</tag>
+        <tag>大模型</tag>
       </tags>
   </entry>
   <entry>
@@ -39058,10 +39156,10 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Gemini</tag>
         <tag>Prompt Engineering</tag>
-        <tag>系统提示词</tag>
+        <tag>Gemini</tag>
         <tag>Google Antigravity</tag>
+        <tag>系统提示词</tag>
         <tag>AI IDE</tag>
       </tags>
   </entry>
@@ -39561,11 +39659,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Ollama</tag>
         <tag>OpenClaw</tag>
-        <tag>本地部署</tag>
         <tag>树莓派</tag>
         <tag>NAS</tag>
+        <tag>Ollama</tag>
+        <tag>本地部署</tag>
       </tags>
   </entry>
   <entry>
@@ -40259,8 +40357,8 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Anthropic</tag>
         <tag>AI Agent</tag>
+        <tag>Anthropic</tag>
         <tag>Claude Dispatch</tag>
         <tag>Cowork</tag>
         <tag>远程控制</tag>
@@ -40514,10 +40612,10 @@
       </categories>
       <tags>
         <tag>OpenClaw</tag>
-        <tag>AI客服</tag>
         <tag>Telegram</tag>
         <tag>Discord</tag>
         <tag>社群运营</tag>
+        <tag>AI客服</tag>
       </tags>
   </entry>
   <entry>
@@ -40660,9 +40758,9 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
-        <tag>工作流</tag>
-        <tag>内容创作</tag>
         <tag>自动化</tag>
+        <tag>内容创作</tag>
+        <tag>工作流</tag>
       </tags>
   </entry>
   <entry>
@@ -41057,9 +41155,9 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
+        <tag>技术趋势</tag>
         <tag>开源</tag>
         <tag>个人开发者</tag>
-        <tag>技术趋势</tag>
       </tags>
   </entry>
   <entry>
@@ -41180,8 +41278,8 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
-        <tag>开源</tag>
         <tag>自动化</tag>
+        <tag>开源</tag>
         <tag>个人助理</tag>
       </tags>
   </entry>
@@ -41349,10 +41447,10 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>CLI</tag>
         <tag>开发工具</tag>
-        <tag>Google</tag>
         <tag>Gemini</tag>
+        <tag>CLI</tag>
+        <tag>Google</tag>
       </tags>
   </entry>
   <entry>
@@ -41486,11 +41584,11 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
+        <tag>Claude Code</tag>
         <tag>开发工具</tag>
-        <tag>Opus</tag>
         <tag>编程助手</tag>
+        <tag>Opus</tag>
       </tags>
   </entry>
   <entry>
@@ -41594,10 +41692,10 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
-        <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>开发工具</tag>
+        <tag>AI Agent</tag>
         <tag>Dify</tag>
       </tags>
   </entry>
@@ -41756,8 +41854,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Skills</tag>
         <tag>OpenClaw</tag>
+        <tag>Skills</tag>
         <tag>IMA</tag>
         <tag>ClawHub</tag>
       </tags>
@@ -41962,8 +42060,8 @@
         <tag>Android Studio</tag>
         <tag>Android</tag>
         <tag>Gradle</tag>
-        <tag>Kotlin</tag>
         <tag>AGP</tag>
+        <tag>Kotlin</tag>
       </tags>
   </entry>
   <entry>
@@ -42081,10 +42179,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>AI 编程</tag>
         <tag>OpenClaw</tag>
-        <tag>Opus</tag>
+        <tag>AI 编程</tag>
         <tag>模型选择</tag>
+        <tag>Opus</tag>
       </tags>
   </entry>
   <entry>
@@ -42342,9 +42440,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>代码质量</tag>
         <tag>Code Review</tag>
         <tag>PR</tag>
+        <tag>代码质量</tag>
       </tags>
   </entry>
   <entry>
@@ -42498,8 +42596,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>安全漏洞</tag>
         <tag>Opus 4.6</tag>
+        <tag>安全漏洞</tag>
         <tag>Firefox</tag>
       </tags>
   </entry>
@@ -42651,8 +42749,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>AI 编程</tag>
+        <tag>Anthropic</tag>
         <tag>报错排查</tag>
         <tag>新手指南</tag>
       </tags>
@@ -42754,8 +42852,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>AI 编程</tag>
+        <tag>Anthropic</tag>
         <tag>Bug</tag>
         <tag>开发者体验</tag>
       </tags>
@@ -42870,9 +42968,9 @@
         <category>阅读</category>
       </categories>
       <tags>
+        <tag>GitHub Copilot</tag>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>GitHub Copilot</tag>
         <tag>职业发展</tag>
         <tag>初级开发者</tag>
       </tags>
@@ -42951,8 +43049,8 @@
       <tags>
         <tag>程序员</tag>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>AI 编程</tag>
+        <tag>Anthropic</tag>
         <tag>职业危机</tag>
       </tags>
   </entry>
@@ -43088,8 +43186,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>AI 编程</tag>
+        <tag>Anthropic</tag>
         <tag>错峰双倍</tag>
         <tag>副业项目</tag>
       </tags>
@@ -43336,8 +43434,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>AI 编程</tag>
+        <tag>Anthropic</tag>
         <tag>Opus 4.6</tag>
         <tag>上下文窗口</tag>
       </tags>
@@ -43540,10 +43638,10 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>Skills</tag>
         <tag>OpenClaw</tag>
-        <tag>开源</tag>
+        <tag>Skills</tag>
         <tag>个人助手</tag>
+        <tag>开源</tag>
       </tags>
   </entry>
   <entry>
@@ -43902,9 +44000,9 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
-        <tag>AI 助理</tag>
         <tag>自部署</tag>
         <tag>Telegram</tag>
+        <tag>AI 助理</tag>
       </tags>
   </entry>
   <entry>
@@ -44109,10 +44207,10 @@
       </categories>
       <tags>
         <tag>Anthropic</tag>
-        <tag>OpenAI</tag>
         <tag>GPT-5.4</tag>
         <tag>Claude Opus 4.6</tag>
         <tag>AI 模型对比</tag>
+        <tag>OpenAI</tag>
       </tags>
   </entry>
   <entry>
@@ -44194,8 +44292,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>AI 编程</tag>
         <tag>OpenClaw</tag>
+        <tag>AI 编程</tag>
         <tag>自动化</tag>
         <tag>开源工具</tag>
       </tags>
@@ -44292,8 +44390,8 @@
         <tag>程序员</tag>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>职业成长</tag>
         <tag>高级工程师</tag>
+        <tag>职业成长</tag>
       </tags>
   </entry>
   <entry>
@@ -44547,8 +44645,8 @@
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
         <tag>独立开发</tag>
-        <tag>副业</tag>
         <tag>Micro SaaS</tag>
+        <tag>副业</tag>
       </tags>
   </entry>
   <entry>
@@ -44925,9 +45023,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>Agentic Coding</tag>
         <tag>Debug</tag>
         <tag>新手开发</tag>
+        <tag>Agentic Coding</tag>
       </tags>
   </entry>
   <entry>
@@ -45337,10 +45435,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>AI 编程</tag>
-        <tag>创业</tag>
         <tag>Vibe Coding</tag>
         <tag>软件开发</tag>
+        <tag>AI 编程</tag>
+        <tag>创业</tag>
       </tags>
   </entry>
   <entry>
@@ -45488,10 +45586,10 @@
       </categories>
       <tags>
         <tag>编程</tag>
-        <tag>Claude Code</tag>
         <tag>AI</tag>
-        <tag>软件工程</tag>
+        <tag>Claude Code</tag>
         <tag>职业发展</tag>
+        <tag>软件工程</tag>
       </tags>
   </entry>
   <entry>
@@ -45658,8 +45756,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>上下文管理</tag>
         <tag>效率提升</tag>
+        <tag>上下文管理</tag>
       </tags>
   </entry>
   <entry>
@@ -45996,8 +46094,8 @@
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
         <tag>自动化</tag>
-        <tag>Hooks</tag>
         <tag>效率提升</tag>
+        <tag>Hooks</tag>
       </tags>
   </entry>
   <entry>
@@ -46060,8 +46158,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>网络安全</tag>
-        <tag>代码安全</tag>
         <tag>AI 安全</tag>
+        <tag>代码安全</tag>
         <tag>Claude Code Security</tag>
       </tags>
   </entry>
@@ -46218,8 +46316,8 @@
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
         <tag>AI 编程</tag>
-        <tag>CLAUDE.md</tag>
         <tag>效率提升</tag>
+        <tag>CLAUDE.md</tag>
       </tags>
   </entry>
   <entry>
@@ -46343,8 +46441,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Skills</tag>
         <tag>AI 编程</tag>
+        <tag>Skills</tag>
         <tag>自动化</tag>
         <tag>效率提升</tag>
       </tags>
@@ -46487,8 +46585,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>多智能体</tag>
         <tag>Agent Teams</tag>
+        <tag>多智能体</tag>
         <tag>Opus 4.6</tag>
       </tags>
   </entry>
@@ -46760,10 +46858,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>Anthropic</tag>
         <tag>AI 编程</tag>
-        <tag>多智能体</tag>
         <tag>Code Review</tag>
+        <tag>多智能体</tag>
+        <tag>Anthropic</tag>
       </tags>
   </entry>
   <entry>
@@ -46848,9 +46946,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>数据安全</tag>
         <tag>Terraform</tag>
         <tag>DevOps</tag>
+        <tag>数据安全</tag>
       </tags>
   </entry>
   <entry>
@@ -46989,8 +47087,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>AI 编程</tag>
-        <tag>Figma</tag>
         <tag>MCP</tag>
+        <tag>Figma</tag>
         <tag>设计转代码</tag>
       </tags>
   </entry>
@@ -47288,10 +47386,10 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>团队协作</tag>
         <tag>AI 开发</tag>
         <tag>Agent Teams</tag>
         <tag>多智能体协作</tag>
+        <tag>团队协作</tag>
       </tags>
   </entry>
   <entry>
@@ -47585,9 +47683,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>Subagents</tag>
-        <tag>效率工具</tag>
-        <tag>自动化</tag>
         <tag>AI 开发</tag>
+        <tag>自动化</tag>
+        <tag>效率工具</tag>
       </tags>
   </entry>
   <entry>
@@ -47994,8 +48092,8 @@
       <tags>
         <tag>程序员</tag>
         <tag>AI</tag>
-        <tag>技术趋势</tag>
         <tag>职业发展</tag>
+        <tag>技术趋势</tag>
         <tag>架构思维</tag>
       </tags>
   </entry>
@@ -48237,9 +48335,9 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
+        <tag>进阶教程</tag>
         <tag>MCP</tag>
         <tag>Model Context Protocol</tag>
-        <tag>进阶教程</tag>
       </tags>
   </entry>
   <entry>
@@ -48370,10 +48468,10 @@ feat(auth): 添加 JWT Token 认证功能
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Skills</tag>
+        <tag>Claude Code</tag>
         <tag>开发工具</tag>
+        <tag>Skills</tag>
         <tag>进阶教程</tag>
       </tags>
   </entry>
@@ -48526,8 +48624,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
+        <tag>Claude Code</tag>
         <tag>开发工具</tag>
         <tag>编程助手</tag>
         <tag>入门教程</tag>
@@ -48591,9 +48689,9 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>生产力工具</tag>
         <tag>数字助手</tag>
         <tag>工作流自动化</tag>
+        <tag>生产力工具</tag>
         <tag>软件变革</tag>
       </tags>
   </entry>
@@ -48756,9 +48854,9 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>独立开发</tag>
         <tag>一人公司</tag>
         <tag>OPC</tag>
+        <tag>独立开发</tag>
         <tag>全栈商业化</tag>
       </tags>
   </entry>
@@ -48990,9 +49088,9 @@ feat(auth): 添加 JWT Token 认证功能
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
         <tag>Prompt Engineering</tag>
         <tag>意图编程</tag>
       </tags>
@@ -49106,11 +49204,11 @@ feat(auth): 添加 JWT Token 认证功能
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
+        <tag>GitHub Copilot</tag>
         <tag>Cursor</tag>
+        <tag>Claude Code</tag>
         <tag>AI 编程</tag>
         <tag>开发效率</tag>
-        <tag>GitHub Copilot</tag>
       </tags>
   </entry>
   <entry>
@@ -49436,9 +49534,9 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>AI编程</tag>
         <tag>Cursor</tag>
-        <tag>IDE</tag>
         <tag>开发工具</tag>
         <tag>生产力</tag>
+        <tag>IDE</tag>
       </tags>
   </entry>
   <entry>
@@ -49520,8 +49618,8 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Prompt</tag>
         <tag>个人成长</tag>
+        <tag>Prompt</tag>
         <tag>自我认知</tag>
         <tag>职业规划</tag>
       </tags>
@@ -49705,8 +49803,8 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>教程</tag>
         <tag>OpenClaw</tag>
+        <tag>教程</tag>
       </tags>
   </entry>
   <entry>
@@ -49874,8 +49972,8 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
-        <tag>自媒体</tag>
         <tag>飞书</tag>
+        <tag>自媒体</tag>
         <tag>内容自动化</tag>
       </tags>
   </entry>
@@ -50003,8 +50101,8 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
-        <tag>OpenClaw</tag>
         <tag>AI 编程助手</tag>
+        <tag>OpenClaw</tag>
         <tag>技术架构</tag>
       </tags>
   </entry>
@@ -50081,8 +50179,8 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>AI Agent</tag>
         <tag>SaaS</tag>
+        <tag>AI Agent</tag>
       </tags>
   </entry>
   <entry>
@@ -50277,11 +50375,11 @@ feat(auth): 添加 JWT Token 认证功能
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI编程</tag>
-        <tag>Cursor</tag>
-        <tag>开发工具</tag>
         <tag>GitHub Copilot</tag>
+        <tag>Cursor</tag>
+        <tag>Claude Code</tag>
+        <tag>开发工具</tag>
       </tags>
   </entry>
   <entry>
@@ -50342,9 +50440,9 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>技术提升</tag>
-        <tag>AI编程</tag>
         <tag>AI</tag>
         <tag>个人成长</tag>
+        <tag>AI编程</tag>
         <tag>提示词工程</tag>
       </tags>
   </entry>
@@ -51813,7 +51911,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#105;&#116;&#x40;&#x67;&#105;&#x74;&#104;&#117;&#x62;&#46;&#99;&#111;&#109;">&#103;&#105;&#116;&#x40;&#x67;&#105;&#x74;&#104;&#117;&#x62;&#46;&#99;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#x74;&#x40;&#103;&#x69;&#116;&#104;&#117;&#x62;&#46;&#x63;&#111;&#x6d;">&#103;&#x69;&#x74;&#x40;&#103;&#x69;&#116;&#104;&#117;&#x62;&#46;&#x63;&#111;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -52702,29 +52800,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android 使用 Glide 实现圆形和圆角图片</title>
-    <url>/2017/09/24/201709242353/</url>
-    <content><![CDATA[<h2 id="1-实现圆形图片"><a href="#1-实现圆形图片" class="headerlink" title="1.实现圆形图片"></a>1.实现圆形图片</h2><h3 id="1-1自定义圆形处理工具类"><a href="#1-1自定义圆形处理工具类" class="headerlink" title="1.1自定义圆形处理工具类"></a>1.1自定义圆形处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideCircleTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    public GlideCircleTransform(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return circleCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap circleCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        // TODO this could be acquired from the pool too</span><br><span class="line">        Bitmap squared = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(squared, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        float r = size / 2f;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String getId() &#123;</span><br><span class="line">        return getClass().getName();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="1-2用法"><a href="#1-2用法" class="headerlink" title="1.2用法"></a>1.2用法</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                         .load(headpic)</span><br><span class="line">                         .diskCacheStrategy(DiskCacheStrategy.NONE)</span><br><span class="line">                         .transform(new GlideCircleTransform(mContext))</span><br><span class="line">                         .crossFade()</span><br><span class="line">                         .into(ivIcon);</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-实现加载圆角图片"><a href="#2-实现加载圆角图片" class="headerlink" title="2.实现加载圆角图片"></a>2.实现加载圆角图片</h2><h3 id="2-1自定义圆角处理工具类"><a href="#2-1自定义圆角处理工具类" class="headerlink" title="2.1自定义圆角处理工具类"></a>2.1自定义圆角处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.content.res.Resources;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideRoundTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    private static float radius = 0f;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context) &#123;</span><br><span class="line">        this(context, 4);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context, int dp) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">        this.radius = Resources.getSystem().getDisplayMetrics().density * dp;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return roundCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap roundCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(source, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        RectF rectF = new RectF(0f, 0f, source.getWidth(), source.getHeight());</span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override public String getId() &#123;</span><br><span class="line">        return getClass().getName() + Math.round(radius);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="2-1用法示例"><a href="#2-1用法示例" class="headerlink" title="2.1用法示例"></a>2.1用法示例</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                     .load(image_url)</span><br><span class="line">                     .transform(new GlideRoundTransform(mContext))</span><br><span class="line">                     .crossFade()</span><br><span class="line">                     .into(ivCard);</span><br></pre></td></tr></table></figure>
-
-<p>当然圆角的radius可以自己定义，使用重载带radius的构造传入即可</p>
-<p>好了，今天就到这里吧~</p>
-<p>夜深了，晚安咯(￣o￣) . z Z</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Glide</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android MD5 加密工具类</title>
     <url>/2017/09/24/201709242354/</url>
     <content><![CDATA[<p>直接看代码：</p>
@@ -52804,6 +52879,29 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>Android 使用 Glide 实现圆形和圆角图片</title>
+    <url>/2017/09/24/201709242353/</url>
+    <content><![CDATA[<h2 id="1-实现圆形图片"><a href="#1-实现圆形图片" class="headerlink" title="1.实现圆形图片"></a>1.实现圆形图片</h2><h3 id="1-1自定义圆形处理工具类"><a href="#1-1自定义圆形处理工具类" class="headerlink" title="1.1自定义圆形处理工具类"></a>1.1自定义圆形处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideCircleTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    public GlideCircleTransform(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return circleCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap circleCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        // TODO this could be acquired from the pool too</span><br><span class="line">        Bitmap squared = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(squared, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        float r = size / 2f;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String getId() &#123;</span><br><span class="line">        return getClass().getName();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="1-2用法"><a href="#1-2用法" class="headerlink" title="1.2用法"></a>1.2用法</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                         .load(headpic)</span><br><span class="line">                         .diskCacheStrategy(DiskCacheStrategy.NONE)</span><br><span class="line">                         .transform(new GlideCircleTransform(mContext))</span><br><span class="line">                         .crossFade()</span><br><span class="line">                         .into(ivIcon);</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-实现加载圆角图片"><a href="#2-实现加载圆角图片" class="headerlink" title="2.实现加载圆角图片"></a>2.实现加载圆角图片</h2><h3 id="2-1自定义圆角处理工具类"><a href="#2-1自定义圆角处理工具类" class="headerlink" title="2.1自定义圆角处理工具类"></a>2.1自定义圆角处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.content.res.Resources;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideRoundTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    private static float radius = 0f;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context) &#123;</span><br><span class="line">        this(context, 4);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context, int dp) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">        this.radius = Resources.getSystem().getDisplayMetrics().density * dp;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return roundCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap roundCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(source, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        RectF rectF = new RectF(0f, 0f, source.getWidth(), source.getHeight());</span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override public String getId() &#123;</span><br><span class="line">        return getClass().getName() + Math.round(radius);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="2-1用法示例"><a href="#2-1用法示例" class="headerlink" title="2.1用法示例"></a>2.1用法示例</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                     .load(image_url)</span><br><span class="line">                     .transform(new GlideRoundTransform(mContext))</span><br><span class="line">                     .crossFade()</span><br><span class="line">                     .into(ivCard);</span><br></pre></td></tr></table></figure>
+
+<p>当然圆角的radius可以自己定义，使用重载带radius的构造传入即可</p>
+<p>好了，今天就到这里吧~</p>
+<p>夜深了，晚安咯(￣o￣) . z Z</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Glide</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android Picasso 不缓存图片</title>
     <url>/2017/09/24/201709242357/</url>
     <content><![CDATA[<blockquote>
@@ -52869,23 +52967,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android SharedPreferences 工具类</title>
-    <url>/2017/09/24/201709242400/</url>
-    <content><![CDATA[<p>###新建一个SpUtil工具类</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/03/25 :)</span><br><span class="line"> * Function: sp存储的工具类</span><br><span class="line"> */</span><br><span class="line">public class SpUtil &#123;</span><br><span class="line"></span><br><span class="line">    private static final String ANLEKE = &quot;anleke&quot;;</span><br><span class="line"></span><br><span class="line">    private SpUtil() &#123;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static SpUtil instace = new SpUtil();</span><br><span class="line">    private static SharedPreferences mSp = null;</span><br><span class="line"></span><br><span class="line">    public static SpUtil getInstace() &#123;</span><br><span class="line"></span><br><span class="line">        if (mSp == null) &#123;</span><br><span class="line">            mSp = MyApplication.getContext().getSharedPreferences(ANLEKE, Context.MODE_PRIVATE);</span><br><span class="line">        &#125;</span><br><span class="line">        return instace;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 保存数据</span><br><span class="line">     *</span><br><span class="line">     * @param key   键</span><br><span class="line">     * @param value 值</span><br><span class="line">     */</span><br><span class="line">    public void save(String key, Object value) &#123;</span><br><span class="line"></span><br><span class="line">        if (value instanceof String) &#123;</span><br><span class="line">            mSp.edit().putString(key, (String) value).commit();</span><br><span class="line">        &#125; else if (value instanceof Boolean) &#123;</span><br><span class="line">            mSp.edit().putBoolean(key, (Boolean) value).commit();</span><br><span class="line">        &#125; else if (value instanceof Integer) &#123;</span><br><span class="line">            mSp.edit().putInt(key, (Integer) value).commit();</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取String类型数据</span><br><span class="line">    public String getString(String key, String defValue) &#123;</span><br><span class="line">        return mSp.getString(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取boolean类型数据</span><br><span class="line">    public boolean getBoolean(String key, boolean defValue) &#123;</span><br><span class="line">        return mSp.getBoolean(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取int类型数据</span><br><span class="line">    public int getInt(String key, int defValue) &#123;</span><br><span class="line">        return mSp.getInt(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>###注：在MyApplication中获取上下文</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">private static Context mContext;</span><br><span class="line"></span><br><span class="line">   @Override</span><br><span class="line">   public void onCreate() &#123;</span><br><span class="line">       super.onCreate();</span><br><span class="line">       mContext = this;</span><br><span class="line">   &#125;</span><br><span class="line"></span><br><span class="line">   // 获取全局上下文</span><br><span class="line">   public static Context getContext() &#123;</span><br><span class="line">       return mContext;</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>SharedPreferences</tag>
-        <tag>工具类</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>用起来贼爽的 Android Studio 插件推荐</title>
     <url>/2017/09/24/201709242401/</url>
     <content><![CDATA[<blockquote>
@@ -52948,6 +53029,23 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>Plugin</tag>
         <tag>GitHub</tag>
         <tag>Android Studio</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android SharedPreferences 工具类</title>
+    <url>/2017/09/24/201709242400/</url>
+    <content><![CDATA[<p>###新建一个SpUtil工具类</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/03/25 :)</span><br><span class="line"> * Function: sp存储的工具类</span><br><span class="line"> */</span><br><span class="line">public class SpUtil &#123;</span><br><span class="line"></span><br><span class="line">    private static final String ANLEKE = &quot;anleke&quot;;</span><br><span class="line"></span><br><span class="line">    private SpUtil() &#123;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static SpUtil instace = new SpUtil();</span><br><span class="line">    private static SharedPreferences mSp = null;</span><br><span class="line"></span><br><span class="line">    public static SpUtil getInstace() &#123;</span><br><span class="line"></span><br><span class="line">        if (mSp == null) &#123;</span><br><span class="line">            mSp = MyApplication.getContext().getSharedPreferences(ANLEKE, Context.MODE_PRIVATE);</span><br><span class="line">        &#125;</span><br><span class="line">        return instace;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 保存数据</span><br><span class="line">     *</span><br><span class="line">     * @param key   键</span><br><span class="line">     * @param value 值</span><br><span class="line">     */</span><br><span class="line">    public void save(String key, Object value) &#123;</span><br><span class="line"></span><br><span class="line">        if (value instanceof String) &#123;</span><br><span class="line">            mSp.edit().putString(key, (String) value).commit();</span><br><span class="line">        &#125; else if (value instanceof Boolean) &#123;</span><br><span class="line">            mSp.edit().putBoolean(key, (Boolean) value).commit();</span><br><span class="line">        &#125; else if (value instanceof Integer) &#123;</span><br><span class="line">            mSp.edit().putInt(key, (Integer) value).commit();</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取String类型数据</span><br><span class="line">    public String getString(String key, String defValue) &#123;</span><br><span class="line">        return mSp.getString(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取boolean类型数据</span><br><span class="line">    public boolean getBoolean(String key, boolean defValue) &#123;</span><br><span class="line">        return mSp.getBoolean(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取int类型数据</span><br><span class="line">    public int getInt(String key, int defValue) &#123;</span><br><span class="line">        return mSp.getInt(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>###注：在MyApplication中获取上下文</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">private static Context mContext;</span><br><span class="line"></span><br><span class="line">   @Override</span><br><span class="line">   public void onCreate() &#123;</span><br><span class="line">       super.onCreate();</span><br><span class="line">       mContext = this;</span><br><span class="line">   &#125;</span><br><span class="line"></span><br><span class="line">   // 获取全局上下文</span><br><span class="line">   public static Context getContext() &#123;</span><br><span class="line">       return mContext;</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>SharedPreferences</tag>
+        <tag>工具类</tag>
       </tags>
   </entry>
   <entry>

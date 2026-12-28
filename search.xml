@@ -256,6 +256,104 @@
       </tags>
   </entry>
   <entry>
+    <title>别光往CLAUDE.md写规矩，Agent只认报错</title>
+    <url>/2026/12/28/202612282210/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261228-202612282210.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>你给编码 Agent 纠过同一个错吗？比如上周它新写了个接口，忘了加权限校验，你在评审里指出来，它秒改。结果这周换个模块，它照样忘。你叹口气，顺手把“所有新增接口必须校验权限”塞进 <code>CLAUDE.md</code> 或 <code>AGENTS.md</code>，以为这下稳了。</p>
+<p>12 月 27 日，Anthropic 团队的 Addy Osmani 发了条推文，拿到 3300 多个书签，说的就是怎么治这个毛病。他借用了测试圈的老词 <code>shift left</code>（左移）：发现 Agent 出错，别光让它改代码，要让它把检查往流程最左边挪，挪到机器能最早拦住这类错的位置。</p>
+<p>说实话，我没在自家项目里拿 TLA+ 跑过设计验证，也没实测他这条新提示词。今天纯按原推文，加上社区里的对照实验和形式化验证踩坑资料，跟你算清这笔账。这事的关键在于别盲目追求“越左越好”，你得先看清每一层防线各自该接什么活。</p>
+<h2 id="文档只是提醒不是检查"><a href="#文档只是提醒不是检查" class="headerlink" title="文档只是提醒不是检查"></a>文档只是提醒不是检查</h2><p>Addy 原推文里最戳人的一句话，翻成大白话就是：写在 <code>CLAUDE.md</code> 里的一行字只是请求，会挂掉的构建才是检查。</p>
+<p>这句话没冤枉文档。你把规则写进提示词文件，它就是个概率性提醒。上下文一长、任务一杂、或者模型急着交差，它随时可能看漏那一行。反过来，只要某个条件不满足，编译报错、测试变红，模型想糊弄过去都过不了。</p>
+<p>前一天（12 月 27 日）我刚拆过 Claude Code 负责人 Boris Cherny 的做法：拿存量老仓库的历史 bug 反推 CI 检查，一口气清旧账。Addy 这条刚好补上另一半：日常每纠一次错，就顺手焊死一道便宜的防线。</p>
+<p>Addy 还给了一条很多人容易反着来的建议。<strong>某条规矩一旦被自动化检查接管了，就把它从 <code>CLAUDE.md</code> 里删掉。</strong> 文档只留机器查不了的东西，比如项目背景、业务取舍和团队偏好。什么都往里塞，真正重要的提醒反而被淹没。</p>
+<h2 id="往左移到底该移哪一层"><a href="#往左移到底该移哪一层" class="headerlink" title="往左移到底该移哪一层"></a>往左移到底该移哪一层</h2><p><img src="https://image.vance.xin/blog-diagram/20261228-202612282210-shift-left-diagram.webp" alt="流程图"></p>
+<p>道理都懂，可真到修完一个 bug，到底该把检查挪到哪一层？这就跟去医院体检一样。量血压、查血常规便宜又快，适合每次都做；核磁共振和基因测序准归准，但贵且折腾，没人会为了确认是不是感冒去预约全身核磁。</p>
+<p>代码里的左移也一样。从右往左看，报错越来越早，修改代价越来越小，但写检查和长期维护的成本也在往上走。按目前工程实践里的常见分层，大概是这么一张账表：</p>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>典型手段</th>
+<th>什么时候拦住</th>
+<th>擅长抓什么</th>
+<th>主要代价与盲区</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>文档请求</td>
+<td><code>CLAUDE.md</code> &#x2F; <code>AGENTS.md</code></td>
+<td>不确定，看模型脸色</td>
+<td>业务背景、主观风格偏好</td>
+<td>上下文长了容易漏看，没有强制力</td>
+</tr>
+<tr>
+<td>CI 与测试</td>
+<td>单元测试、集成测试、PR 检查</td>
+<td>跑测试或合分支前</td>
+<td>跨文件业务行为、缺失的权限校验</td>
+<td>跑得比静态检查慢，容易漏掉未写到的分支</td>
+</tr>
+<tr>
+<td>静态检查</td>
+<td>类型约束、lint 规则</td>
+<td>写完代码或保存文件时</td>
+<td>传错参数类型、误调禁用函数、漏分支</td>
+<td>只认结构化模式，管不了复杂业务时序</td>
+</tr>
+<tr>
+<td>设计验证</td>
+<td>TLA+ 等形式化规范</td>
+<td>写第一行代码之前</td>
+<td>分布式重试、并发交错、状态机死锁</td>
+<td>写规范极耗精力，且和真实代码存在偏差</td>
+</tr>
+</tbody></table>
+<p>这里有个非常容易踩的坑。你可能觉得，既然有 <code>shift left</code> 这个词，那我每次纠正 Agent 时顺嘴加一句“然后左移一下”，它应该就懂了吧？</p>
+<p>还真不一定。专注整理编码提示词的 Say This 网站，在 12 月 25 日做过一个小样本对照实验。他们给 Claude Sonnet 5.6 安排了一个单文件 bug，同时在另外两个文件里埋了同类隐患，分别用两句话各跑了 3 次。结果很说明问题：</p>
+<ul>
+<li>只说“修好它”（<code>Fix it.</code>）：3 次里 <strong>0 次</strong> 把另外两个文件也顺手修好并补测试。</li>
+<li>说“修好它，然后左移”（<code>Fix it, then shift left.</code>）：3 次里 <strong>3 次</strong> 都把三个文件全修全测了。</li>
+</ul>
+<p>但实验后半句更有意思。就算加了“左移”，模型也<strong>一次都没主动加类型约束或 lint 规则</strong>，它只补了测试，甚至直说不确定“左移”具体指什么。这只是单一模型、单一任务的小样本，当方向看就行，别当成定律。但它至少提醒了一件事：别光扔个词，得把“优先类型，其次 lint，再不行测试和 CI”的顺序写进指令。</p>
+<p>这个思路也不是 Addy 独创。12 月 20 日，开发者 Lauren Tan（<code>@poteto</code>）就发帖说过“纠正 Agent 时让它 shift left”，她开源的 <code>pstack</code> 工具包里还做了个 <code>/correct</code> 技能，按架构、类型与 lint、测试、文字规则的顺序排查。“左移”这个词本身，最早可追溯到 Larry Smith 在 2001 年发表于《Dr. Dobb’s Journal》的测试文章。</p>
+<h2 id="先看它红一次才算防线"><a href="#先看它红一次才算防线" class="headerlink" title="先看它红一次才算防线"></a>先看它红一次才算防线</h2><p>就算你指明了层级，让 Agent 补了一条测试或 lint 规则，这里面还藏着一个高频翻车点：它交给你一条“看起来很像样、其实什么都没拦住”的假检查。</p>
+<p>比如测试断言写宽了，mock 数据绕过了出错分支；或者 lint 正则写歪，遇到换行就失效。你跑一遍全绿，以为稳了，下回同样的错照样滑过去。</p>
+<p>Addy 推文里最实用的一招，是逼自己和模型多走一步：<strong>没亲眼看过它失败的检查，不算检查。</strong> 做法很简单：补完规则后，拿修复前的旧代码（或故意造一个错例）跑一次，证明新检查真能亮红灯，再放行修复后的代码变绿。</p>
+<p>报错信息也得写清楚。如果一条 lint 只吐出一个冷冰冰的错误码，下回接手的 Agent 照样抓瞎。好的静态检查会在报错里指路，写明“别用 A，改用 B”，或者提示该补哪一层校验。</p>
+<h2 id="什么时候别硬上形式化"><a href="#什么时候别硬上形式化" class="headerlink" title="什么时候别硬上形式化"></a>什么时候别硬上形式化</h2><p>聊完类型、lint 和测试，再看最左边的 TLA+。它用来给并发系统和状态机做数学建模，写代码前先把可能的状态交错穷举一遍。听着很厉害，但真往自己项目里搬，得先看清它有多贵。</p>
+<p>按 StepTo 整理的 2026 年 AI 形式化验证资料，Datadog 在用编码 Agent 做流引擎 Helix 时报过代价：写规范和不变量花掉的精力，大约是写代码本身的 <strong>2 到 3 倍</strong>。更麻烦的是，大模型能飞快吐出语法合法的 TLA+ 文件，可模型语义经常是歪的。</p>
+<p>Photon 团队用 AI 加 TLA+ 审计 20 个生产代码库并发、重试和恢复逻辑时，也点出了“抽象鸿沟”：TLA+ 检查的是抽出来的数学模型，并没直接检查线上代码。翻译代码时把某步超时假设错了，数学上证得再漂亮，线上该丢数据照样丢。</p>
+<p>所以，普通业务开发真别看到 TLA+ 就上头。这三类场景不值得折腾：</p>
+<ul>
+<li><strong>常规增删改查和 UI</strong>：逻辑直来直去，写单测和端到端测试划算得多。</li>
+<li><strong>一次性拼写错或短期原型</strong>：维护检查比修一次 bug 还贵，直接跳过。</li>
+<li><strong>团队没吵明白的规范</strong>：规则天天变，焊进 CI 只会让人疯狂加豁免。</li>
+</ul>
+<p>真正该请出 TLA+ 的，只有“出错一次代价极高、单测覆不全”的核心模块，比如支付清算状态机、分布式锁、多副本重试恢复。就算要用，也把范围框死在几个最要命的不变量上，别想着把整座仓库塞进数学模型。</p>
+<h2 id="可直接抄走的提示词"><a href="#可直接抄走的提示词" class="headerlink" title="可直接抄走的提示词"></a>可直接抄走的提示词</h2><p>下次你又在评审里当人肉 linter、给 Agent 擦同类屁股时，直接把下面这段提示词粘过去（留着那句优先级顺序，省得它瞎猜）：</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">修好这个问题，然后 shift left。</span><br><span class="line">回答我：最早哪一环本该在人工评审前拦住它？</span><br><span class="line">优先考虑类型约束，其次 lint 规则，再不行才是自动化测试和 CI；</span><br><span class="line">如果更靠左的方式行不通，说明原因。</span><br><span class="line">把选定的检查加进去，并先在没有修复的代码上跑一遍，证明它真的会失败报错。</span><br></pre></td></tr></table></figure>
+
+<p>顺手再补两条收尾习惯，能省不少麻烦：</p>
+<ul>
+<li><strong>查同类存货</strong>：修完当前这处，让 Agent 扫一遍仓库里有没有复制粘贴出去的兄弟代码，否则下回新会话还会照着旧坏样抄。</li>
+<li><strong>给文档瘦身</strong>：哪条检查真稳定跑进 CI 了，就去 <code>CLAUDE.md</code> 里把对应的口头提醒删掉，把宝贵的上下文位置留给机器真不懂的业务背景。</li>
+</ul>
+<p>回头看，Addy Osmani 和 Lauren Tan 推的这套动作，本质上是在给高速度的 AI 编程装上分级减震器。你不需要一口气把所有防线拉满到 TLA+，先分清哪条规矩该删出文档、哪类错值得用报错锁死，每次纠正都往前挪半步，仓库自己就会越跑越稳。</p>
+<p>你最近在跟编码 Agent 协作时，最常重复纠正它的错是什么？是忘了某种类型判断、漏掉边界校验，还是总爱调一个项目里已经废弃的旧写法？评论区聊聊，看看哪一类最适合直接写成一条报错。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>AI编程</tag>
+        <tag>Claude Code</tag>
+        <tag>TypeScript</tag>
+        <tag>CI/CD</tag>
+        <tag>Lint</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>说真的，混元INT4的215G里，127G压根没动</title>
     <url>/2026/12/28/202612281825/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261228-hy4-1-flash-int4-engram.webp" alt="cover"></p>
@@ -1431,9 +1529,9 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
+        <tag>Kimi</tag>
         <tag>模型选型</tag>
         <tag>Moonshot</tag>
-        <tag>Kimi</tag>
         <tag>成本控制</tag>
       </tags>
   </entry>
@@ -2146,8 +2244,8 @@
       </categories>
       <tags>
         <tag>Gemini</tag>
-        <tag>模型选型</tag>
         <tag>多Agent</tag>
+        <tag>模型选型</tag>
         <tag>成本控制</tag>
         <tag>Helium</tag>
       </tags>
@@ -10008,7 +10106,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#x6e;&#112;&#x65;&#110;&#x67;&#x66;&#x65;&#105;&#x35;&#50;&#x31;&#x40;&#x67;&#109;&#x61;&#105;&#x6c;&#46;&#x63;&#x6f;&#x6d;">&#120;&#105;&#x6e;&#112;&#x65;&#110;&#x67;&#x66;&#x65;&#105;&#x35;&#50;&#x31;&#x40;&#x67;&#109;&#x61;&#105;&#x6c;&#46;&#x63;&#x6f;&#x6d;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#105;&#x6e;&#112;&#101;&#110;&#103;&#x66;&#x65;&#x69;&#53;&#x32;&#x31;&#x40;&#103;&#109;&#97;&#105;&#x6c;&#46;&#99;&#x6f;&#x6d;">&#x78;&#105;&#x6e;&#112;&#101;&#110;&#103;&#x66;&#x65;&#x69;&#53;&#x32;&#x31;&#x40;&#103;&#109;&#97;&#105;&#x6c;&#46;&#99;&#x6f;&#x6d;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -12166,8 +12264,8 @@
       </categories>
       <tags>
         <tag>OpenAI</tag>
-        <tag>模型选型</tag>
         <tag>AI工作流</tag>
+        <tag>模型选型</tag>
         <tag>GPT-6.1 Terra</tag>
       </tags>
   </entry>
@@ -12435,8 +12533,8 @@
       <tags>
         <tag>AI</tag>
         <tag>开源模型</tag>
-        <tag>国产模型</tag>
         <tag>Kimi</tag>
+        <tag>国产模型</tag>
         <tag>benchmark</tag>
       </tags>
   </entry>
@@ -12539,8 +12637,8 @@
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
         <tag>自动化</tag>
-        <tag>安全</tag>
         <tag>权限</tag>
+        <tag>安全</tag>
       </tags>
   </entry>
   <entry>
@@ -14670,8 +14768,8 @@
       <tags>
         <tag>OpenAI</tag>
         <tag>ChatGPT</tag>
-        <tag>隐私</tag>
         <tag>AI味</tag>
+        <tag>隐私</tag>
         <tag>数据标注</tag>
       </tags>
   </entry>
@@ -16783,8 +16881,8 @@
         <tag>AI</tag>
         <tag>工作流</tag>
         <tag>Agent</tag>
-        <tag>浏览器</tag>
         <tag>Cloudflare</tag>
+        <tag>浏览器</tag>
       </tags>
   </entry>
   <entry>
@@ -17417,8 +17515,8 @@
         <tag>Claude Code</tag>
         <tag>AI Agent</tag>
         <tag>RAG</tag>
-        <tag>检索</tag>
         <tag>知识库</tag>
+        <tag>检索</tag>
       </tags>
   </entry>
   <entry>
@@ -18175,10 +18273,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>国产模型</tag>
-        <tag>图像模型</tag>
         <tag>AI配图</tag>
+        <tag>国产模型</tag>
         <tag>模型选型</tag>
+        <tag>图像模型</tag>
         <tag>Qwen-Image</tag>
       </tags>
   </entry>
@@ -18402,8 +18500,8 @@
         <tag>工作流</tag>
         <tag>Ollama</tag>
         <tag>本地模型</tag>
-        <tag>隐私</tag>
         <tag>模型选型</tag>
+        <tag>隐私</tag>
       </tags>
   </entry>
   <entry>
@@ -18970,10 +19068,10 @@
       </categories>
       <tags>
         <tag>Codex</tag>
-        <tag>模型选型</tag>
-        <tag>GPT-5.6</tag>
         <tag>Fable5</tag>
+        <tag>GPT-5.6</tag>
         <tag>AI工作流</tag>
+        <tag>模型选型</tag>
       </tags>
   </entry>
   <entry>
@@ -19224,8 +19322,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>Claude</tag>
-        <tag>tokenizer</tag>
         <tag>token成本</tag>
+        <tag>tokenizer</tag>
         <tag>模型定价</tag>
       </tags>
   </entry>
@@ -19594,11 +19692,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>复盘</tag>
         <tag>AI</tag>
         <tag>工作流</tag>
         <tag>Claude</tag>
         <tag>元认知</tag>
+        <tag>复盘</tag>
       </tags>
   </entry>
   <entry>
@@ -20043,8 +20141,8 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>Claude</tag>
-        <tag>Fable 5</tag>
         <tag>GEO</tag>
+        <tag>Fable 5</tag>
         <tag>运维</tag>
       </tags>
   </entry>
@@ -20253,8 +20351,8 @@
       </categories>
       <tags>
         <tag>Claude Code</tag>
-        <tag>隐私</tag>
         <tag>提示词</tag>
+        <tag>隐私</tag>
         <tag>逆向分析</tag>
       </tags>
   </entry>
@@ -20446,8 +20544,8 @@
         <tag>Google</tag>
         <tag>工作流</tag>
         <tag>Nano Banana</tag>
-        <tag>图像模型</tag>
         <tag>AI配图</tag>
+        <tag>图像模型</tag>
       </tags>
   </entry>
   <entry>
@@ -20497,8 +20595,8 @@
         <tag>Claude Code</tag>
         <tag>Agentic Coding</tag>
         <tag>开源</tag>
-        <tag>LongCat</tag>
         <tag>国产模型</tag>
+        <tag>LongCat</tag>
       </tags>
   </entry>
   <entry>
@@ -20786,8 +20884,8 @@
       </categories>
       <tags>
         <tag>一人公司</tag>
-        <tag>GEO</tag>
         <tag>内容工厂</tag>
+        <tag>GEO</tag>
         <tag>AI变现</tag>
         <tag>超级个体</tag>
         <tag>商业飞轮</tag>
@@ -21666,11 +21764,11 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>自动化</tag>
-        <tag>AI工作流</tag>
         <tag>内容工厂</tag>
         <tag>超级个体</tag>
         <tag>第二大脑</tag>
         <tag>个人AI操作系统</tag>
+        <tag>AI工作流</tag>
       </tags>
   </entry>
   <entry>
@@ -22201,8 +22299,8 @@
       <tags>
         <tag>自动化</tag>
         <tag>工作流</tag>
-        <tag>AI写作</tag>
         <tag>内容工厂</tag>
+        <tag>AI写作</tag>
         <tag>RSS</tag>
       </tags>
   </entry>
@@ -22401,8 +22499,8 @@
       <tags>
         <tag>AI</tag>
         <tag>内容创作</tag>
-        <tag>GEO</tag>
         <tag>AI写作</tag>
+        <tag>GEO</tag>
       </tags>
   </entry>
   <entry>
@@ -22538,8 +22636,8 @@
       <tags>
         <tag>Prompt</tag>
         <tag>ChatGPT</tag>
-        <tag>提示词</tag>
         <tag>AI写作</tag>
+        <tag>提示词</tag>
         <tag>AI超级个体</tag>
       </tags>
   </entry>
@@ -23332,8 +23430,8 @@
         <tag>AI</tag>
         <tag>独立开发</tag>
         <tag>DeepSeek</tag>
-        <tag>提示词</tag>
         <tag>Next.js</tag>
+        <tag>提示词</tag>
       </tags>
   </entry>
   <entry>
@@ -23879,8 +23977,8 @@
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
         <tag>大模型</tag>
-        <tag>国产模型</tag>
         <tag>Kimi</tag>
+        <tag>国产模型</tag>
       </tags>
   </entry>
   <entry>
@@ -24416,8 +24514,8 @@
         <tag>独立开发</tag>
         <tag>移动端</tag>
         <tag>公众号</tag>
-        <tag>AI写作</tag>
         <tag>内容工厂</tag>
+        <tag>AI写作</tag>
       </tags>
   </entry>
   <entry>
@@ -24765,8 +24863,8 @@
       <tags>
         <tag>独立开发</tag>
         <tag>公众号</tag>
-        <tag>AI写作</tag>
         <tag>内容工厂</tag>
+        <tag>AI写作</tag>
         <tag>一键发布</tag>
       </tags>
   </entry>
@@ -24867,9 +24965,9 @@
       <tags>
         <tag>独立开发</tag>
         <tag>公众号</tag>
-        <tag>AI写作</tag>
         <tag>内容工厂</tag>
         <tag>AIGC</tag>
+        <tag>AI写作</tag>
       </tags>
   </entry>
   <entry>
@@ -25452,8 +25550,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Android Studio</tag>
         <tag>Android</tag>
+        <tag>Android Studio</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
         <tag>开发工作流</tag>
@@ -26329,10 +26427,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>iOS</tag>
         <tag>Google</tag>
         <tag>Agent Skills</tag>
         <tag>本地大模型</tag>
+        <tag>iOS</tag>
         <tag>Gemma 4</tag>
         <tag>Edge Gallery</tag>
       </tags>
@@ -26546,10 +26644,10 @@
       </categories>
       <tags>
         <tag>Android</tag>
-        <tag>iOS</tag>
         <tag>PocketPal</tag>
         <tag>Qwen</tag>
         <tag>本地大模型</tag>
+        <tag>iOS</tag>
         <tag>离线 AI</tag>
       </tags>
   </entry>
@@ -42057,9 +42155,9 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Android Studio</tag>
         <tag>Android</tag>
         <tag>Gradle</tag>
+        <tag>Android Studio</tag>
         <tag>AGP</tag>
         <tag>Kotlin</tag>
       </tags>
@@ -50723,8 +50821,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>个人生活</category>
       </categories>
       <tags>
-        <tag>Plan</tag>
         <tag>复盘</tag>
+        <tag>Plan</tag>
       </tags>
   </entry>
   <entry>
@@ -51911,7 +52009,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#x74;&#x40;&#103;&#x69;&#116;&#104;&#117;&#x62;&#46;&#x63;&#111;&#x6d;">&#103;&#x69;&#x74;&#x40;&#103;&#x69;&#116;&#104;&#117;&#x62;&#46;&#x63;&#111;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#105;&#116;&#64;&#x67;&#105;&#x74;&#x68;&#x75;&#x62;&#x2e;&#99;&#111;&#x6d;">&#103;&#105;&#116;&#64;&#x67;&#105;&#x74;&#x68;&#x75;&#x62;&#x2e;&#99;&#111;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -52018,8 +52116,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Windows</tag>
         <tag>iTunes</tag>
+        <tag>Windows</tag>
       </tags>
   </entry>
   <entry>
@@ -52293,8 +52391,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Windows</tag>
         <tag>iTunes</tag>
+        <tag>Windows</tag>
       </tags>
   </entry>
   <entry>
@@ -52800,6 +52898,29 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>Android 使用 Glide 实现圆形和圆角图片</title>
+    <url>/2017/09/24/201709242353/</url>
+    <content><![CDATA[<h2 id="1-实现圆形图片"><a href="#1-实现圆形图片" class="headerlink" title="1.实现圆形图片"></a>1.实现圆形图片</h2><h3 id="1-1自定义圆形处理工具类"><a href="#1-1自定义圆形处理工具类" class="headerlink" title="1.1自定义圆形处理工具类"></a>1.1自定义圆形处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideCircleTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    public GlideCircleTransform(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return circleCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap circleCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        // TODO this could be acquired from the pool too</span><br><span class="line">        Bitmap squared = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(squared, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        float r = size / 2f;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String getId() &#123;</span><br><span class="line">        return getClass().getName();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="1-2用法"><a href="#1-2用法" class="headerlink" title="1.2用法"></a>1.2用法</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                         .load(headpic)</span><br><span class="line">                         .diskCacheStrategy(DiskCacheStrategy.NONE)</span><br><span class="line">                         .transform(new GlideCircleTransform(mContext))</span><br><span class="line">                         .crossFade()</span><br><span class="line">                         .into(ivIcon);</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-实现加载圆角图片"><a href="#2-实现加载圆角图片" class="headerlink" title="2.实现加载圆角图片"></a>2.实现加载圆角图片</h2><h3 id="2-1自定义圆角处理工具类"><a href="#2-1自定义圆角处理工具类" class="headerlink" title="2.1自定义圆角处理工具类"></a>2.1自定义圆角处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.content.res.Resources;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideRoundTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    private static float radius = 0f;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context) &#123;</span><br><span class="line">        this(context, 4);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context, int dp) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">        this.radius = Resources.getSystem().getDisplayMetrics().density * dp;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return roundCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap roundCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(source, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        RectF rectF = new RectF(0f, 0f, source.getWidth(), source.getHeight());</span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override public String getId() &#123;</span><br><span class="line">        return getClass().getName() + Math.round(radius);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="2-1用法示例"><a href="#2-1用法示例" class="headerlink" title="2.1用法示例"></a>2.1用法示例</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                     .load(image_url)</span><br><span class="line">                     .transform(new GlideRoundTransform(mContext))</span><br><span class="line">                     .crossFade()</span><br><span class="line">                     .into(ivCard);</span><br></pre></td></tr></table></figure>
+
+<p>当然圆角的radius可以自己定义，使用重载带radius的构造传入即可</p>
+<p>好了，今天就到这里吧~</p>
+<p>夜深了，晚安咯(￣o￣) . z Z</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Glide</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android MD5 加密工具类</title>
     <url>/2017/09/24/201709242354/</url>
     <content><![CDATA[<p>直接看代码：</p>
@@ -52879,29 +53000,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android 使用 Glide 实现圆形和圆角图片</title>
-    <url>/2017/09/24/201709242353/</url>
-    <content><![CDATA[<h2 id="1-实现圆形图片"><a href="#1-实现圆形图片" class="headerlink" title="1.实现圆形图片"></a>1.实现圆形图片</h2><h3 id="1-1自定义圆形处理工具类"><a href="#1-1自定义圆形处理工具类" class="headerlink" title="1.1自定义圆形处理工具类"></a>1.1自定义圆形处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideCircleTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    public GlideCircleTransform(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return circleCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap circleCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        // TODO this could be acquired from the pool too</span><br><span class="line">        Bitmap squared = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(squared, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        float r = size / 2f;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String getId() &#123;</span><br><span class="line">        return getClass().getName();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="1-2用法"><a href="#1-2用法" class="headerlink" title="1.2用法"></a>1.2用法</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                         .load(headpic)</span><br><span class="line">                         .diskCacheStrategy(DiskCacheStrategy.NONE)</span><br><span class="line">                         .transform(new GlideCircleTransform(mContext))</span><br><span class="line">                         .crossFade()</span><br><span class="line">                         .into(ivIcon);</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-实现加载圆角图片"><a href="#2-实现加载圆角图片" class="headerlink" title="2.实现加载圆角图片"></a>2.实现加载圆角图片</h2><h3 id="2-1自定义圆角处理工具类"><a href="#2-1自定义圆角处理工具类" class="headerlink" title="2.1自定义圆角处理工具类"></a>2.1自定义圆角处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.content.res.Resources;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideRoundTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    private static float radius = 0f;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context) &#123;</span><br><span class="line">        this(context, 4);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context, int dp) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">        this.radius = Resources.getSystem().getDisplayMetrics().density * dp;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return roundCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap roundCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(source, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        RectF rectF = new RectF(0f, 0f, source.getWidth(), source.getHeight());</span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override public String getId() &#123;</span><br><span class="line">        return getClass().getName() + Math.round(radius);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="2-1用法示例"><a href="#2-1用法示例" class="headerlink" title="2.1用法示例"></a>2.1用法示例</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                     .load(image_url)</span><br><span class="line">                     .transform(new GlideRoundTransform(mContext))</span><br><span class="line">                     .crossFade()</span><br><span class="line">                     .into(ivCard);</span><br></pre></td></tr></table></figure>
-
-<p>当然圆角的radius可以自己定义，使用重载带radius的构造传入即可</p>
-<p>好了，今天就到这里吧~</p>
-<p>夜深了，晚安咯(￣o￣) . z Z</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Glide</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android Picasso 不缓存图片</title>
     <url>/2017/09/24/201709242357/</url>
     <content><![CDATA[<blockquote>
@@ -52967,6 +53065,23 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>Android SharedPreferences 工具类</title>
+    <url>/2017/09/24/201709242400/</url>
+    <content><![CDATA[<p>###新建一个SpUtil工具类</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/03/25 :)</span><br><span class="line"> * Function: sp存储的工具类</span><br><span class="line"> */</span><br><span class="line">public class SpUtil &#123;</span><br><span class="line"></span><br><span class="line">    private static final String ANLEKE = &quot;anleke&quot;;</span><br><span class="line"></span><br><span class="line">    private SpUtil() &#123;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static SpUtil instace = new SpUtil();</span><br><span class="line">    private static SharedPreferences mSp = null;</span><br><span class="line"></span><br><span class="line">    public static SpUtil getInstace() &#123;</span><br><span class="line"></span><br><span class="line">        if (mSp == null) &#123;</span><br><span class="line">            mSp = MyApplication.getContext().getSharedPreferences(ANLEKE, Context.MODE_PRIVATE);</span><br><span class="line">        &#125;</span><br><span class="line">        return instace;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 保存数据</span><br><span class="line">     *</span><br><span class="line">     * @param key   键</span><br><span class="line">     * @param value 值</span><br><span class="line">     */</span><br><span class="line">    public void save(String key, Object value) &#123;</span><br><span class="line"></span><br><span class="line">        if (value instanceof String) &#123;</span><br><span class="line">            mSp.edit().putString(key, (String) value).commit();</span><br><span class="line">        &#125; else if (value instanceof Boolean) &#123;</span><br><span class="line">            mSp.edit().putBoolean(key, (Boolean) value).commit();</span><br><span class="line">        &#125; else if (value instanceof Integer) &#123;</span><br><span class="line">            mSp.edit().putInt(key, (Integer) value).commit();</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取String类型数据</span><br><span class="line">    public String getString(String key, String defValue) &#123;</span><br><span class="line">        return mSp.getString(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取boolean类型数据</span><br><span class="line">    public boolean getBoolean(String key, boolean defValue) &#123;</span><br><span class="line">        return mSp.getBoolean(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取int类型数据</span><br><span class="line">    public int getInt(String key, int defValue) &#123;</span><br><span class="line">        return mSp.getInt(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>###注：在MyApplication中获取上下文</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">private static Context mContext;</span><br><span class="line"></span><br><span class="line">   @Override</span><br><span class="line">   public void onCreate() &#123;</span><br><span class="line">       super.onCreate();</span><br><span class="line">       mContext = this;</span><br><span class="line">   &#125;</span><br><span class="line"></span><br><span class="line">   // 获取全局上下文</span><br><span class="line">   public static Context getContext() &#123;</span><br><span class="line">       return mContext;</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>SharedPreferences</tag>
+        <tag>工具类</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>用起来贼爽的 Android Studio 插件推荐</title>
     <url>/2017/09/24/201709242401/</url>
     <content><![CDATA[<blockquote>
@@ -53026,26 +53141,9 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
+        <tag>GitHub</tag>
         <tag>Plugin</tag>
-        <tag>GitHub</tag>
         <tag>Android Studio</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android SharedPreferences 工具类</title>
-    <url>/2017/09/24/201709242400/</url>
-    <content><![CDATA[<p>###新建一个SpUtil工具类</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/03/25 :)</span><br><span class="line"> * Function: sp存储的工具类</span><br><span class="line"> */</span><br><span class="line">public class SpUtil &#123;</span><br><span class="line"></span><br><span class="line">    private static final String ANLEKE = &quot;anleke&quot;;</span><br><span class="line"></span><br><span class="line">    private SpUtil() &#123;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static SpUtil instace = new SpUtil();</span><br><span class="line">    private static SharedPreferences mSp = null;</span><br><span class="line"></span><br><span class="line">    public static SpUtil getInstace() &#123;</span><br><span class="line"></span><br><span class="line">        if (mSp == null) &#123;</span><br><span class="line">            mSp = MyApplication.getContext().getSharedPreferences(ANLEKE, Context.MODE_PRIVATE);</span><br><span class="line">        &#125;</span><br><span class="line">        return instace;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 保存数据</span><br><span class="line">     *</span><br><span class="line">     * @param key   键</span><br><span class="line">     * @param value 值</span><br><span class="line">     */</span><br><span class="line">    public void save(String key, Object value) &#123;</span><br><span class="line"></span><br><span class="line">        if (value instanceof String) &#123;</span><br><span class="line">            mSp.edit().putString(key, (String) value).commit();</span><br><span class="line">        &#125; else if (value instanceof Boolean) &#123;</span><br><span class="line">            mSp.edit().putBoolean(key, (Boolean) value).commit();</span><br><span class="line">        &#125; else if (value instanceof Integer) &#123;</span><br><span class="line">            mSp.edit().putInt(key, (Integer) value).commit();</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取String类型数据</span><br><span class="line">    public String getString(String key, String defValue) &#123;</span><br><span class="line">        return mSp.getString(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取boolean类型数据</span><br><span class="line">    public boolean getBoolean(String key, boolean defValue) &#123;</span><br><span class="line">        return mSp.getBoolean(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    // 读取int类型数据</span><br><span class="line">    public int getInt(String key, int defValue) &#123;</span><br><span class="line">        return mSp.getInt(key, defValue);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>###注：在MyApplication中获取上下文</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">private static Context mContext;</span><br><span class="line"></span><br><span class="line">   @Override</span><br><span class="line">   public void onCreate() &#123;</span><br><span class="line">       super.onCreate();</span><br><span class="line">       mContext = this;</span><br><span class="line">   &#125;</span><br><span class="line"></span><br><span class="line">   // 获取全局上下文</span><br><span class="line">   public static Context getContext() &#123;</span><br><span class="line">       return mContext;</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>SharedPreferences</tag>
-        <tag>工具类</tag>
       </tags>
   </entry>
   <entry>
@@ -53439,29 +53537,8 @@ public static boolean isChinaPhoneLegal(String str)
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Android Studio</tag>
         <tag>Android</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 产生随机数</title>
-    <url>/2017/09/24/201709242415/</url>
-    <content><![CDATA[<p>##1.产生指定位数的随机数</p>
-<p>以产生6位数随机数为例</p>
-<p><code>int num = (int) ((Math.random() * 9 + 1) * 100000);</code></p>
-<p>产生其他位数随机数在最后面要乘的数即 <em>100000</em> 后加0即可</p>
-<p>##2.产生指定范围的随机数</p>
-<p>以产生[10,99]范围内的随机数为例</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">int min=10;</span><br><span class="line">int max=99;</span><br><span class="line">Random random = new Random();</span><br><span class="line">int num = random.nextInt(max)%(max-min+1) + min;</span><br></pre></td></tr></table></figure>
-
-<p>end ~</p>
-]]></content>
-      <categories>
-        <category>Java</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>随机数</tag>
+        <tag>Android Studio</tag>
       </tags>
   </entry>
   <entry>
@@ -53604,6 +53681,27 @@ public static boolean isChinaPhoneLegal(String str)
       <tags>
         <tag>GitHub</tag>
         <tag>Android</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 产生随机数</title>
+    <url>/2017/09/24/201709242415/</url>
+    <content><![CDATA[<p>##1.产生指定位数的随机数</p>
+<p>以产生6位数随机数为例</p>
+<p><code>int num = (int) ((Math.random() * 9 + 1) * 100000);</code></p>
+<p>产生其他位数随机数在最后面要乘的数即 <em>100000</em> 后加0即可</p>
+<p>##2.产生指定范围的随机数</p>
+<p>以产生[10,99]范围内的随机数为例</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">int min=10;</span><br><span class="line">int max=99;</span><br><span class="line">Random random = new Random();</span><br><span class="line">int num = random.nextInt(max)%(max-min+1) + min;</span><br></pre></td></tr></table></figure>
+
+<p>end ~</p>
+]]></content>
+      <categories>
+        <category>Java</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>随机数</tag>
       </tags>
   </entry>
   <entry>
@@ -53756,8 +53854,8 @@ public static boolean isChinaPhoneLegal(String str)
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Intent</tag>
         <tag>Android</tag>
+        <tag>Intent</tag>
       </tags>
   </entry>
   <entry>
@@ -53774,8 +53872,8 @@ public static boolean isChinaPhoneLegal(String str)
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Bitmap</tag>
         <tag>Android</tag>
+        <tag>Bitmap</tag>
         <tag>高斯模糊</tag>
       </tags>
   </entry>
@@ -55493,8 +55591,8 @@ Thanks all.
         <category>Windows</category>
       </categories>
       <tags>
-        <tag>硬盘分区</tag>
         <tag>Windows</tag>
+        <tag>硬盘分区</tag>
       </tags>
   </entry>
   <entry>

@@ -256,6 +256,58 @@
       </tags>
   </entry>
   <entry>
+    <title>只留5个接口，混元把物理世界接进Agent</title>
+    <url>/2026/12/30/202612301455/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261230-202612301455.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>这两天刷到腾讯混元 12 月 27 日发的技术博客 Hypa。</p>
+<p>点开前我以为，他们又要给机器人另攒一套新框架。读下来反倒挺克制。他们原封不动留住了 Claude Code 和 Codex 的运行逻辑，只挂了 5 个接口，就把仿真机械臂接了进去。</p>
+<p>你平时要也给 Agent 接外部工具或本地硬件，看到这切法多半会多看两眼。</p>
+<p>遇到新场景就猛塞封装工具，是我们最爱干的事。Hypa 拿实验给出的答案正好相反：脚手架别重写，接口压到最简，底层控制交给确定性的控制器。把物理世界的原始参数标清楚，比塞一堆高层工具管用得多。</p>
+<p>先把边界说在前头。我没做过机械臂，也没实测过 Hypa，这篇是基于官方英文博客的资料解读。而且博客自己写得明白：现有成绩全在仿真里，真机评测还在计划中。今天不画大饼，只拆这 5 个接口怎么切，以及它离真机还差哪几道坎。</p>
+<h2 id="它把机器人压成哪5个接口"><a href="#它把机器人压成哪5个接口" class="headerlink" title="它把机器人压成哪5个接口"></a>它把机器人压成哪5个接口</h2><p>Hypa 把操纵机器人的智能体拆成四层：模型、脚手架、机器人本体、物理场景。</p>
+<p>他们锁死了脚手架这一层。Claude Code 和 Codex 的上下文管理、工具调用、安全策略全都不动，只在它和机器人服务之间挂了 5 个接口：</p>
+<ul>
+<li><code>/spec</code>：只读的静态规格。臂数、自由度、安装位姿、相机内外参（描述镜头成像和位置的数字）、动作范围与预算都在这里。</li>
+<li><code>/status</code>：实时状态。末端位姿、关节角、夹爪开合度，外加剩余时间和步数。</li>
+<li><code>/observe</code>：多视角相机画面、标定参数和毫米级绝对深度图，方便把像素反算回三维坐标。</li>
+<li><code>/act</code>：批量执行同类动作目标，交给底层控制器做逆运动学（按目标位置反算各关节转角）和跟踪。中间某步失败，立刻停掉后面动作，把报错退回给模型自己处理。</li>
+<li><code>/finish</code>：模型自己宣布结束，报成功、失败或放弃。</li>
+</ul>
+<p>这 5 个接口还守着两条硬规矩。可观测状态全部给齐；仿真里的特权信息一律屏蔽，物体真值坐标和完成信号全都不许偷看。</p>
+<p>听着像洁癖，其实特别工程。早年在北京，我做过约两年的门禁 Android 设备端和手机 App 开发，常跟硬件通信打交道。做设备协议的人都有个朴素体会，靠谱的接口不会给上层开上帝视角。传感器数据与报错往上送，动作边界和硬件保护留在底层，别让上层直接拧电机力矩。Hypa 把这套老办法搬进了工具层，逻辑很顺。</p>
+<h2 id="为什么标定比工具更重要"><a href="#为什么标定比工具更重要" class="headerlink" title="为什么标定比工具更重要"></a>为什么标定比工具更重要</h2><p>接口这么素，连点云处理、三角化、几何拟合工具都没给，模型真够用吗？</p>
+<p>Hypa 团队在 RoboDojo 仿真基准上做了一组消融实验，拿 Hy4、Hy4 Flash、GPT-6.2 Astra 和 Kimi K3.1 Pro 来测。结果把很多人的直觉掀翻了。</p>
+<p>真正卡死模型的，是缺少相机标定。只拿掉深度图时，四个模型成功率相对降幅都在四分之一以内；可一旦抽走相机内外参，或者把标定和深度一起拿掉，Kimi、Hy4、Hy4 Flash 直接大跌 48.1% 到 86.8%。哪怕最稳的 GPT-6.2 Astra，中位耗时也从 14.9 分钟翻倍到了 30.2 分钟。</p>
+<p>道理其实特别朴素。镜头装在哪、焦距是多少，属于物理世界的底牌，模型猜不出来；但有了这组底牌，怎么把像素反算成空间坐标，写代码的模型自己就会算。</p>
+<p>所以顺理成章，额外往里塞高层几何工具，反而成了累赘。把点云、拟合、三角化工具挂上去之后，各模型成功率只在跌一成和涨不到一成之间摇摆。强模型干脆绕开不用、自己写代码算；小一点的 Hy4 Flash 则被冗长的工具说明绕晕，更容易调错。这就像让一个会写表格公式的财务算账，你与其硬塞二十个只能按固定税率运算的专用按键器，不如老老实实把真实汇率底表递给他。</p>
+<p>另外，四个参测模型里，没有一个能算准夹爪到法兰坐标系（机械臂末端装工具的基准面）的变换。拿掉 <code>/spec</code> 里的静态描述后，Hy4 系列成功率直接掉了约 30%。</p>
+<p>你平时给 Agent 接外部系统，其实也是同一个道理。比如接个内部订单服务，与其包十几个名叫“一键查异常并退款”的黑盒函数，不如把表结构、状态查询、原始记录和带回滚保护的批量执行接口给齐。让会写代码的模型自己组合，比堆说明书稳得多。</p>
+<h2 id="代码模式和后训练省多少"><a href="#代码模式和后训练省多少" class="headerlink" title="代码模式和后训练省多少"></a>代码模式和后训练省多少</h2><p>光把接口做简还不够，长时程任务还有两笔账：慢，和贵。</p>
+<p>Hypa 在脚手架里支持两种模式。普通工具模式，就像派人进仓库清点，看一眼拍张照跑回来问一句，算完坐标再跑回去伸一下手，每趟还得把前几十趟的照片全抱在怀里，越往后越背不动。代码模式（借鉴了 Anthropic 的程序化工具调用思路）等于直接给他一张纸和笔，让模型一轮写段脚本，把连续看图、算坐标、下发批量动作现场一气串完再交差，交互轮次一下就砍下去大半。</p>
+<p>真正把效果拉升到下一个台阶的，还要加上后训练。团队用自动管线拼装和重建了大量仿真任务，每套都过物理可行性、目标一致性和判分可靠性三道校验。随后他们拿 30 万条通用智能体轨迹，混上 10 万条机器人使用轨迹，把 Hy4 基座训练成了 Hy4-Hypa，并剔除了和测试任务撞动作资产对或场景的样本。</p>
+<p>合起来看这笔双臂桌面仿真的总账（RoboDojo 和 RoboTwin 2.0 C2R）：平均成功率从 34.0% 升到了 64.7%，单场景平均 token 消耗砍掉约 66%（从 1403 万降到 476 万），单任务平均成本从 1.28 美元降到 0.52 美元。单看两边都成功的 32 个 RoboDojo 场景，中位轮次从 66 降到 18，中位耗时从 23.7 分钟降到 11.9 分钟。</p>
+<p>更让人意外的是跨形态迁移。训练轨迹全来自固定底座的双臂桌面，搬到从没见过的移动单臂厨房任务（RoboCasa365）里，总成功率照样从 23% 翻倍到了 46%。至于剥离标定、深度和代码执行后的极端测试，Hy4-Hypa 对 DeepSeek V4.1 Flash 的领先从 5.5 个百分点拉大到了 16.1 个百分点；GPT-6.3 Astra 虽然三档成功率都过 90%，平均耗时却从 35.0 分钟一路飙到了 70.3 分钟。工具省下的从来不只是钱，还有真真切切的等待时间。</p>
+<h2 id="漂亮数字离真机还差什么"><a href="#漂亮数字离真机还差什么" class="headerlink" title="漂亮数字离真机还差什么"></a>漂亮数字离真机还差什么</h2><p>成功率翻倍、成本砍掉近六成，很容易让人上头。把测试条件摊开，有三道现实门槛摆在眼前。</p>
+<p>头一道，现在全在仿真里跑。博客明确写了，真机评测、扩大任务集和大规模强化学习都是下一步计划。至于大家最关心的开源框架，原文口径是希望向社区提供极简无特权信息的开源框架，并非今天就能拿来接真机开跑。</p>
+<p>第二道，预算放得太宽裕。基准给了 512k 上下文、最多 50 张图、单场景 6 小时上限。哪怕 Hy4-Hypa 省掉了三分之二的 token，单场景均值仍要烧掉 476 万个，成功中位耗时也要 11.9 分钟。离线仿真等得起，现实里倒杯水可等不起。</p>
+<p>第三道，真实硬件不讲情面。前面提过，四个模型都算不准夹爪到法兰的变换。仿真里算偏了，顶多吐一行报错、一键重来；真机上镜头稍微一晃、桌面杯子一反光，或者通信卡了半秒，机械臂就可能直愣愣往下砸。底层控制器能不能瞬间刹停、保住夹爪不撞碎，才是上真机前最难的那关。</p>
+<h2 id="后面值得继续盯哪件事"><a href="#后面值得继续盯哪件事" class="headerlink" title="后面值得继续盯哪件事"></a>后面值得继续盯哪件事</h2><p>绕回开头那个问题。混元这次最值得普通开发者抄的，其实是做减法的定力：脚手架直接复用，特权信息严格屏蔽，工具只留 5 个原子接口，把底盘确定性留在控制器里。</p>
+<p>往后 Hypa 只要把两件事交出实锤，就值得我们再跟进一篇：承诺的极简开源框架真放出来了，以及同一套 5 个接口搬上真机后，那 64.7% 的成功率和 11.9 分钟的耗时到底会变成什么样。</p>
+<p>你在给 Agent 接外部系统时，有没有踩过“工具包得太多、模型反而调晕了”的坑？评论区聊聊你最终留了几个接口。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>Claude Code</tag>
+        <tag>Agent</tag>
+        <tag>腾讯混元</tag>
+        <tag>Hypa</tag>
+        <tag>机器人</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>拆解卡兹克AI短视频流程，一个人先抄这3步</title>
     <url>/2026/12/29/202612292027/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261229-202612292027.webp" alt="cover"></p>
@@ -370,8 +422,8 @@
       <tags>
         <tag>OpenAI</tag>
         <tag>IPO</tag>
-        <tag>商业化</tag>
         <tag>API定价</tag>
+        <tag>商业化</tag>
         <tag>AI开发者</tag>
       </tags>
   </entry>
@@ -410,11 +462,11 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>iOS</tag>
-        <tag>Xcode</tag>
         <tag>OpenAI</tag>
         <tag>Codex</tag>
+        <tag>iOS</tag>
         <tag>移动端开发</tag>
+        <tag>Xcode</tag>
       </tags>
   </entry>
   <entry>
@@ -1263,8 +1315,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>开源</tag>
         <tag>终端工具</tag>
         <tag>Ling-Harness</tag>
@@ -2043,8 +2095,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>网络安全</tag>
         <tag>供应链安全</tag>
         <tag>skills.sh</tag>
@@ -2725,9 +2777,9 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
-        <tag>AI Agent</tag>
         <tag>Git</tag>
+        <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>代码审查</tag>
       </tags>
   </entry>
@@ -7878,8 +7930,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>AI</tag>
         <tag>Git</tag>
+        <tag>AI</tag>
         <tag>安全</tag>
         <tag>Together AI</tag>
         <tag>编码Agent</tag>
@@ -9247,8 +9299,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>AI 编程</tag>
         <tag>工具调用</tag>
         <tag>Code Mode</tag>
@@ -10268,7 +10320,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#x6e;&#x70;&#101;&#110;&#x67;&#102;&#x65;&#x69;&#x35;&#50;&#x31;&#64;&#x67;&#x6d;&#x61;&#105;&#108;&#46;&#x63;&#111;&#x6d;">&#120;&#x69;&#x6e;&#x70;&#101;&#110;&#x67;&#102;&#x65;&#x69;&#x35;&#50;&#x31;&#64;&#x67;&#x6d;&#x61;&#105;&#108;&#46;&#x63;&#111;&#x6d;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#105;&#x6e;&#x70;&#101;&#110;&#103;&#x66;&#x65;&#105;&#53;&#x32;&#x31;&#x40;&#103;&#x6d;&#x61;&#x69;&#x6c;&#46;&#99;&#111;&#109;">&#x78;&#105;&#x6e;&#x70;&#101;&#110;&#103;&#x66;&#x65;&#105;&#53;&#x32;&#x31;&#x40;&#103;&#x6d;&#x61;&#x69;&#x6c;&#46;&#99;&#111;&#109;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -10601,9 +10653,9 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>Git</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
-        <tag>Git</tag>
         <tag>安全</tag>
         <tag>密钥泄露</tag>
       </tags>
@@ -10993,8 +11045,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Cursor</tag>
         <tag>AI Agent</tag>
+        <tag>Cursor</tag>
         <tag>部署</tag>
         <tag>账号体系</tag>
         <tag>所有权</tag>
@@ -12796,8 +12848,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>自动化</tag>
         <tag>权限</tag>
         <tag>安全</tag>
@@ -13444,10 +13496,10 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>随机数</tag>
         <tag>AI</tag>
         <tag>Anthropic</tag>
         <tag>密码学</tag>
-        <tag>随机数</tag>
         <tag>验证</tag>
       </tags>
   </entry>
@@ -14256,8 +14308,8 @@
       </categories>
       <tags>
         <tag>GitHub</tag>
-        <tag>AI Agent</tag>
         <tag>Git</tag>
+        <tag>AI Agent</tag>
         <tag>版本控制</tag>
         <tag>基础设施</tag>
       </tags>
@@ -15455,8 +15507,8 @@
       <tags>
         <tag>AI Agent</tag>
         <tag>DeepSeek</tag>
-        <tag>API定价</tag>
         <tag>V4.1Flash</tag>
+        <tag>API定价</tag>
       </tags>
   </entry>
   <entry>
@@ -15725,8 +15777,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>开源</tag>
         <tag>macOS</tag>
         <tag>交互设计</tag>
@@ -16212,8 +16264,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>成本</tag>
         <tag>开发者</tag>
         <tag>Uber</tag>
@@ -17105,8 +17157,8 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
         <tag>权限</tag>
         <tag>多会话</tag>
@@ -17606,8 +17658,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>基准测试</tag>
         <tag>DeepSeek</tag>
         <tag>国产模型</tag>
@@ -17674,8 +17726,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>RAG</tag>
         <tag>知识库</tag>
         <tag>检索</tag>
@@ -17747,8 +17799,8 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>迁移成本</tag>
         <tag>OpenWorker</tag>
         <tag>Andrew Ng</tag>
@@ -17825,8 +17877,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
         <tag>能力边界</tag>
         <tag>论文解读</tag>
@@ -19676,8 +19728,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>数据安全</tag>
         <tag>CLI</tag>
         <tag>Grok</tag>
@@ -19716,8 +19768,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
         <tag>AI安全</tag>
         <tag>放权</tag>
@@ -19854,11 +19906,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>复盘</tag>
         <tag>AI</tag>
         <tag>工作流</tag>
         <tag>Claude</tag>
         <tag>元认知</tag>
+        <tag>复盘</tag>
       </tags>
   </entry>
   <entry>
@@ -20044,8 +20096,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>自动化</tag>
         <tag>工作流</tag>
         <tag>循环</tag>
@@ -20914,8 +20966,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>CLAUDE.md</tag>
         <tag>工作流</tag>
         <tag>Compound Engineering</tag>
@@ -20959,8 +21011,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>安全</tag>
         <tag>提示注入</tag>
         <tag>供应链攻击</tag>
@@ -21340,9 +21392,9 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>MVP</tag>
         <tag>AI编程</tag>
         <tag>创业</tag>
-        <tag>MVP</tag>
         <tag>最小可行产品</tag>
         <tag>产品原型</tag>
       </tags>
@@ -21970,8 +22022,8 @@
         <category>个人成长</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>多智能体</tag>
         <tag>工作流</tag>
         <tag>超级个体</tag>
@@ -22057,8 +22109,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>大模型</tag>
         <tag>AI工具</tag>
         <tag>超级个体</tag>
@@ -22099,8 +22151,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>MCP</tag>
         <tag>Function Calling</tag>
         <tag>Tool Calling</tag>
@@ -22146,8 +22198,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>自动化</tag>
         <tag>工作流</tag>
         <tag>超级个体</tag>
@@ -22420,8 +22472,8 @@
         <category>个人成长</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>工作流</tag>
         <tag>数字员工</tag>
         <tag>超级个体</tag>
@@ -22581,8 +22633,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>ChatGPT</tag>
         <tag>AI超级个体</tag>
         <tag>AI入门</tag>
@@ -23048,8 +23100,8 @@
         <category>产品</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>自动化</tag>
         <tag>工作流</tag>
         <tag>内容工厂</tag>
@@ -23175,9 +23227,9 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>AI Agent</tag>
         <tag>Cursor</tag>
         <tag>Claude Code</tag>
-        <tag>AI Agent</tag>
         <tag>Codex</tag>
       </tags>
   </entry>
@@ -23254,9 +23306,9 @@
         <category>AI</category>
       </categories>
       <tags>
+        <tag>AI Agent</tag>
         <tag>Cursor</tag>
         <tag>Claude Code</tag>
-        <tag>AI Agent</tag>
         <tag>MCP</tag>
         <tag>Model Context Protocol</tag>
       </tags>
@@ -23297,8 +23349,8 @@
       </categories>
       <tags>
         <tag>编程</tag>
-        <tag>Cursor</tag>
         <tag>AI Agent</tag>
+        <tag>Cursor</tag>
         <tag>Notion</tag>
       </tags>
   </entry>
@@ -23450,8 +23502,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>字节跳动</tag>
         <tag>TRAE</tag>
       </tags>
@@ -23875,8 +23927,8 @@
         <category>编程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>架构设计</tag>
         <tag>运行时</tag>
         <tag>工具协议</tag>
@@ -23921,8 +23973,8 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>Grok</tag>
         <tag>自主Agent</tag>
       </tags>
@@ -23964,8 +24016,8 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>腾讯</tag>
         <tag>微信小微</tag>
         <tag>隐私边界</tag>
@@ -24186,8 +24238,8 @@
         <category>AI探索</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>Loop Engineer</tag>
         <tag>自主编码</tag>
       </tags>
@@ -24970,11 +25022,11 @@
         <category>工具</category>
       </categories>
       <tags>
+        <tag>SDK</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
         <tag>Codex</tag>
-        <tag>SDK</tag>
       </tags>
   </entry>
   <entry>
@@ -25712,10 +25764,10 @@
         <category>编程</category>
       </categories>
       <tags>
+        <tag>Android Studio</tag>
         <tag>Android</tag>
         <tag>AI编程</tag>
         <tag>Claude Code</tag>
-        <tag>Android Studio</tag>
         <tag>开发工作流</tag>
       </tags>
   </entry>
@@ -26589,10 +26641,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>iOS</tag>
         <tag>Google</tag>
         <tag>Agent Skills</tag>
         <tag>本地大模型</tag>
+        <tag>iOS</tag>
         <tag>Gemma 4</tag>
         <tag>Edge Gallery</tag>
       </tags>
@@ -26806,10 +26858,10 @@
       </categories>
       <tags>
         <tag>Android</tag>
-        <tag>iOS</tag>
         <tag>PocketPal</tag>
         <tag>Qwen</tag>
         <tag>本地大模型</tag>
+        <tag>iOS</tag>
         <tag>离线 AI</tag>
       </tags>
   </entry>
@@ -28998,11 +29050,11 @@
         <category>教程</category>
       </categories>
       <tags>
+        <tag>Git</tag>
         <tag>Claude Code</tag>
         <tag>终端</tag>
         <tag>dotfiles</tag>
         <tag>zsh</tag>
-        <tag>Git</tag>
       </tags>
   </entry>
   <entry>
@@ -29807,8 +29859,8 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>Agent 工作流</tag>
         <tag>agency-agents</tag>
         <tag>subagent</tag>
@@ -30590,9 +30642,9 @@
       </categories>
       <tags>
         <tag>AI编程</tag>
+        <tag>AI Agent</tag>
         <tag>Cursor</tag>
         <tag>开发工具</tag>
-        <tag>AI Agent</tag>
         <tag>IDE</tag>
       </tags>
   </entry>
@@ -31080,8 +31132,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>Harness</tag>
         <tag>编程工具</tag>
       </tags>
@@ -32860,9 +32912,9 @@
         <category>观点</category>
       </categories>
       <tags>
+        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
-        <tag>AI Agent</tag>
         <tag>IDE</tag>
         <tag>软件工程</tag>
       </tags>
@@ -32981,8 +33033,8 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>多智能体</tag>
         <tag>Anthropic</tag>
         <tag>软件工程</tag>
@@ -33835,8 +33887,8 @@
         <category>教程</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>Skills</tag>
         <tag>MCP</tag>
         <tag>多代理协作</tag>
@@ -38493,8 +38545,8 @@
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>OpenClaw</tag>
         <tag>Skills</tag>
         <tag>自动化</tag>
@@ -41160,9 +41212,9 @@
       <tags>
         <tag>Cursor</tag>
         <tag>IDE</tag>
+        <tag>Prompt Engineering</tag>
         <tag>AI 编程</tag>
         <tag>开发效率</tag>
-        <tag>Prompt Engineering</tag>
       </tags>
   </entry>
   <entry>
@@ -41953,9 +42005,9 @@
       </categories>
       <tags>
         <tag>AI</tag>
+        <tag>AI Agent</tag>
         <tag>Claude Code</tag>
         <tag>开发工具</tag>
-        <tag>AI Agent</tag>
         <tag>Dify</tag>
       </tags>
   </entry>
@@ -42317,11 +42369,11 @@
         <category>阅读</category>
       </categories>
       <tags>
+        <tag>Android Studio</tag>
         <tag>Android</tag>
         <tag>Gradle</tag>
         <tag>AGP</tag>
         <tag>Kotlin</tag>
-        <tag>Android Studio</tag>
       </tags>
   </entry>
   <entry>
@@ -44033,9 +44085,9 @@
         <category>阅读</category>
       </categories>
       <tags>
+        <tag>开源项目</tag>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
-        <tag>开源项目</tag>
         <tag>自动化</tag>
         <tag>个人助手</tag>
       </tags>
@@ -48229,11 +48281,11 @@
         <category>阅读</category>
       </categories>
       <tags>
+        <tag>开源项目</tag>
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
         <tag>人工智能</tag>
         <tag>安全风险</tag>
-        <tag>开源项目</tag>
       </tags>
   </entry>
   <entry>
@@ -50359,8 +50411,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>阅读</category>
       </categories>
       <tags>
-        <tag>Claude Code</tag>
         <tag>AI Agent</tag>
+        <tag>Claude Code</tag>
         <tag>AI 编程助手</tag>
         <tag>OpenClaw</tag>
         <tag>技术架构</tag>
@@ -50983,8 +51035,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>个人生活</category>
       </categories>
       <tags>
-        <tag>Plan</tag>
         <tag>复盘</tag>
+        <tag>Plan</tag>
       </tags>
   </entry>
   <entry>
@@ -52171,7 +52223,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#105;&#x74;&#64;&#103;&#105;&#x74;&#x68;&#117;&#98;&#x2e;&#99;&#111;&#x6d;">&#x67;&#105;&#x74;&#64;&#103;&#105;&#x74;&#x68;&#117;&#98;&#x2e;&#99;&#111;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#x74;&#64;&#103;&#x69;&#116;&#104;&#117;&#x62;&#x2e;&#99;&#111;&#109;">&#103;&#x69;&#x74;&#64;&#103;&#x69;&#116;&#104;&#117;&#x62;&#x2e;&#99;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -52676,6 +52728,27 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>51单片机矩阵键盘C程序</title>
+    <url>/2017/09/24/201709242348/</url>
+    <content><![CDATA[<h2 id="主程序1："><a href="#主程序1：" class="headerlink" title="主程序1："></a>主程序1：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">   uchar i,j,k</span><br><span class="line">   i=0;</span><br><span class="line">   j=0;</span><br><span class="line">   while(1)</span><br><span class="line">   &#123;</span><br><span class="line">      i=key();//键盘循环扫描，其值赋给变量数组table</span><br><span class="line">      if(i!=0)//键盘子程序返回值非0，即有按键按下</span><br><span class="line">      &#123;</span><br><span class="line">          table[j]=i;//将值存在变量数组中</span><br><span class="line"></span><br><span class="line">j++;                                                          </span><br><span class="line">      &#125;</span><br><span class="line">      if(j==6)</span><br><span class="line">      &#123;</span><br><span class="line">         j=0;</span><br><span class="line">         for(k=0;k&lt;6;k++)//当数组存满6位时核对</span><br><span class="line">         &#123;</span><br><span class="line">             P3=table[k];//P3接有一排指示灯</span><br><span class="line">             delay (1000);//延时1S    </span><br><span class="line">         &#125;</span><br><span class="line">      &#125;</span><br><span class="line">   &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="主程序2："><a href="#主程序2：" class="headerlink" title="主程序2："></a>主程序2：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">main()&#123;</span><br><span class="line">int i,j,a[2][5]=&#123;10,15,25,15,75,15,45,65,85,95&#125;;</span><br><span class="line">for(i=0;i&lt;2;i++)</span><br><span class="line">for(j=0;j&lt;5;j++)&#123;</span><br><span class="line">printf(&quot;%d &quot;,a[i][j]);</span><br><span class="line">&#125;</span><br><span class="line">printf(&quot;\n&quot;);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="主程序3："><a href="#主程序3：" class="headerlink" title="主程序3："></a>主程序3：</h2><p>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出<br>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">	#include &quot;stdio.h&quot;</span><br><span class="line">	#include &quot;conio.h&quot;</span><br><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">int i,j,a[3][4],b[4],min;</span><br><span class="line">for(i=0;i&lt;3;i++)</span><br><span class="line">for(j=0;j&lt;4;j++)</span><br><span class="line">scanf(&quot;%d&quot;,&amp;a[i][j]);</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">b[i]=a[0][i];</span><br><span class="line">for (i=0;i&lt;4;i++)</span><br><span class="line">for(j=1;j&lt;2;j++)</span><br><span class="line">if(a[i][j]&lt;b[i]) b[i]=a[i][j];</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">printf(&quot;%d&quot;,b[i]);</span><br><span class="line">    getch();</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>梦里求她千百度，蓦然回首，那人却在灯火阑珊处。。。</p>
+]]></content>
+      <categories>
+        <category>嵌入式</category>
+      </categories>
+      <tags>
+        <tag>51单片机</tag>
+        <tag>C语言</tag>
+        <tag>矩阵键盘</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 最全 Intent 传递数据姿势</title>
     <url>/2017/09/24/201709242349/</url>
     <content><![CDATA[<center>点击上面蓝色字体关注<span style="color:#0000ff;">“IT大飞说”</span></center><center>置顶公众号（**ID：ITBigFly**）第一时间收到推送</center>
@@ -52841,27 +52914,6 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>Base64</tag>
         <tag>Bitmap</tag>
         <tag>utils</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>51单片机矩阵键盘C程序</title>
-    <url>/2017/09/24/201709242348/</url>
-    <content><![CDATA[<h2 id="主程序1："><a href="#主程序1：" class="headerlink" title="主程序1："></a>主程序1：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">   uchar i,j,k</span><br><span class="line">   i=0;</span><br><span class="line">   j=0;</span><br><span class="line">   while(1)</span><br><span class="line">   &#123;</span><br><span class="line">      i=key();//键盘循环扫描，其值赋给变量数组table</span><br><span class="line">      if(i!=0)//键盘子程序返回值非0，即有按键按下</span><br><span class="line">      &#123;</span><br><span class="line">          table[j]=i;//将值存在变量数组中</span><br><span class="line"></span><br><span class="line">j++;                                                          </span><br><span class="line">      &#125;</span><br><span class="line">      if(j==6)</span><br><span class="line">      &#123;</span><br><span class="line">         j=0;</span><br><span class="line">         for(k=0;k&lt;6;k++)//当数组存满6位时核对</span><br><span class="line">         &#123;</span><br><span class="line">             P3=table[k];//P3接有一排指示灯</span><br><span class="line">             delay (1000);//延时1S    </span><br><span class="line">         &#125;</span><br><span class="line">      &#125;</span><br><span class="line">   &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="主程序2："><a href="#主程序2：" class="headerlink" title="主程序2："></a>主程序2：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">main()&#123;</span><br><span class="line">int i,j,a[2][5]=&#123;10,15,25,15,75,15,45,65,85,95&#125;;</span><br><span class="line">for(i=0;i&lt;2;i++)</span><br><span class="line">for(j=0;j&lt;5;j++)&#123;</span><br><span class="line">printf(&quot;%d &quot;,a[i][j]);</span><br><span class="line">&#125;</span><br><span class="line">printf(&quot;\n&quot;);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="主程序3："><a href="#主程序3：" class="headerlink" title="主程序3："></a>主程序3：</h2><p>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出<br>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">	#include &quot;stdio.h&quot;</span><br><span class="line">	#include &quot;conio.h&quot;</span><br><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">int i,j,a[3][4],b[4],min;</span><br><span class="line">for(i=0;i&lt;3;i++)</span><br><span class="line">for(j=0;j&lt;4;j++)</span><br><span class="line">scanf(&quot;%d&quot;,&amp;a[i][j]);</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">b[i]=a[0][i];</span><br><span class="line">for (i=0;i&lt;4;i++)</span><br><span class="line">for(j=1;j&lt;2;j++)</span><br><span class="line">if(a[i][j]&lt;b[i]) b[i]=a[i][j];</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">printf(&quot;%d&quot;,b[i]);</span><br><span class="line">    getch();</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>梦里求她千百度，蓦然回首，那人却在灯火阑珊处。。。</p>
-]]></content>
-      <categories>
-        <category>嵌入式</category>
-      </categories>
-      <tags>
-        <tag>51单片机</tag>
-        <tag>C语言</tag>
-        <tag>矩阵键盘</tag>
       </tags>
   </entry>
   <entry>
@@ -53060,6 +53112,29 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>Android 使用 Glide 实现圆形和圆角图片</title>
+    <url>/2017/09/24/201709242353/</url>
+    <content><![CDATA[<h2 id="1-实现圆形图片"><a href="#1-实现圆形图片" class="headerlink" title="1.实现圆形图片"></a>1.实现圆形图片</h2><h3 id="1-1自定义圆形处理工具类"><a href="#1-1自定义圆形处理工具类" class="headerlink" title="1.1自定义圆形处理工具类"></a>1.1自定义圆形处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideCircleTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    public GlideCircleTransform(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return circleCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap circleCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        // TODO this could be acquired from the pool too</span><br><span class="line">        Bitmap squared = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(squared, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        float r = size / 2f;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String getId() &#123;</span><br><span class="line">        return getClass().getName();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="1-2用法"><a href="#1-2用法" class="headerlink" title="1.2用法"></a>1.2用法</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                         .load(headpic)</span><br><span class="line">                         .diskCacheStrategy(DiskCacheStrategy.NONE)</span><br><span class="line">                         .transform(new GlideCircleTransform(mContext))</span><br><span class="line">                         .crossFade()</span><br><span class="line">                         .into(ivIcon);</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-实现加载圆角图片"><a href="#2-实现加载圆角图片" class="headerlink" title="2.实现加载圆角图片"></a>2.实现加载圆角图片</h2><h3 id="2-1自定义圆角处理工具类"><a href="#2-1自定义圆角处理工具类" class="headerlink" title="2.1自定义圆角处理工具类"></a>2.1自定义圆角处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.content.res.Resources;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideRoundTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    private static float radius = 0f;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context) &#123;</span><br><span class="line">        this(context, 4);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context, int dp) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">        this.radius = Resources.getSystem().getDisplayMetrics().density * dp;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return roundCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap roundCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(source, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        RectF rectF = new RectF(0f, 0f, source.getWidth(), source.getHeight());</span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override public String getId() &#123;</span><br><span class="line">        return getClass().getName() + Math.round(radius);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h3 id="2-1用法示例"><a href="#2-1用法示例" class="headerlink" title="2.1用法示例"></a>2.1用法示例</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                     .load(image_url)</span><br><span class="line">                     .transform(new GlideRoundTransform(mContext))</span><br><span class="line">                     .crossFade()</span><br><span class="line">                     .into(ivCard);</span><br></pre></td></tr></table></figure>
+
+<p>当然圆角的radius可以自己定义，使用重载带radius的构造传入即可</p>
+<p>好了，今天就到这里吧~</p>
+<p>夜深了，晚安咯(￣o￣) . z Z</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Glide</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android MD5 加密工具类</title>
     <url>/2017/09/24/201709242354/</url>
     <content><![CDATA[<p>直接看代码：</p>
@@ -53157,29 +53232,6 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>GitHub</tag>
         <tag>Picasso</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 使用 Glide 实现圆形和圆角图片</title>
-    <url>/2017/09/24/201709242353/</url>
-    <content><![CDATA[<h2 id="1-实现圆形图片"><a href="#1-实现圆形图片" class="headerlink" title="1.实现圆形图片"></a>1.实现圆形图片</h2><h3 id="1-1自定义圆形处理工具类"><a href="#1-1自定义圆形处理工具类" class="headerlink" title="1.1自定义圆形处理工具类"></a>1.1自定义圆形处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆形图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideCircleTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    public GlideCircleTransform(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return circleCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap circleCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        int size = Math.min(source.getWidth(), source.getHeight());</span><br><span class="line">        int x = (source.getWidth() - size) / 2;</span><br><span class="line">        int y = (source.getHeight() - size) / 2;</span><br><span class="line"></span><br><span class="line">        // TODO this could be acquired from the pool too</span><br><span class="line">        Bitmap squared = Bitmap.createBitmap(source, x, y, size, size);</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(squared, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        float r = size / 2f;</span><br><span class="line">        canvas.drawCircle(r, r, r, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public String getId() &#123;</span><br><span class="line">        return getClass().getName();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="1-2用法"><a href="#1-2用法" class="headerlink" title="1.2用法"></a>1.2用法</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                         .load(headpic)</span><br><span class="line">                         .diskCacheStrategy(DiskCacheStrategy.NONE)</span><br><span class="line">                         .transform(new GlideCircleTransform(mContext))</span><br><span class="line">                         .crossFade()</span><br><span class="line">                         .into(ivIcon);</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-实现加载圆角图片"><a href="#2-实现加载圆角图片" class="headerlink" title="2.实现加载圆角图片"></a>2.实现加载圆角图片</h2><h3 id="2-1自定义圆角处理工具类"><a href="#2-1自定义圆角处理工具类" class="headerlink" title="2.1自定义圆角处理工具类"></a>2.1自定义圆角处理工具类</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">import android.content.Context;</span><br><span class="line">import android.content.res.Resources;</span><br><span class="line">import android.graphics.Bitmap;</span><br><span class="line">import android.graphics.BitmapShader;</span><br><span class="line">import android.graphics.Canvas;</span><br><span class="line">import android.graphics.Paint;</span><br><span class="line">import android.graphics.RectF;</span><br><span class="line"></span><br><span class="line">import com.bumptech.glide.load.engine.bitmap_recycle.BitmapPool;</span><br><span class="line">import com.bumptech.glide.load.resource.bitmap.BitmapTransformation;</span><br><span class="line"></span><br><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/6/17 :)</span><br><span class="line"> * Function:Glide Transformation 实现圆角图片</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class GlideRoundTransform extends BitmapTransformation &#123;</span><br><span class="line"></span><br><span class="line">    private static float radius = 0f;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context) &#123;</span><br><span class="line">        this(context, 4);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public GlideRoundTransform(Context context, int dp) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">        this.radius = Resources.getSystem().getDisplayMetrics().density * dp;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override protected Bitmap transform(BitmapPool pool, Bitmap toTransform, int outWidth, int outHeight) &#123;</span><br><span class="line">        return roundCrop(pool, toTransform);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private static Bitmap roundCrop(BitmapPool pool, Bitmap source) &#123;</span><br><span class="line">        if (source == null) return null;</span><br><span class="line"></span><br><span class="line">        Bitmap result = pool.get(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        if (result == null) &#123;</span><br><span class="line">            result = Bitmap.createBitmap(source.getWidth(), source.getHeight(), Bitmap.Config.ARGB_8888);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        Canvas canvas = new Canvas(result);</span><br><span class="line">        Paint paint = new Paint();</span><br><span class="line">        paint.setShader(new BitmapShader(source, BitmapShader.TileMode.CLAMP, BitmapShader.TileMode.CLAMP));</span><br><span class="line">        paint.setAntiAlias(true);</span><br><span class="line">        RectF rectF = new RectF(0f, 0f, source.getWidth(), source.getHeight());</span><br><span class="line">        canvas.drawRoundRect(rectF, radius, radius, paint);</span><br><span class="line">        return result;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override public String getId() &#123;</span><br><span class="line">        return getClass().getName() + Math.round(radius);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h3 id="2-1用法示例"><a href="#2-1用法示例" class="headerlink" title="2.1用法示例"></a>2.1用法示例</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext)</span><br><span class="line">                     .load(image_url)</span><br><span class="line">                     .transform(new GlideRoundTransform(mContext))</span><br><span class="line">                     .crossFade()</span><br><span class="line">                     .into(ivCard);</span><br></pre></td></tr></table></figure>
-
-<p>当然圆角的radius可以自己定义，使用重载带radius的构造传入即可</p>
-<p>好了，今天就到这里吧~</p>
-<p>夜深了，晚安咯(￣o￣) . z Z</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Glide</tag>
       </tags>
   </entry>
   <entry>
@@ -53482,6 +53534,33 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>Android 打开系统拍照和相册获取头像</title>
+    <url>/2017/09/24/201709242407/</url>
+    <content><![CDATA[<p>现在许多应用都有上传头像的功能，再次奉上代开系统相册或打开系统相机拍照的实现，有的同学在测试小米手机上打开选择相册有奔溃，此代码已完美解决此问题…</p>
+<p>楼主，做的头像需要经过裁剪之后和圆形处理…</p>
+<h2 id="1-设置点击打开相机-打开系统图库"><a href="#1-设置点击打开相机-打开系统图库" class="headerlink" title="1.设置点击打开相机&amp;打开系统图库"></a>1.设置点击打开相机&amp;打开系统图库</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">            public void onClick(View v) &#123;</span><br><span class="line">                // 打开系统拍照程</span><br><span class="line">                Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);</span><br><span class="line">                startActivityForResult(camera, CAMERA);</span><br><span class="line">            &#125;</span><br><span class="line">        </span><br><span class="line"></span><br><span class="line">            @Override</span><br><span class="line">            public void onClick(View v) &#123;</span><br><span class="line">                // 打开系统图库选择图片</span><br><span class="line">                Intent picture = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);</span><br><span class="line">                startActivityForResult(picture, PICTURE);</span><br><span class="line">            &#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-重写带结果启动的回调onActivityResult"><a href="#2-重写带结果启动的回调onActivityResult" class="headerlink" title="2.重写带结果启动的回调onActivityResult"></a>2.重写带结果启动的回调onActivityResult</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">    protected void onActivityResult(int requestCode, int resultCode, Intent data) &#123;</span><br><span class="line">        super.onActivityResult(requestCode, resultCode, data);</span><br><span class="line"></span><br><span class="line">        if (requestCode == CAMERA &amp;&amp; resultCode == RESULT_OK &amp;&amp; data != null) &#123;</span><br><span class="line"></span><br><span class="line">            // 拍照</span><br><span class="line">            Bundle bundle = data.getExtras();</span><br><span class="line">            // 获取相机返回的数据，并转换为图片格式</span><br><span class="line">            Bitmap bitmap = (Bitmap) bundle.get(&quot;data&quot;);</span><br><span class="line">            // bitmap圆形裁剪</span><br><span class="line">//            bitmap = BitmapUtils.zoom(bitmap, DensityUtil.dp2px(this, 62), DensityUtil.dp2px(this, 62));</span><br><span class="line">            bitmap = BitmapUtils.zoom(bitmap, DensityUtil.dp2px(this, 20), DensityUtil.dp2px(this, 20));</span><br><span class="line">            Bitmap circleBitmap = BitmapUtils.circleBitmap(bitmap);</span><br><span class="line"></span><br><span class="line">            //TODO 将图片上传到服务器</span><br><span class="line">//            ivIcon.setImageBitmap(circleBitmap);</span><br><span class="line">            uploadHeadpic(bitmap);</span><br><span class="line">            // 将图片保存在本地</span><br><span class="line">            try &#123;</span><br><span class="line">                saveImage(circleBitmap);</span><br><span class="line">            &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; else if (requestCode == PICTURE &amp;&amp; resultCode == RESULT_OK &amp;&amp; data != null) &#123;</span><br><span class="line">            //图库</span><br><span class="line"></span><br><span class="line">            String pathResult = null;  // 获取图片路径的方法调用</span><br><span class="line">            try &#123;</span><br><span class="line">                Uri uri = data.getData();</span><br><span class="line">                pathResult = getPath(uri);</span><br><span class="line">                Log.e(&quot;TAG&quot;, &quot;图片路径===&quot; + pathResult);</span><br><span class="line">            &#125; catch (Exception e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line"></span><br><span class="line">            //这里返回的uri情况就有点多了</span><br><span class="line">            //**:在4.4.2之前返回的uri是:content://media/external/images/media/3951或者file://....在4.4.2返回的是content://com.android.providers.media.documents/document/image:3951或者</span><br><span class="line">            //总结：uri的组成，eg:content://com.example.project:200/folder/subfolder/etc</span><br><span class="line">            //content:---&gt;&quot;scheme&quot;</span><br><span class="line">            //com.example.project:200--&gt;&quot;host&quot;:&quot;port&quot;---&gt;&quot;authority&quot;[主机地址+端口(省略) =authority]</span><br><span class="line">            //folder/subfolder/etc--&gt;&quot;path&quot; 路径部分</span><br><span class="line">            //android各个不同的系统版本,对于获取外部存储上的资源，返回的Uri对象都可能各不一样,所以要保证无论是哪个系统版本都能正确获取到图片资源的话</span><br><span class="line">            //就需要针对各种情况进行一个处理了</span><br><span class="line"></span><br><span class="line">            Bitmap decodeFile = BitmapFactory.decodeFile(pathResult);</span><br><span class="line">            Bitmap zoomBitmap = BitmapUtils.zoom(decodeFile, DensityUtil.dp2px(this, 20), DensityUtil.dp2px(this, 20));</span><br><span class="line">            // bitmap圆形裁剪p</span><br><span class="line">            Bitmap circleImage = BitmapUtils.circleBitmap(zoomBitmap);</span><br><span class="line">            // 真实项目当中，是需要上传到服务器的..这步我们就不做了。</span><br><span class="line">            uploadHeadpic(zoomBitmap);</span><br><span class="line">            try &#123;</span><br><span class="line">                // 保存图片到本地</span><br><span class="line">                saveImage(circleImage);</span><br><span class="line">            &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="3-获取图片路径"><a href="#3-获取图片路径" class="headerlink" title="3.获取图片路径"></a>3.获取图片路径</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 根据系统相册选择的文件获取路径</span><br><span class="line">    @SuppressLint(&quot;NewApi&quot;)</span><br><span class="line">    private String getPath(Uri uri) &#123;</span><br><span class="line">//        int sdkVersion = Build.VERSION.SDK_INT;</span><br><span class="line">        final boolean isKitKat = Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.KITKAT;</span><br><span class="line">        // 高于4.4.2的版本</span><br><span class="line">//        if (sdkVersion &gt;= 19) &#123;</span><br><span class="line">        if (isKitKat &amp;&amp; DocumentsContract.isDocumentUri(mContext, uri)) &#123;</span><br><span class="line">            Log.e(&quot;TAG&quot;, &quot;uri auth: &quot; + uri.getAuthority());</span><br><span class="line">            if (isExternalStorageDocument(uri)) &#123;</span><br><span class="line">                String docId = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                String[] split = docId.split(&quot;:&quot;);</span><br><span class="line">                String type = split[0];</span><br><span class="line">                if (&quot;primary&quot;.equalsIgnoreCase(type)) &#123;</span><br><span class="line">                    return Environment.getExternalStorageDirectory() + &quot;/&quot; + split[1];</span><br><span class="line">                &#125;</span><br><span class="line">            &#125; else if (isDownloadsDocument(uri)) &#123;</span><br><span class="line">                final String id = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                final Uri contentUri = ContentUris.withAppendedId(Uri.parse(&quot;content://downloads/public_downloads&quot;),</span><br><span class="line">                        Long.valueOf(id));</span><br><span class="line">                return getDataColumn(this, contentUri, null, null);</span><br><span class="line">            &#125; else if (isMediaDocument(uri)) &#123;</span><br><span class="line">                final String docId = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                final String[] split = docId.split(&quot;:&quot;);</span><br><span class="line">                final String type = split[0];</span><br><span class="line"></span><br><span class="line">                Uri contentUri = null;</span><br><span class="line">                if (&quot;image&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125; else if (&quot;video&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125; else if (&quot;audio&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125;</span><br><span class="line">                final String selection = &quot;_id=?&quot;;</span><br><span class="line">                final String[] selectionArgs = new String[]&#123;split[1]&#125;;</span><br><span class="line">                return getDataColumn(this, contentUri, selection, selectionArgs);</span><br><span class="line">            &#125; else if (isMedia(uri)) &#123;</span><br><span class="line">                String[] proj = &#123;MediaStore.Images.Media.DATA&#125;;</span><br><span class="line">                Cursor actualimagecursor = this.managedQuery(uri, proj, null, null, null);</span><br><span class="line">                int actual_image_column_index = actualimagecursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATA);</span><br><span class="line">                actualimagecursor.moveToFirst();</span><br><span class="line">                return actualimagecursor.getString(actual_image_column_index);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; else if (&quot;content&quot;.equalsIgnoreCase(uri.getScheme())) &#123;</span><br><span class="line">            // Return the remote address</span><br><span class="line">            if (isGooglePhotosUri(uri))</span><br><span class="line">                return uri.getLastPathSegment();</span><br><span class="line">            return getDataColumn(this, uri, null, null);</span><br><span class="line"></span><br><span class="line">        &#125; else if (&quot;file&quot;.equalsIgnoreCase(uri.getScheme())) &#123; // File</span><br><span class="line">            return uri.getPath();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">private String getDataColumn(Context context, Uri uri, String selection, String[] selectionArgs) &#123;</span><br><span class="line">        Cursor cursor = null;</span><br><span class="line">        final String column = &quot;_data&quot;;</span><br><span class="line">        final String[] projection = &#123;column&#125;;</span><br><span class="line">        try &#123;</span><br><span class="line">            cursor = context.getContentResolver().query(uri, projection, selection, selectionArgs, null);</span><br><span class="line">            if (cursor != null &amp;&amp; cursor.moveToFirst()) &#123;</span><br><span class="line">                final int index = cursor.getColumnIndexOrThrow(column);</span><br><span class="line">                return cursor.getString(index);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (cursor != null)</span><br><span class="line">                cursor.close();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">    private boolean isExternalStorageDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.externalstorage.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isDownloadsDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.providers.downloads.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isMediaDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.providers.media.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isMedia(Uri uri) &#123;</span><br><span class="line">        return &quot;media&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * @param uri The Uri to check.</span><br><span class="line">     * @return Whether the Uri authority is Google Photos.</span><br><span class="line">     */</span><br><span class="line">    public static boolean isGooglePhotosUri(Uri uri) &#123;</span><br><span class="line">        return &quot;com.google.android.apps.photos.content&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<p>以上就是比较完整的代码了…</p>
+<p>最后附上2篇参考文章：</p>
+<p><a href="http://blog.csdn.net/iamwutianbao/article/details/52459509">http://blog.csdn.net/iamwutianbao/article/details/52459509</a></p>
+<p><a href="http://blog.csdn.net/coderinchina/article/details/50799501">http://blog.csdn.net/coderinchina/article/details/50799501</a></p>
+<p>Thanks all.</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>相机</tag>
+        <tag>相册</tag>
+        <tag>拍照</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 点亮屏幕并解锁</title>
     <url>/2017/09/24/201709242408/</url>
     <content><![CDATA[<blockquote>
@@ -53582,6 +53661,51 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>Android 实现密码隐藏显示</title>
+    <url>/2017/09/24/201709242413/</url>
+    <content><![CDATA[<blockquote>
+<p>需求：当用户点击提现按钮的时候，弹出输入支付密码的popupwindow,输入密码框后面有显示和隐藏支付密码的切换按钮。</p>
+</blockquote>
+<p>老规矩先验货：</p>
+<p>##1.布局文件</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;</span><br><span class="line">&lt;RelativeLayout xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;</span><br><span class="line">    android:layout_width=&quot;match_parent&quot;</span><br><span class="line">    android:layout_height=&quot;match_parent&quot;&gt;</span><br><span class="line"></span><br><span class="line">    &lt;LinearLayout</span><br><span class="line">        android:layout_width=&quot;275dp&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_centerInParent=&quot;true&quot;</span><br><span class="line">        android:background=&quot;#FFFFFF&quot;</span><br><span class="line">        android:orientation=&quot;vertical&quot;&gt;</span><br><span class="line"></span><br><span class="line">        &lt;TextView</span><br><span class="line">            android:id=&quot;@+id/tvRecharge&quot;</span><br><span class="line">            android:layout_width=&quot;match_parent&quot;</span><br><span class="line">            android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">            android:layout_marginTop=&quot;16dp&quot;</span><br><span class="line">            android:gravity=&quot;center&quot;</span><br><span class="line">            android:text=&quot;支付密码验证&quot;</span><br><span class="line">            android:textSize=&quot;18sp&quot; /&gt;</span><br><span class="line"></span><br><span class="line">        &lt;LinearLayout</span><br><span class="line">            android:layout_width=&quot;match_parent&quot;</span><br><span class="line">            android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">            android:layout_margin=&quot;10dp&quot;</span><br><span class="line">            android:background=&quot;#11000000&quot;</span><br><span class="line">            android:gravity=&quot;center_vertical&quot;</span><br><span class="line">            android:orientation=&quot;horizontal&quot;&gt;</span><br><span class="line"></span><br><span class="line">            &lt;EditText</span><br><span class="line">                android:id=&quot;@+id/etPayPwd&quot;</span><br><span class="line">                android:layout_width=&quot;0dp&quot;</span><br><span class="line">                android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">                android:layout_weight=&quot;1&quot;</span><br><span class="line">                android:background=&quot;@null&quot;</span><br><span class="line">                android:hint=&quot;输入支付密码&quot;</span><br><span class="line">                android:inputType=&quot;textPassword&quot;</span><br><span class="line">                android:padding=&quot;10dp&quot;</span><br><span class="line">                android:paddingRight=&quot;10dp&quot; /&gt;</span><br><span class="line"></span><br><span class="line">            &lt;ToggleButton</span><br><span class="line">                android:id=&quot;@+id/togglePwd&quot;</span><br><span class="line">                android:layout_width=&quot;20dp&quot;</span><br><span class="line">                android:layout_height=&quot;20dp&quot;</span><br><span class="line">                android:layout_marginRight=&quot;10dp&quot;</span><br><span class="line">                android:background=&quot;@drawable/toggle_pwd_selector&quot;</span><br><span class="line">                android:padding=&quot;10dp&quot;</span><br><span class="line">                android:textOff=&quot;&quot;</span><br><span class="line">                android:textOn=&quot;&quot; /&gt;</span><br><span class="line">        &lt;/LinearLayout&gt;</span><br><span class="line"></span><br><span class="line">        &lt;LinearLayout</span><br><span class="line">            android:layout_width=&quot;match_parent&quot;</span><br><span class="line">            android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">            android:orientation=&quot;horizontal&quot;&gt;</span><br><span class="line"></span><br><span class="line">            &lt;TextView</span><br><span class="line">                android:id=&quot;@+id/tvCancel&quot;</span><br><span class="line">                android:layout_width=&quot;0dp&quot;</span><br><span class="line">                android:layout_height=&quot;48dp&quot;</span><br><span class="line">                android:layout_weight=&quot;1&quot;</span><br><span class="line">                android:gravity=&quot;center&quot;</span><br><span class="line">                android:text=&quot;取消&quot;</span><br><span class="line">                android:textSize=&quot;16sp&quot; /&gt;</span><br><span class="line"></span><br><span class="line">            &lt;TextView</span><br><span class="line">                android:id=&quot;@+id/tvConfirm&quot;</span><br><span class="line">                android:layout_width=&quot;0dp&quot;</span><br><span class="line">                android:layout_height=&quot;48dp&quot;</span><br><span class="line">                android:layout_weight=&quot;1&quot;</span><br><span class="line">                android:gravity=&quot;center&quot;</span><br><span class="line">                android:text=&quot;确定&quot;</span><br><span class="line">                android:textSize=&quot;16sp&quot; /&gt;</span><br><span class="line">        &lt;/LinearLayout&gt;</span><br><span class="line">    &lt;/LinearLayout&gt;</span><br><span class="line"></span><br><span class="line">&lt;/RelativeLayout&gt;</span><br></pre></td></tr></table></figure>
+
+<p>##2.代码实现</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">public class MainActivity extends AppCompatActivity &#123;</span><br><span class="line"></span><br><span class="line">    private PopupWindow popupWindow;</span><br><span class="line">    private View popupView;</span><br><span class="line">    private EditText etPayPwd;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected void onCreate(Bundle savedInstanceState) &#123;</span><br><span class="line">        super.onCreate(savedInstanceState);</span><br><span class="line">        setContentView(R.layout.activity_main);</span><br><span class="line">        Button btnWithdraw = (Button) findViewById(R.id.btnWithdraw);</span><br><span class="line">        btnWithdraw.setOnClickListener(new View.OnClickListener() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void onClick(View view) &#123;</span><br><span class="line">                showPayPwdDialog();</span><br><span class="line">                BrightnessManager.lightOff(MainActivity.this);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private void showPayPwdDialog() &#123;</span><br><span class="line">        if (popupWindow == null) &#123;</span><br><span class="line">            popupView = View.inflate(MainActivity.this, R.layout.popupwindow_pay_pwd, null);</span><br><span class="line">            popupWindow = new PopupWindow(popupView, WindowManager.LayoutParams.MATCH_PARENT,</span><br><span class="line">                    WindowManager.LayoutParams.MATCH_PARENT);</span><br><span class="line">            popupWindow.setOnDismissListener(new PopupWindow.OnDismissListener() &#123;</span><br><span class="line">                @Override</span><br><span class="line">                public void onDismiss() &#123;</span><br><span class="line">                    BrightnessManager.lightOn(MainActivity.this);</span><br><span class="line">                    etPayPwd.setText(&quot;&quot;);</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;);</span><br><span class="line">            popupWindow.setBackgroundDrawable(new BitmapDrawable());</span><br><span class="line">            popupWindow.setFocusable(true);</span><br><span class="line">            popupWindow.setOutsideTouchable(true);</span><br><span class="line"></span><br><span class="line">            ToggleButton togglePwd = (ToggleButton) popupView.findViewById(R.id.togglePwd);</span><br><span class="line">            etPayPwd = (EditText) popupView.findViewById(R.id.etPayPwd);</span><br><span class="line">            togglePwd.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() &#123;</span><br><span class="line">                @Override</span><br><span class="line">                public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) &#123;</span><br><span class="line">                    if (isChecked) &#123;</span><br><span class="line">                        //如果选中，显示密码</span><br><span class="line">                        etPayPwd.setTransformationMethod(HideReturnsTransformationMethod.getInstance());</span><br><span class="line">                    &#125; else &#123;</span><br><span class="line">                        //否则隐藏密码</span><br><span class="line">                        etPayPwd.setTransformationMethod(PasswordTransformationMethod.getInstance());</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;);</span><br><span class="line"></span><br><span class="line">            popupView.findViewById(R.id.tvCancel).setOnClickListener(new View.OnClickListener() &#123;</span><br><span class="line">                @Override</span><br><span class="line">                public void onClick(View v) &#123;</span><br><span class="line">                    popupWindow.dismiss();</span><br><span class="line">                    BrightnessManager.lightOn(MainActivity.this);</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;);</span><br><span class="line"></span><br><span class="line">            popupView.findViewById(R.id.tvConfirm).setOnClickListener(new View.OnClickListener() &#123;</span><br><span class="line">                @Override</span><br><span class="line">                public void onClick(View v) &#123;</span><br><span class="line">                    String payPwd = etPayPwd.getText().toString();</span><br><span class="line">                    popupWindow.dismiss();</span><br><span class="line">                    BrightnessManager.lightOn(MainActivity.this);</span><br><span class="line">                    if (!TextUtils.isEmpty(payPwd)) &#123;</span><br><span class="line">                        Toast.makeText(MainActivity.this, &quot;提现请求提交成功！&quot;, Toast.LENGTH_SHORT).show();</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        if (popupWindow.isShowing()) &#123;</span><br><span class="line">            popupWindow.dismiss();</span><br><span class="line">            BrightnessManager.lightOn(MainActivity.this);</span><br><span class="line">        &#125;</span><br><span class="line">        popupWindow.showAtLocation(MainActivity.this.findViewById(R.id.activity_main),</span><br><span class="line">                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>OK！今天双11，马云硬是将光棍节过成了购物狂欢节，你让我们这些光棍儿们怎么想？好吧，与我们没关系，咱们继续撸咱们的代码，为了早日迎娶白富美，走向人生巅峰，继续撸不要停！！！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android</tag>
+        <tag>popupwindow</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Expected resource of type id [ResourceType]</title>
+    <url>/2017/09/24/201709242414/</url>
+    <content><![CDATA[<p>今天刚升级完 Android Studio 到3.0.1版本，装完之后，遇到一堆问题，改了一大堆问题，终于改完了，就想打包apk试试，没想到打包时报了如下错误：</p>
+<p><code>Error Expected resource of type id [ResourceType]</code></p>
+<p>点击到报错的地方，原来是依赖的一个开源库一个<strong>if</strong>判断处报错了，如下图：</p>
+<p>但是点击进去之后看了一下也是返回的<strong>Int</strong>类型的值，我就郁闷了，为什么不能比较了？有哪位大神可以解释一下是为什么吗？</p>
+<p>解决办法：</p>
+<p>后来在网上搜了一下，只要在这个报错代码所在方法的头上加入如下代码即可：</p>
+<p><code>@SuppressWarnings(&quot;ResourceType&quot;)</code></p>
+<p>试了试，果然好使，但还是不知道为什么？</p>
+<p>大神求解释！！！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android Studio</tag>
+        <tag>Android</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 最新手机号正则判断</title>
     <url>/2017/09/24/201709242412/</url>
     <content><![CDATA[<pre><code>/**
@@ -53629,51 +53753,6 @@ public static boolean isChinaPhoneLegal(String str)
       <tags>
         <tag>Android</tag>
         <tag>REGEX</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 实现密码隐藏显示</title>
-    <url>/2017/09/24/201709242413/</url>
-    <content><![CDATA[<blockquote>
-<p>需求：当用户点击提现按钮的时候，弹出输入支付密码的popupwindow,输入密码框后面有显示和隐藏支付密码的切换按钮。</p>
-</blockquote>
-<p>老规矩先验货：</p>
-<p>##1.布局文件</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;</span><br><span class="line">&lt;RelativeLayout xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;</span><br><span class="line">    android:layout_width=&quot;match_parent&quot;</span><br><span class="line">    android:layout_height=&quot;match_parent&quot;&gt;</span><br><span class="line"></span><br><span class="line">    &lt;LinearLayout</span><br><span class="line">        android:layout_width=&quot;275dp&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_centerInParent=&quot;true&quot;</span><br><span class="line">        android:background=&quot;#FFFFFF&quot;</span><br><span class="line">        android:orientation=&quot;vertical&quot;&gt;</span><br><span class="line"></span><br><span class="line">        &lt;TextView</span><br><span class="line">            android:id=&quot;@+id/tvRecharge&quot;</span><br><span class="line">            android:layout_width=&quot;match_parent&quot;</span><br><span class="line">            android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">            android:layout_marginTop=&quot;16dp&quot;</span><br><span class="line">            android:gravity=&quot;center&quot;</span><br><span class="line">            android:text=&quot;支付密码验证&quot;</span><br><span class="line">            android:textSize=&quot;18sp&quot; /&gt;</span><br><span class="line"></span><br><span class="line">        &lt;LinearLayout</span><br><span class="line">            android:layout_width=&quot;match_parent&quot;</span><br><span class="line">            android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">            android:layout_margin=&quot;10dp&quot;</span><br><span class="line">            android:background=&quot;#11000000&quot;</span><br><span class="line">            android:gravity=&quot;center_vertical&quot;</span><br><span class="line">            android:orientation=&quot;horizontal&quot;&gt;</span><br><span class="line"></span><br><span class="line">            &lt;EditText</span><br><span class="line">                android:id=&quot;@+id/etPayPwd&quot;</span><br><span class="line">                android:layout_width=&quot;0dp&quot;</span><br><span class="line">                android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">                android:layout_weight=&quot;1&quot;</span><br><span class="line">                android:background=&quot;@null&quot;</span><br><span class="line">                android:hint=&quot;输入支付密码&quot;</span><br><span class="line">                android:inputType=&quot;textPassword&quot;</span><br><span class="line">                android:padding=&quot;10dp&quot;</span><br><span class="line">                android:paddingRight=&quot;10dp&quot; /&gt;</span><br><span class="line"></span><br><span class="line">            &lt;ToggleButton</span><br><span class="line">                android:id=&quot;@+id/togglePwd&quot;</span><br><span class="line">                android:layout_width=&quot;20dp&quot;</span><br><span class="line">                android:layout_height=&quot;20dp&quot;</span><br><span class="line">                android:layout_marginRight=&quot;10dp&quot;</span><br><span class="line">                android:background=&quot;@drawable/toggle_pwd_selector&quot;</span><br><span class="line">                android:padding=&quot;10dp&quot;</span><br><span class="line">                android:textOff=&quot;&quot;</span><br><span class="line">                android:textOn=&quot;&quot; /&gt;</span><br><span class="line">        &lt;/LinearLayout&gt;</span><br><span class="line"></span><br><span class="line">        &lt;LinearLayout</span><br><span class="line">            android:layout_width=&quot;match_parent&quot;</span><br><span class="line">            android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">            android:orientation=&quot;horizontal&quot;&gt;</span><br><span class="line"></span><br><span class="line">            &lt;TextView</span><br><span class="line">                android:id=&quot;@+id/tvCancel&quot;</span><br><span class="line">                android:layout_width=&quot;0dp&quot;</span><br><span class="line">                android:layout_height=&quot;48dp&quot;</span><br><span class="line">                android:layout_weight=&quot;1&quot;</span><br><span class="line">                android:gravity=&quot;center&quot;</span><br><span class="line">                android:text=&quot;取消&quot;</span><br><span class="line">                android:textSize=&quot;16sp&quot; /&gt;</span><br><span class="line"></span><br><span class="line">            &lt;TextView</span><br><span class="line">                android:id=&quot;@+id/tvConfirm&quot;</span><br><span class="line">                android:layout_width=&quot;0dp&quot;</span><br><span class="line">                android:layout_height=&quot;48dp&quot;</span><br><span class="line">                android:layout_weight=&quot;1&quot;</span><br><span class="line">                android:gravity=&quot;center&quot;</span><br><span class="line">                android:text=&quot;确定&quot;</span><br><span class="line">                android:textSize=&quot;16sp&quot; /&gt;</span><br><span class="line">        &lt;/LinearLayout&gt;</span><br><span class="line">    &lt;/LinearLayout&gt;</span><br><span class="line"></span><br><span class="line">&lt;/RelativeLayout&gt;</span><br></pre></td></tr></table></figure>
-
-<p>##2.代码实现</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">public class MainActivity extends AppCompatActivity &#123;</span><br><span class="line"></span><br><span class="line">    private PopupWindow popupWindow;</span><br><span class="line">    private View popupView;</span><br><span class="line">    private EditText etPayPwd;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected void onCreate(Bundle savedInstanceState) &#123;</span><br><span class="line">        super.onCreate(savedInstanceState);</span><br><span class="line">        setContentView(R.layout.activity_main);</span><br><span class="line">        Button btnWithdraw = (Button) findViewById(R.id.btnWithdraw);</span><br><span class="line">        btnWithdraw.setOnClickListener(new View.OnClickListener() &#123;</span><br><span class="line">            @Override</span><br><span class="line">            public void onClick(View view) &#123;</span><br><span class="line">                showPayPwdDialog();</span><br><span class="line">                BrightnessManager.lightOff(MainActivity.this);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private void showPayPwdDialog() &#123;</span><br><span class="line">        if (popupWindow == null) &#123;</span><br><span class="line">            popupView = View.inflate(MainActivity.this, R.layout.popupwindow_pay_pwd, null);</span><br><span class="line">            popupWindow = new PopupWindow(popupView, WindowManager.LayoutParams.MATCH_PARENT,</span><br><span class="line">                    WindowManager.LayoutParams.MATCH_PARENT);</span><br><span class="line">            popupWindow.setOnDismissListener(new PopupWindow.OnDismissListener() &#123;</span><br><span class="line">                @Override</span><br><span class="line">                public void onDismiss() &#123;</span><br><span class="line">                    BrightnessManager.lightOn(MainActivity.this);</span><br><span class="line">                    etPayPwd.setText(&quot;&quot;);</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;);</span><br><span class="line">            popupWindow.setBackgroundDrawable(new BitmapDrawable());</span><br><span class="line">            popupWindow.setFocusable(true);</span><br><span class="line">            popupWindow.setOutsideTouchable(true);</span><br><span class="line"></span><br><span class="line">            ToggleButton togglePwd = (ToggleButton) popupView.findViewById(R.id.togglePwd);</span><br><span class="line">            etPayPwd = (EditText) popupView.findViewById(R.id.etPayPwd);</span><br><span class="line">            togglePwd.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() &#123;</span><br><span class="line">                @Override</span><br><span class="line">                public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) &#123;</span><br><span class="line">                    if (isChecked) &#123;</span><br><span class="line">                        //如果选中，显示密码</span><br><span class="line">                        etPayPwd.setTransformationMethod(HideReturnsTransformationMethod.getInstance());</span><br><span class="line">                    &#125; else &#123;</span><br><span class="line">                        //否则隐藏密码</span><br><span class="line">                        etPayPwd.setTransformationMethod(PasswordTransformationMethod.getInstance());</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;);</span><br><span class="line"></span><br><span class="line">            popupView.findViewById(R.id.tvCancel).setOnClickListener(new View.OnClickListener() &#123;</span><br><span class="line">                @Override</span><br><span class="line">                public void onClick(View v) &#123;</span><br><span class="line">                    popupWindow.dismiss();</span><br><span class="line">                    BrightnessManager.lightOn(MainActivity.this);</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;);</span><br><span class="line"></span><br><span class="line">            popupView.findViewById(R.id.tvConfirm).setOnClickListener(new View.OnClickListener() &#123;</span><br><span class="line">                @Override</span><br><span class="line">                public void onClick(View v) &#123;</span><br><span class="line">                    String payPwd = etPayPwd.getText().toString();</span><br><span class="line">                    popupWindow.dismiss();</span><br><span class="line">                    BrightnessManager.lightOn(MainActivity.this);</span><br><span class="line">                    if (!TextUtils.isEmpty(payPwd)) &#123;</span><br><span class="line">                        Toast.makeText(MainActivity.this, &quot;提现请求提交成功！&quot;, Toast.LENGTH_SHORT).show();</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;);</span><br><span class="line">        &#125;</span><br><span class="line"></span><br><span class="line">        if (popupWindow.isShowing()) &#123;</span><br><span class="line">            popupWindow.dismiss();</span><br><span class="line">            BrightnessManager.lightOn(MainActivity.this);</span><br><span class="line">        &#125;</span><br><span class="line">        popupWindow.showAtLocation(MainActivity.this.findViewById(R.id.activity_main),</span><br><span class="line">                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0);</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>OK！今天双11，马云硬是将光棍节过成了购物狂欢节，你让我们这些光棍儿们怎么想？好吧，与我们没关系，咱们继续撸咱们的代码，为了早日迎娶白富美，走向人生巅峰，继续撸不要停！！！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android</tag>
-        <tag>popupwindow</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Expected resource of type id [ResourceType]</title>
-    <url>/2017/09/24/201709242414/</url>
-    <content><![CDATA[<p>今天刚升级完 Android Studio 到3.0.1版本，装完之后，遇到一堆问题，改了一大堆问题，终于改完了，就想打包apk试试，没想到打包时报了如下错误：</p>
-<p><code>Error Expected resource of type id [ResourceType]</code></p>
-<p>点击到报错的地方，原来是依赖的一个开源库一个<strong>if</strong>判断处报错了，如下图：</p>
-<p>但是点击进去之后看了一下也是返回的<strong>Int</strong>类型的值，我就郁闷了，为什么不能比较了？有哪位大神可以解释一下是为什么吗？</p>
-<p>解决办法：</p>
-<p>后来在网上搜了一下，只要在这个报错代码所在方法的头上加入如下代码即可：</p>
-<p><code>@SuppressWarnings(&quot;ResourceType&quot;)</code></p>
-<p>试了试，果然好使，但还是不知道为什么？</p>
-<p>大神求解释！！！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>Android Studio</tag>
       </tags>
   </entry>
   <entry>
@@ -53989,8 +54068,8 @@ public static boolean isChinaPhoneLegal(String str)
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Android</tag>
         <tag>Intent</tag>
+        <tag>Android</tag>
       </tags>
   </entry>
   <entry>
@@ -54007,8 +54086,8 @@ public static boolean isChinaPhoneLegal(String str)
         <category>Android</category>
       </categories>
       <tags>
-        <tag>Android</tag>
         <tag>Bitmap</tag>
+        <tag>Android</tag>
         <tag>高斯模糊</tag>
       </tags>
   </entry>
@@ -55285,38 +55364,11 @@ Thanks all.
       <tags>
         <tag>GitHub</tag>
         <tag>开源项目</tag>
-        <tag>MVP</tag>
         <tag>Glide</tag>
+        <tag>MVP</tag>
         <tag>Retrofit 2.x</tag>
         <tag>RxJava 2.x</tag>
         <tag>GreenDao</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 打开系统拍照和相册获取头像</title>
-    <url>/2017/09/24/201709242407/</url>
-    <content><![CDATA[<p>现在许多应用都有上传头像的功能，再次奉上代开系统相册或打开系统相机拍照的实现，有的同学在测试小米手机上打开选择相册有奔溃，此代码已完美解决此问题…</p>
-<p>楼主，做的头像需要经过裁剪之后和圆形处理…</p>
-<h2 id="1-设置点击打开相机-打开系统图库"><a href="#1-设置点击打开相机-打开系统图库" class="headerlink" title="1.设置点击打开相机&amp;打开系统图库"></a>1.设置点击打开相机&amp;打开系统图库</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">            public void onClick(View v) &#123;</span><br><span class="line">                // 打开系统拍照程</span><br><span class="line">                Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);</span><br><span class="line">                startActivityForResult(camera, CAMERA);</span><br><span class="line">            &#125;</span><br><span class="line">        </span><br><span class="line"></span><br><span class="line">            @Override</span><br><span class="line">            public void onClick(View v) &#123;</span><br><span class="line">                // 打开系统图库选择图片</span><br><span class="line">                Intent picture = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);</span><br><span class="line">                startActivityForResult(picture, PICTURE);</span><br><span class="line">            &#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-重写带结果启动的回调onActivityResult"><a href="#2-重写带结果启动的回调onActivityResult" class="headerlink" title="2.重写带结果启动的回调onActivityResult"></a>2.重写带结果启动的回调onActivityResult</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">@Override</span><br><span class="line">    protected void onActivityResult(int requestCode, int resultCode, Intent data) &#123;</span><br><span class="line">        super.onActivityResult(requestCode, resultCode, data);</span><br><span class="line"></span><br><span class="line">        if (requestCode == CAMERA &amp;&amp; resultCode == RESULT_OK &amp;&amp; data != null) &#123;</span><br><span class="line"></span><br><span class="line">            // 拍照</span><br><span class="line">            Bundle bundle = data.getExtras();</span><br><span class="line">            // 获取相机返回的数据，并转换为图片格式</span><br><span class="line">            Bitmap bitmap = (Bitmap) bundle.get(&quot;data&quot;);</span><br><span class="line">            // bitmap圆形裁剪</span><br><span class="line">//            bitmap = BitmapUtils.zoom(bitmap, DensityUtil.dp2px(this, 62), DensityUtil.dp2px(this, 62));</span><br><span class="line">            bitmap = BitmapUtils.zoom(bitmap, DensityUtil.dp2px(this, 20), DensityUtil.dp2px(this, 20));</span><br><span class="line">            Bitmap circleBitmap = BitmapUtils.circleBitmap(bitmap);</span><br><span class="line"></span><br><span class="line">            //TODO 将图片上传到服务器</span><br><span class="line">//            ivIcon.setImageBitmap(circleBitmap);</span><br><span class="line">            uploadHeadpic(bitmap);</span><br><span class="line">            // 将图片保存在本地</span><br><span class="line">            try &#123;</span><br><span class="line">                saveImage(circleBitmap);</span><br><span class="line">            &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; else if (requestCode == PICTURE &amp;&amp; resultCode == RESULT_OK &amp;&amp; data != null) &#123;</span><br><span class="line">            //图库</span><br><span class="line"></span><br><span class="line">            String pathResult = null;  // 获取图片路径的方法调用</span><br><span class="line">            try &#123;</span><br><span class="line">                Uri uri = data.getData();</span><br><span class="line">                pathResult = getPath(uri);</span><br><span class="line">                Log.e(&quot;TAG&quot;, &quot;图片路径===&quot; + pathResult);</span><br><span class="line">            &#125; catch (Exception e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line"></span><br><span class="line">            //这里返回的uri情况就有点多了</span><br><span class="line">            //**:在4.4.2之前返回的uri是:content://media/external/images/media/3951或者file://....在4.4.2返回的是content://com.android.providers.media.documents/document/image:3951或者</span><br><span class="line">            //总结：uri的组成，eg:content://com.example.project:200/folder/subfolder/etc</span><br><span class="line">            //content:---&gt;&quot;scheme&quot;</span><br><span class="line">            //com.example.project:200--&gt;&quot;host&quot;:&quot;port&quot;---&gt;&quot;authority&quot;[主机地址+端口(省略) =authority]</span><br><span class="line">            //folder/subfolder/etc--&gt;&quot;path&quot; 路径部分</span><br><span class="line">            //android各个不同的系统版本,对于获取外部存储上的资源，返回的Uri对象都可能各不一样,所以要保证无论是哪个系统版本都能正确获取到图片资源的话</span><br><span class="line">            //就需要针对各种情况进行一个处理了</span><br><span class="line"></span><br><span class="line">            Bitmap decodeFile = BitmapFactory.decodeFile(pathResult);</span><br><span class="line">            Bitmap zoomBitmap = BitmapUtils.zoom(decodeFile, DensityUtil.dp2px(this, 20), DensityUtil.dp2px(this, 20));</span><br><span class="line">            // bitmap圆形裁剪p</span><br><span class="line">            Bitmap circleImage = BitmapUtils.circleBitmap(zoomBitmap);</span><br><span class="line">            // 真实项目当中，是需要上传到服务器的..这步我们就不做了。</span><br><span class="line">            uploadHeadpic(zoomBitmap);</span><br><span class="line">            try &#123;</span><br><span class="line">                // 保存图片到本地</span><br><span class="line">                saveImage(circleImage);</span><br><span class="line">            &#125; catch (FileNotFoundException e) &#123;</span><br><span class="line">                e.printStackTrace();</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="3-获取图片路径"><a href="#3-获取图片路径" class="headerlink" title="3.获取图片路径"></a>3.获取图片路径</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 根据系统相册选择的文件获取路径</span><br><span class="line">    @SuppressLint(&quot;NewApi&quot;)</span><br><span class="line">    private String getPath(Uri uri) &#123;</span><br><span class="line">//        int sdkVersion = Build.VERSION.SDK_INT;</span><br><span class="line">        final boolean isKitKat = Build.VERSION.SDK_INT &gt;= Build.VERSION_CODES.KITKAT;</span><br><span class="line">        // 高于4.4.2的版本</span><br><span class="line">//        if (sdkVersion &gt;= 19) &#123;</span><br><span class="line">        if (isKitKat &amp;&amp; DocumentsContract.isDocumentUri(mContext, uri)) &#123;</span><br><span class="line">            Log.e(&quot;TAG&quot;, &quot;uri auth: &quot; + uri.getAuthority());</span><br><span class="line">            if (isExternalStorageDocument(uri)) &#123;</span><br><span class="line">                String docId = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                String[] split = docId.split(&quot;:&quot;);</span><br><span class="line">                String type = split[0];</span><br><span class="line">                if (&quot;primary&quot;.equalsIgnoreCase(type)) &#123;</span><br><span class="line">                    return Environment.getExternalStorageDirectory() + &quot;/&quot; + split[1];</span><br><span class="line">                &#125;</span><br><span class="line">            &#125; else if (isDownloadsDocument(uri)) &#123;</span><br><span class="line">                final String id = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                final Uri contentUri = ContentUris.withAppendedId(Uri.parse(&quot;content://downloads/public_downloads&quot;),</span><br><span class="line">                        Long.valueOf(id));</span><br><span class="line">                return getDataColumn(this, contentUri, null, null);</span><br><span class="line">            &#125; else if (isMediaDocument(uri)) &#123;</span><br><span class="line">                final String docId = DocumentsContract.getDocumentId(uri);</span><br><span class="line">                final String[] split = docId.split(&quot;:&quot;);</span><br><span class="line">                final String type = split[0];</span><br><span class="line"></span><br><span class="line">                Uri contentUri = null;</span><br><span class="line">                if (&quot;image&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125; else if (&quot;video&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125; else if (&quot;audio&quot;.equals(type)) &#123;</span><br><span class="line">                    contentUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;</span><br><span class="line">                &#125;</span><br><span class="line">                final String selection = &quot;_id=?&quot;;</span><br><span class="line">                final String[] selectionArgs = new String[]&#123;split[1]&#125;;</span><br><span class="line">                return getDataColumn(this, contentUri, selection, selectionArgs);</span><br><span class="line">            &#125; else if (isMedia(uri)) &#123;</span><br><span class="line">                String[] proj = &#123;MediaStore.Images.Media.DATA&#125;;</span><br><span class="line">                Cursor actualimagecursor = this.managedQuery(uri, proj, null, null, null);</span><br><span class="line">                int actual_image_column_index = actualimagecursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATA);</span><br><span class="line">                actualimagecursor.moveToFirst();</span><br><span class="line">                return actualimagecursor.getString(actual_image_column_index);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; else if (&quot;content&quot;.equalsIgnoreCase(uri.getScheme())) &#123;</span><br><span class="line">            // Return the remote address</span><br><span class="line">            if (isGooglePhotosUri(uri))</span><br><span class="line">                return uri.getLastPathSegment();</span><br><span class="line">            return getDataColumn(this, uri, null, null);</span><br><span class="line"></span><br><span class="line">        &#125; else if (&quot;file&quot;.equalsIgnoreCase(uri.getScheme())) &#123; // File</span><br><span class="line">            return uri.getPath();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">private String getDataColumn(Context context, Uri uri, String selection, String[] selectionArgs) &#123;</span><br><span class="line">        Cursor cursor = null;</span><br><span class="line">        final String column = &quot;_data&quot;;</span><br><span class="line">        final String[] projection = &#123;column&#125;;</span><br><span class="line">        try &#123;</span><br><span class="line">            cursor = context.getContentResolver().query(uri, projection, selection, selectionArgs, null);</span><br><span class="line">            if (cursor != null &amp;&amp; cursor.moveToFirst()) &#123;</span><br><span class="line">                final int index = cursor.getColumnIndexOrThrow(column);</span><br><span class="line">                return cursor.getString(index);</span><br><span class="line">            &#125;</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (cursor != null)</span><br><span class="line">                cursor.close();</span><br><span class="line">        &#125;</span><br><span class="line">        return null;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line"></span><br><span class="line">    private boolean isExternalStorageDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.externalstorage.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isDownloadsDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.providers.downloads.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isMediaDocument(Uri uri) &#123;</span><br><span class="line">        return &quot;com.android.providers.media.documents&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public static boolean isMedia(Uri uri) &#123;</span><br><span class="line">        return &quot;media&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * @param uri The Uri to check.</span><br><span class="line">     * @return Whether the Uri authority is Google Photos.</span><br><span class="line">     */</span><br><span class="line">    public static boolean isGooglePhotosUri(Uri uri) &#123;</span><br><span class="line">        return &quot;com.google.android.apps.photos.content&quot;.equals(uri.getAuthority());</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<p>以上就是比较完整的代码了…</p>
-<p>最后附上2篇参考文章：</p>
-<p><a href="http://blog.csdn.net/iamwutianbao/article/details/52459509">http://blog.csdn.net/iamwutianbao/article/details/52459509</a></p>
-<p><a href="http://blog.csdn.net/coderinchina/article/details/50799501">http://blog.csdn.net/coderinchina/article/details/50799501</a></p>
-<p>Thanks all.</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>相机</tag>
-        <tag>相册</tag>
-        <tag>拍照</tag>
       </tags>
   </entry>
   <entry>

@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/brand-light.png">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css?v=898ecf67">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="面壁开源Apache 2.0的35B-A3B全双工模型MiniCPM-o 5.5，但Q4量化加模态配套磁盘约23GiB，vLLM-Omni双工示例需两张H100，端侧跑进iPad依赖LES 2.0。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="激活3B也得塞下23G：MiniCPM-o 5.5部署账">
+<meta property="og:url" content="https://www.vance.xin/2026/12/31/202612311031/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="面壁开源Apache 2.0的35B-A3B全双工模型MiniCPM-o 5.5，但Q4量化加模态配套磁盘约23GiB，vLLM-Omni双工示例需两张H100，端侧跑进iPad依赖LES 2.0。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20261231-202612311031.webp">
+<meta property="article:published_time" content="2026-12-31T10:31:00.000Z">
+<meta property="article:modified_time" content="2026-12-31T02:32:37.888Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="AI">
+<meta property="article:tag" content="开源模型">
+<meta property="article:tag" content="全双工">
+<meta property="article:tag" content="MiniCPM">
+<meta property="article:tag" content="端侧部署">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20261231-202612311031.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2026/12/31/202612311031/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2026/12/31/202612311031/","path":"2026/12/31/202612311031/","title":"激活3B也得塞下23G：MiniCPM-o 5.5部署账"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>激活3B也得塞下23G：MiniCPM-o 5.5部署账 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<link rel="icon" type="image/png" href="/images/brand-dark.png" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="/images/brand-light.png" media="(prefers-color-scheme: light)">
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "激活3B也得塞下23G：MiniCPM-o 5.5部署账",
+  "url": "https://www.vance.xin/2026/12/31/202612311031/",
+  "mainEntityOfPage": "https://www.vance.xin/2026/12/31/202612311031/",
+  "datePublished": "2026-12-31T10:31:00.000Z",
+  "dateModified": "2026-12-31T02:32:37.888Z",
+  "description": "面壁开源Apache 2.0的35B-A3B全双工模型MiniCPM-o 5.5，但Q4量化加模态配套磁盘约23GiB，vLLM-Omni双工示例需两张H100，端侧跑进iPad依赖LES 2.0。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": [
+      "https://github.com/xinpengfei520",
+      "https://x.com/VanceXin",
+      "https://www.zhihu.com/people/xin-peng-fei-9"
+    ]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-产品"><a href="/projects/" rel="section"><i class="fa fa-rocket fa-fw"></i>产品</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-足迹"><a href="/archives/" rel="section"><i class="fa fa-shoe-prints fa-fw"></i>足迹</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%A8%80%E7%96%8F%E7%9C%81%E8%AE%A1%E7%AE%97%EF%BC%8C%E4%B8%8D%E7%9C%81%E4%BD%A0%E5%AE%B6%E8%B4%A7%E6%9E%B6"><span class="nav-text">稀疏省计算，不省你家货架</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%9C%8D%E5%8A%A1%E7%AB%AF%E5%92%8C%E7%AB%AF%E4%BE%A7%E4%B8%A4%E7%AC%94%E8%B4%A6"><span class="nav-text">服务端和端侧两笔账</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%BB%9F%E4%B8%80%E6%97%B6%E9%97%B4%E7%BA%BF%E8%BF%98%E7%94%A8%E6%8B%86%E5%89%8D%E5%90%8E%E5%8F%B0%E5%90%97"><span class="nav-text">统一时间线还用拆前后台吗</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%8A%E8%BD%A6%E5%89%8D%E5%85%88%E7%9C%8B%E6%B8%85%E8%BF%99%E4%B8%89%E6%9D%A1%E8%BE%B9%E7%95%8C"><span class="nav-text">上车前先看清这三条边界</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">781</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1212</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+<div class="sidebar-channels animated">
+  <div class="sidebar-channels__head">
+    <span class="sidebar-channels__title">文章频道</span>
+    <a class="sidebar-channels__all" href="/categories/">全部</a>
+  </div>
+  <nav class="sidebar-channels__list" aria-label="文章频道">
+    <a class="sidebar-channels__item" href="/">
+      <span class="sidebar-channels__name">综合最新</span>
+      <span class="sidebar-channels__count">781</span>
+    </a>
+        <a class="sidebar-channels__item" href="/categories/%E8%A7%82%E7%82%B9/">
+          <span class="sidebar-channels__name">观点</span>
+          <span class="sidebar-channels__count">171</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/AI/">
+          <span class="sidebar-channels__name">AI</span>
+          <span class="sidebar-channels__count">163</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E9%98%85%E8%AF%BB/">
+          <span class="sidebar-channels__name">阅读</span>
+          <span class="sidebar-channels__count">104</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/Android/">
+          <span class="sidebar-channels__name">Android</span>
+          <span class="sidebar-channels__count">77</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E5%B7%A5%E5%85%B7/">
+          <span class="sidebar-channels__name">工具</span>
+          <span class="sidebar-channels__count">58</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E7%BC%96%E7%A8%8B/">
+          <span class="sidebar-channels__name">编程</span>
+          <span class="sidebar-channels__count">41</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/AI%E6%8E%A2%E7%B4%A2/">
+          <span class="sidebar-channels__name">AI探索</span>
+          <span class="sidebar-channels__count">25</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E6%95%99%E7%A8%8B/">
+          <span class="sidebar-channels__name">教程</span>
+          <span class="sidebar-channels__count">24</span>
+        </a>
+  </nav>
+</div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2026/12/31/202612311031/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="激活3B也得塞下23G：MiniCPM-o 5.5部署账 | 飞飞的AI实验室">
+      <meta itemprop="description" content="面壁开源Apache 2.0的35B-A3B全双工模型MiniCPM-o 5.5，但Q4量化加模态配套磁盘约23GiB，vLLM-Omni双工示例需两张H100，端侧跑进iPad依赖LES 2.0。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          激活3B也得塞下23G：MiniCPM-o 5.5部署账
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2026-12-31 10:31:00 / 修改时间：02:32:37" itemprop="dateCreated datePublished" datetime="2026-12-31T10:31:00+00:00">2026-12-31</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.5k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">面壁开源Apache 2.0的35B-A3B全双工模型MiniCPM-o 5.5，但Q4量化加模态配套磁盘约23GiB，vLLM-Omni双工示例需两张H100，端侧跑进iPad依赖LES 2.0。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20261231-202612311031.webp" alt="激活3B也得塞下23G：MiniCPM-o 5.5部署账"></p>
+<p>Hello，我是飞飞。</p>
+<p>这两天刷到面壁开源 MiniCPM-o 5.5 的消息，你多半也被那句「35B 参数只激活 3B，M4 iPad 也能本地跑」勾了一下。听起来像是终于有人把边听边看边说的全双工大模型，塞进了消费级设备。</p>
+<p>先别急着拉权重。我顺着 OpenBMB 官方 GitHub、Hugging Face 模型卡和部署文档挨个翻了一遍，看到两个放在一起特别扎眼的数：Q4 量化全栈文件大约 23 GiB，而服务端跑实时全双工的官方示例硬件，写的是两张 H100 80 GB。</p>
+<p>先把话说清楚，我目前还没在本地部署或实测过 MiniCPM-o 5.5，这篇纯粹是把官方公开文档和权重体积摊开来做一次资料解读。如果你正打算把它接进自己的语音助手、桌面端或者平板项目里，这笔部署账最好在下载之前就算明白。</p>
+<h2 id="稀疏省计算，不省你家货架"><a href="#稀疏省计算，不省你家货架" class="headerlink" title="稀疏省计算，不省你家货架"></a>稀疏省计算，不省你家货架</h2><p>先翻两个行话。所谓 <strong>MoE</strong>，就是模型里养着一堆专家子网络，每来一个词只叫醒其中几个干活。所谓<strong>量化</strong>，就是把原本占地方的高精度数字压成更短的低精度格式，换更小的体积和内存开销。</p>
+<p>MiniCPM-o 5.5 用的是 35B-A3B 的 MoE 架构，总参数 35B，每次计算只激活约 3B。很多人看到 3B 这个数，下意识会觉得它跟一个 3B 小模型差不多轻巧。</p>
+<p>其实差得远。打个比方，这就像开一家小店：35B 参数是整排摆满货的货架，3B 激活只是你每次接客时从货架上挑三件拿上柜台。干活时手脚确实快，可你租店面的时候，照样得先把整排货架塞进屋里。</p>
+<p>我直接调 Hugging Face 接口核对了两个官方仓库的文件大小，把真实账单摊在下面：</p>
+<table>
+<thead>
+<tr>
+<th>文件版本 &#x2F; 组件</th>
+<th>实际体积</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>BF16 原版 safetensors</td>
+<td>66.95 GiB</td>
+<td>服务器原精度部署用</td>
+</tr>
+<tr>
+<td>GGUF Q4_K_M 主模型</td>
+<td>19.71 GiB</td>
+<td>本地量化主力档位</td>
+</tr>
+<tr>
+<td>GGUF Q8_0 主模型</td>
+<td>34.37 GiB</td>
+<td>更高精度量化</td>
+</tr>
+<tr>
+<td>GGUF mix_q3gud_im</td>
+<td>14.44 GiB</td>
+<td>更激进压缩档位</td>
+</tr>
+<tr>
+<td>vision F16 视觉模块</td>
+<td>1.03 GiB</td>
+<td>图像与视频流编码</td>
+</tr>
+<tr>
+<td>audio F16 听觉模块</td>
+<td>0.59 GiB</td>
+<td>语音流理解</td>
+</tr>
+<tr>
+<td>tts F16 + token2wav-gguf</td>
+<td>约 1.64 GiB</td>
+<td>语音生成与波形合成</td>
+</tr>
+</tbody></table>
+<p>看这张表就清楚了。哪怕你选的是 4 比特量化的 Q4_K_M，光是主模型就有 19.71 GiB，再加上视觉、听觉、语音合成和波形模块约 3.26 GiB，全套模型文件加起来接近 23 GiB。官方 <code>llama.cpp-omni</code> 部署文档干脆写明，算上构建产物，磁盘至少要预留 35 GB。</p>
+<p>所以「激活 3B」确实降低了单步算力消耗，但它没把模型变小。你想在本地跑完整个全双工链路，手里还是得先给这排 35B 级别的货架腾出地方。</p>
+<h2 id="服务端和端侧两笔账"><a href="#服务端和端侧两笔账" class="headerlink" title="服务端和端侧两笔账"></a>服务端和端侧两笔账</h2><p>再往下翻部署文档，你会发现服务端和本地设备走的根本是两条路。</p>
+<p>先看服务端。在 OpenBMB 官方的 <code>vllm.md</code> 文档里，表格把两种用法的示例硬件写得很直白：如果你只跑普通的 HTTP 多模态对话（传图、音频、视频），示例硬件是一张 H100 80 GB；如果你要开启基于 <code>vLLM-Omni</code> 的实时全双工对话与工具调用（走 <code>/v1/realtime?duplex=1</code> WebSocket 接口），示例硬件直接翻倍，变成两张 H100 80 GB。</p>
+<p>说到底，服务端往往还要兼顾吞吐、显存裕量和并发稳定性，官方按高配卡给示例很稳妥。但如果你本来指望拿一张消费级 24 GB 显卡直接照抄服务端脚本，跑满原生全双工加工具调用，大概率会先撞上显存墙。</p>
+<p>再看<strong>端侧</strong>（说人话就是模型直接跑在你自己的电脑或平板上）。官方在 <code>MiniCPM-V-CookBook</code> 里给了一套 <code>llama.cpp-omni</code> 方案，测试机是 M5 芯片、32 GB 统一内存的 Mac，建议内存至少 32 GB，而且明确叮嘱同时只能跑一个引擎实例。</p>
+<p>至于宣传里最吸睛的 M4 iPad 演示，官方模型卡其实把前提交代得很清楚：它靠的是一种叫 <strong>Lookahead Expert Scheduling 2.0（LES 2.0）</strong> 的调度优化，把跨层专家预取从解码阶段扩展到了预填充阶段，再叠加端侧量化，才把内存占用从 42.4 GiB 压到 7.58 GiB（下降 82%），把 P95 帧级决策延迟从 2.28 秒压到 0.88 秒。</p>
+<p>这套优化在工程上确实漂亮，不过它也顺手提醒了一件事：那个 7.58 GiB 的漂亮数字，是深度调优后的结果。你要真照着开源仓库自己拉代码跑，还得盯住一整排环境变量。文档里实测写明的就有两项关键开关：<code>OMNI_TTS_RETRY_FIRST=1</code> 把首声延迟从 2.1 秒压到 0.9 秒；<code>LLAMA_MOE_KEEP_DECODE=1</code> 把解码专家跨帧缓存命中率从 77% 拉到 93%。另外，Mac 上跑视觉模块必须走 GGUF 加 Metal，官方直接标注 CoreML&#x2F;ANE 在这条路径上反而更慢，甚至会编译失败；<code>prompt_cache.gguf</code> 也必须跟 5 步 DiT 配置严格对齐，错一步就起不来。</p>
+<h2 id="统一时间线还用拆前后台吗"><a href="#统一时间线还用拆前后台吗" class="headerlink" title="统一时间线还用拆前后台吗"></a>统一时间线还用拆前后台吗</h2><p>今年 11 月 29 日，我在博客里拆解过上海人工智能实验室开源的 Sage-Interaction，它基于上一代 9B 参数的 <strong>MiniCPM-o 4.5</strong> 构建。当时全双工（说人话就是打电话，听和说同时进行）最大的一个死穴是：模型一去调联网搜索或慢推理工具，对话流就被卡住；想保住嘴皮子不冷场，就得放弃慢思考。所以那套方案干脆拆成两半，前厅服务员用 9B 模型陪你实时聊，后厨主厨在后台异步干重活。</p>
+<p>回头再看 MiniCPM-o 5.5，最有意思的变化就在这里。它并没有简单二选一，而是上下叠了两层。</p>
+<p>内层叫 <strong>OmniAgent-Flow</strong>，靠时分复用的方式，把实时视频流、音频输入、语音输出、可变长思考和工具调用交错排进同一条时间线里。也就是说，在短工具跑着的时候，模型嘴上还能继续跟你聊、眼睛还能继续盯着画面，你临时插话改主意，它也能当场接住。</p>
+<p>可真到了干长程重活和电脑操控（CUA）的时候呢？它照样把活往外甩。官方配套开源的 <code>CPM-o Desktop</code> 加 <code>AgentBus</code>，定位就是让 MiniCPM-o 5.5 当低延迟的前台全双工入口，把耗时长的编码和桌面任务通过共享内存异步派发给后台模型，甚至直接联动 Codex 和 Claude Code。</p>
+<p>做过手机和平板客户端的人看到这个设计会很有共鸣。UI 主线程再怎么优化，也不可能把所有网络请求和重计算都死塞在里面。5.5 相当于把主线程的反应速度拉满了，让短交互不再卡顿，但遇到真正耗时的任务，依然守住了「异步派发、前台不阻塞」这条老规矩。</p>
+<p>除此之外，它还顺带给出了叫 <strong>DuFlex</strong> 的定制层。简单说，就是允许开发者用比较轻量的配置（多模态上下文流、行为提示词、工具声明），去定义模型看什么、什么时候主动开口、什么时候闷声干活、输出结果走语音还是结构化界面，省掉外面那层写死的状态机脚手架。</p>
+<h2 id="上车前先看清这三条边界"><a href="#上车前先看清这三条边界" class="headerlink" title="上车前先看清这三条边界"></a>上车前先看清这三条边界</h2><p>如果单看官方自己放出来的跑分，MiniCPM-o 5.5 的数据确实亮眼。按模型卡自报口径，它在 Omni-StreamingEval 上拿到 76.6（对比 Doubao-Seed-Realtime-1.0 的 61.5），在 FDB v1.5 上拿到 86.4（对比 GPT-Live-1 的 80.1），在 FDB v3 上拿到 60.0（对比 Gemini 4 Live 的 59.0）。再配合 12 月 29 日刚刚落地的 Apache 2.0 开源协议，放在百 B 参数以下的全模态开源模型里，它的关注度完全配得上。</p>
+<p>不过在真正动手接进项目之前，有三道边界我建议先放在桌面上。</p>
+<ul>
+<li><strong>厂商自报跑分当方向看</strong>：上面那几组对比分数目前都来自官方仓库自报，实际环境里加上回声、背景人声和网络抖动，打断准确率能保住几成，还得等第三方实测和真实场景压测。</li>
+<li><strong>DSpark 加速不覆盖双工</strong>：官方同时放出了可选的投机解码草稿模型 DSpark（说人话就是用一个小模型先猜几个词，大模型批量核对来提速），但模型卡写明了它只支持文本和视觉，<strong>不支持全双工模式</strong>。想靠它给实时语音再提一档速，这条路暂时走不通。</li>
+<li><strong>先分清你要哪一档</strong>：只想低成本体验「边看边聊边调工具」的效果，直接走官方 12 月 23 日放出的 API 或在线演示更省心，没必要上来就折腾 23 GiB 权重和环境变量；手里有 32 GB 以上内存的 Apple Silicon 设备，或者预算够上多卡服务器，且确实要求数据完全留在本地，再去啃 <code>llama.cpp-omni</code> 或 <code>vLLM-Omni</code> 的部署链路。</li>
+</ul>
+<p>回头再看标题里的那笔账，其实一点也不矛盾。3B 激活让这台机器在跑起来之后轻快了不少，但 35B 级别的权重货架和实时全双工的调度复杂度，一样都没凭空消失。开源把门槛从「你买不到、看不见」降到了「你拿得到代码和权重」，剩下的内存预算、环境调优和真实场景稳定性，依然得开发者自己一笔一笔算清楚。</p>
+<p>你现在折腾语音交互或者端侧 AI，最头疼的是响应延迟下不去，还是本地设备的内存根本塞不下？</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/AI/" rel="tag"># AI</a>
+              <a href="/tags/%E5%BC%80%E6%BA%90%E6%A8%A1%E5%9E%8B/" rel="tag"># 开源模型</a>
+              <a href="/tags/%E5%85%A8%E5%8F%8C%E5%B7%A5/" rel="tag"># 全双工</a>
+              <a href="/tags/MiniCPM/" rel="tag"># MiniCPM</a>
+              <a href="/tags/%E7%AB%AF%E4%BE%A7%E9%83%A8%E7%BD%B2/" rel="tag"># 端侧部署</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2026/12/31/202612311025/" rel="prev" title="SpaceX被曝用Claude训Grok，算力账却没断">
+                  <i class="fa fa-angle-left"></i> SpaceX被曝用Claude训Grok，算力账却没断
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.5m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">37:17</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block.post-card-index');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如分类胶囊），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  // 3. /projects/ 产品聚合页：分类筛选 + 短链一键复制
+  function initProductsHub() {
+    var hub = document.querySelector('.products-hub');
+    if (!hub) return;
+
+    function showCopyToast(msg) {
+      var old = document.querySelector('.live2d-theme-toast');
+      if (old) old.remove();
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+      setTimeout(function() {
+        if (toast && toast.parentNode) toast.remove();
+      }, 1800);
+    }
+
+    var filterBtns = hub.querySelectorAll('.products-hub-filter');
+    var cards = hub.querySelectorAll('.products-hub-card');
+    var sections = hub.querySelectorAll('.products-hub-section');
+
+    filterBtns.forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var target = btn.getAttribute('data-filter');
+        filterBtns.forEach(function(b) {
+          b.classList.toggle('is-active', b === btn);
+        });
+        cards.forEach(function(card) {
+          var cat = card.getAttribute('data-category');
+          var visible = target === 'all' || cat === target;
+          card.style.display = visible ? '' : 'none';
+        });
+        sections.forEach(function(sec) {
+          var visibleCards = Array.prototype.filter.call(
+            sec.querySelectorAll('.products-hub-card'),
+            function(c) { return c.style.display !== 'none'; }
+          );
+          sec.style.display = visibleCards.length > 0 ? '' : 'none';
+        });
+      });
+    });
+
+    hub.querySelectorAll('.products-hub-copy').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var url = btn.getAttribute('data-copy-url');
+        if (!url) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function() {
+            showCopyToast('已复制短链：' + url);
+          }).catch(function() {
+            showCopyToast(url);
+          });
+        } else {
+          showCopyToast(url);
+        }
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+    initProductsHub();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

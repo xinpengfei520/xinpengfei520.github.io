@@ -256,6 +256,51 @@
       </tags>
   </entry>
   <entry>
+    <title>一边英伟达一边昇腾，混训到底卡在哪三关</title>
+    <url>/2026/12/31/202612312228/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261231-202612312228.webp" alt="一边英伟达一边昇腾，混训到底卡在哪三关"></p>
+<p>Hello，我是飞飞。</p>
+<p>最近两天，你大概率也刷到了那条消息：日媒说中国 AI 企业正在向华为昇腾集结，DeepSeek 最新模型开始同时用英伟达和华为芯片做训练，中芯国际代工开工率干到了 97%。</p>
+<p>我手里没有华为昇腾集群，没法亲自搭环境跑验证。所以今天只做两件事：先把二手报道里揉在一起的数字拆干净，再把跨卡混训到底卡在哪三关讲清楚。</p>
+<h2 id="先把报道里的数字拆干净"><a href="#先把报道里的数字拆干净" class="headerlink" title="先把报道里的数字拆干净"></a>先把报道里的数字拆干净</h2><p>我顺着 12 月 29 日 IT之家援引《日经中文网》的报道往下翻，发现短短几百字里，其实混着三种完全不同口径的信息。</p>
+<p>先看各家官方确认过的动作。12 月 14 日，DeepSeek 发了 V4.1 Flash 改进版（DeepSeek-V4.1-Flash-1214），明确引入华为昇腾 950DT 和英伟达芯片一起参与训练。往前退两周，我在 12 月 2 日写过 DeepSeek 开源 DeepInfer，当时开源的还是昇腾平台上的生产推理代码。半个月不到，国产卡就从「扛推理」摸到了「碰训练」。</p>
+<p>同一阵营里不止它一家。月之暗面 12 月 22 日的 Kimi K3.2 Flash，还有 10 月的 Kimi K3.1 Pro，都在推理环节支持了华为昇腾等国产芯片。MiniMax 12 月初开源的 M4，也在昇腾 950DT 上跑出了单芯片每秒 1589 个 token 的解码吞吐。这些都能对上具体的发布日期。</p>
+<p>再看供应链和份额数字。华为轮值董事长徐直军 12 月 11 日透露，2026 年昇腾出货量已破 100 万颗，计划五年内增至 10 倍。至于「2027 年目标超 200 万颗」，报道标注的是路透社消息，属于外媒口径。市场份额引用的是 IDC 数据：2026 年上半年，华为在中国数据中心 AI 芯片的出货量份额是 28%，英伟达 34%。别忘了时间窗，那是上半年，而且只算中国市场。</p>
+<p>最容易让人看岔的，是「中芯国际 2026 年第三季度工厂开工率 97%」。不少人一扫标题，脑子里就自动翻译成「全厂 97% 都在给昇腾赶工」。其实晶圆厂的开工率算的是整厂产能，里面既有 AI 芯片，也有大批消费电子和工业芯片订单。它确实说明本土制造很忙，却没法直接折算成某一款芯片的产量。</p>
+<p>还有个最要紧的数没披露。DeepSeek 官宣了英伟达与昇腾 950DT 混训，但卡数配比多少、吞吐折损多少、通信开销占多少，官方一概没说。缺了这几个数，不管是喊「全面平替」，还是唱衰「效率腰斩」，都只能算瞎猜。</p>
+<h2 id="从推理跨到训练差在哪"><a href="#从推理跨到训练差在哪" class="headerlink" title="从推理跨到训练差在哪"></a>从推理跨到训练差在哪</h2><p>你可能会想，之前大家都在用昇腾做推理，现在多加个训练，不就是把芯片从客服岗调到研发岗吗？</p>
+<p>差得太远了。</p>
+<p>推理就像把考完试的学霸请来答题。题目进来，往前算一遍吐答案就行，卡和卡之间传的话少得多。中间哪怕某一步慢了几毫秒，用户最多觉得蹦字慢半拍，模型不会算崩。</p>
+<p>训练就凶险多了。模型算完还得把错误梯度往回传，成千上万张卡要步调一致地改参数。就像几千个划船手一起发力，每一桨都得同时下水、同时起桨。哪一排慢了半拍，或者角度歪了一点，整条船要么原地打转，要么直接扣进水里。</p>
+<p>这也是各家之前都先拿昇腾扛推理的原因：容错高，改造成本低。真把昇腾放进训练链路，下面这三道硬关绕不过去。</p>
+<h2 id="混训到底卡在哪三关"><a href="#混训到底卡在哪三关" class="headerlink" title="混训到底卡在哪三关"></a>混训到底卡在哪三关</h2><p>把英伟达 GPU 和华为昇腾 NPU 编进同一个训练任务，业内叫异构混训。难的从来不是「把两种卡塞进同一个机房通电」，而是三笔避不开的工程账。</p>
+<p>先说算力不均带来的木桶效应。英伟达靠 CUDA 和 Tensor Core，昇腾靠达芬奇架构和 CANN 软件栈，两者的指令集、矩阵单元和高带宽内存都不一样。调度层要是图省事把任务平均摊，快卡算完就得干等慢卡，集群利用率直接掉下来。想解这个结，得按每组卡的真实吞吐去动态切分负载。</p>
+<p>再看私有高速互联不通造成的通信退化。英伟达卡间靠 NVLink 和 NVSwitch 这类高速私有通道，昇腾靠 HCCS 等自家互联方案。跨厂商芯片没法直接走对方的通道握手，数据一旦跨架构传输，往往得退回标准以太网或 InfiniBand，甚至绕道主机内存转一手。原本能藏在计算背后的通信耗时，到了混训集群里会被放大，严重时通信等待能吃掉一半以上的训练时间。</p>
+<p>最头疼的是数值精度对齐。不同芯片对低精度浮点格式的支持细节不完全一样，比如 FP16、BF16，还有 FP8、微标度格式 MXFP，各自在硬件舍入和矩阵乘算子实现上会有极小的差异。单跑一步，差值可能小到小数点后好几位。可大模型训练要迭代成千上万步，误差会一步步滚雪球，轻则效果掉点，重则直接梯度爆炸、整炉报废。</p>
+<p>所以工程里很少有人一上来就把两种卡揉进一个高频通信环里硬跑。更稳妥的做法是拆开跑：高频同步留在同构子集群里消化，或者先用昇腾集群扛下大头计算，再切回英伟达集群做高精度微调和校准。既把国产卡盘活了，又躲开了最难受的跨卡通信泥潭。</p>
+<h2 id="为什么偏偏此时集结"><a href="#为什么偏偏此时集结" class="headerlink" title="为什么偏偏此时集结"></a>为什么偏偏此时集结</h2><p>既然这么折腾，为什么 DeepSeek、月之暗面、MiniMax 还是扎堆在 2026 年底向昇腾靠拢？</p>
+<p>答案挺现实：供应链约束。</p>
+<p>看 IDC 上半年那组份额，华为在中国数据中心 AI 芯片里已经占到 28%，紧贴英伟达的 34%。对既要训下一代大模型、又要扛线上海量流量的头部公司来说，把鸡蛋全放在一个篮子里太危险。海外新卡买不足，存量卡越用越紧，把昇腾拉进主力训练池，是从「备胎」转向「能顶上的主力」。</p>
+<p>背后还有个工具链效应。DeepSeek 12 月初开源 DeepInfer，帮同行把最难啃的底层算子和通信适配先踩出一遍坑。等几家头部模型都把这条路跑顺了，后来者迁移成本才能降下来。要是各家关起门各干各的，每换一个模型架构就重写一遍底层适配，谁也扛不住。</p>
+<h2 id="这事和你有什么关系"><a href="#这事和你有什么关系" class="headerlink" title="这事和你有什么关系"></a>这事和你有什么关系</h2><p>聊了一圈芯片和集群，落到你我日常写代码、调接口上，其实有三件具体的事会慢慢传过来。</p>
+<p>首先是 API 供货会不会更稳。以前热门国产模型一发新版本，排队、限流、报错家常便饭，根源就是训练和推理都在抢同一池子高端卡。等昇腾接进主力推理甚至部分训练，可用的算力池厚了，高峰期扛并发的能力更扎实，后面降价也更有底气。</p>
+<p>其次是你切换模型时能不能无感。你不需要关心某次请求背后是英伟达卡还是昇腾卡在算。可只要底层算子精度没完全对齐，不同节点出来的回复风格、工具调用成功率、长上下文延迟就可能飘移。哪天你发现同一条接口速度忽快忽慢，或者工具调用突然抽风，未必是提示词写崩了，也可能是上游正在切算力底座。</p>
+<p>最后是私有化工具链的门槛。以前团队买国产卡，最怕硬件到货了，软件配套跟不上。现在头部模型厂商亲自开源昇腾适配代码，甚至在自家评测里加入昇腾算子编写和集群排障题，往后受益的是整个国内开发者生态。</p>
+<p>话说回来，眼下还不用急着开香槟。混训卡数怎么配、真实吞吐折损多少、明年昇腾出货能不能真迈过 200 万颗，这些账单都还没摊开。</p>
+<p>你最近高频调 DeepSeek、Kimi 或 MiniMax 接口时，有没有碰过同一模型不同时段速度差很多、或者工具调用稳定性起伏的情况？评论区说说你踩到的具体现象。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>DeepSeek</tag>
+        <tag>华为昇腾</tag>
+        <tag>国产算力</tag>
+        <tag>异构训练</tag>
+        <tag>大模型工程</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>说真的，2026最后一天我卸了Hermes，心里反倒踏实了</title>
     <url>/2026/12/31/202612312048/</url>
     <content><![CDATA[<p>Hello，我是飞飞。</p>
@@ -10823,7 +10868,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#110;&#112;&#x65;&#110;&#x67;&#102;&#101;&#x69;&#x35;&#50;&#x31;&#x40;&#103;&#x6d;&#97;&#x69;&#x6c;&#x2e;&#x63;&#x6f;&#109;">&#120;&#105;&#110;&#112;&#x65;&#110;&#x67;&#102;&#101;&#x69;&#x35;&#50;&#x31;&#x40;&#103;&#x6d;&#97;&#x69;&#x6c;&#x2e;&#x63;&#x6f;&#109;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#110;&#112;&#x65;&#x6e;&#x67;&#102;&#x65;&#x69;&#53;&#50;&#49;&#x40;&#103;&#109;&#x61;&#105;&#108;&#x2e;&#99;&#111;&#109;">&#120;&#x69;&#110;&#112;&#x65;&#x6e;&#x67;&#102;&#x65;&#x69;&#53;&#50;&#49;&#x40;&#103;&#109;&#x61;&#105;&#108;&#x2e;&#99;&#111;&#109;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -51848,10 +51893,10 @@ feat(auth): 添加 JWT Token 认证功能
         <category>程序员</category>
       </categories>
       <tags>
-        <tag>程序员</tag>
-        <tag>个人提升</tag>
         <tag>编程</tag>
         <tag>经验分享</tag>
+        <tag>程序员</tag>
+        <tag>个人提升</tag>
       </tags>
   </entry>
   <entry>
@@ -51971,10 +52016,10 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>写作</tag>
-        <tag>个人总结</tag>
-        <tag>年终总结</tag>
         <tag>程序员</tag>
         <tag>个人提升</tag>
+        <tag>个人总结</tag>
+        <tag>年终总结</tag>
       </tags>
   </entry>
   <entry>
@@ -52726,7 +52771,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#116;&#64;&#x67;&#x69;&#116;&#x68;&#x75;&#x62;&#x2e;&#99;&#x6f;&#x6d;">&#103;&#x69;&#116;&#64;&#x67;&#x69;&#116;&#x68;&#x75;&#x62;&#x2e;&#99;&#x6f;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#x74;&#64;&#103;&#x69;&#116;&#x68;&#117;&#x62;&#x2e;&#99;&#x6f;&#109;">&#103;&#x69;&#x74;&#64;&#103;&#x69;&#116;&#x68;&#117;&#x62;&#x2e;&#99;&#x6f;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -52994,8 +53039,8 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>GitHub</tag>
-        <tag>View</tag>
         <tag>Loading</tag>
+        <tag>View</tag>
       </tags>
   </entry>
   <entry>
@@ -53858,8 +53903,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
-        <tag>GitHub</tag>
         <tag>Plugin</tag>
+        <tag>GitHub</tag>
         <tag>Android Studio</tag>
       </tags>
   </entry>
@@ -54238,27 +54283,6 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
-    <title>Expected resource of type id [ResourceType]</title>
-    <url>/2017/09/24/201709242414/</url>
-    <content><![CDATA[<p>今天刚升级完 Android Studio 到3.0.1版本，装完之后，遇到一堆问题，改了一大堆问题，终于改完了，就想打包apk试试，没想到打包时报了如下错误：</p>
-<p><code>Error Expected resource of type id [ResourceType]</code></p>
-<p>点击到报错的地方，原来是依赖的一个开源库一个<strong>if</strong>判断处报错了，如下图：</p>
-<p>但是点击进去之后看了一下也是返回的<strong>Int</strong>类型的值，我就郁闷了，为什么不能比较了？有哪位大神可以解释一下是为什么吗？</p>
-<p>解决办法：</p>
-<p>后来在网上搜了一下，只要在这个报错代码所在方法的头上加入如下代码即可：</p>
-<p><code>@SuppressWarnings(&quot;ResourceType&quot;)</code></p>
-<p>试了试，果然好使，但还是不知道为什么？</p>
-<p>大神求解释！！！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android Studio</tag>
-        <tag>Android</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 产生随机数</title>
     <url>/2017/09/24/201709242415/</url>
     <content><![CDATA[<p>##1.产生指定位数的随机数</p>
@@ -54386,6 +54410,27 @@ public static boolean isChinaPhoneLegal(String str)
         <tag>Android</tag>
         <tag>RGB</tag>
         <tag>ARGB</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Expected resource of type id [ResourceType]</title>
+    <url>/2017/09/24/201709242414/</url>
+    <content><![CDATA[<p>今天刚升级完 Android Studio 到3.0.1版本，装完之后，遇到一堆问题，改了一大堆问题，终于改完了，就想打包apk试试，没想到打包时报了如下错误：</p>
+<p><code>Error Expected resource of type id [ResourceType]</code></p>
+<p>点击到报错的地方，原来是依赖的一个开源库一个<strong>if</strong>判断处报错了，如下图：</p>
+<p>但是点击进去之后看了一下也是返回的<strong>Int</strong>类型的值，我就郁闷了，为什么不能比较了？有哪位大神可以解释一下是为什么吗？</p>
+<p>解决办法：</p>
+<p>后来在网上搜了一下，只要在这个报错代码所在方法的头上加入如下代码即可：</p>
+<p><code>@SuppressWarnings(&quot;ResourceType&quot;)</code></p>
+<p>试了试，果然好使，但还是不知道为什么？</p>
+<p>大神求解释！！！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android Studio</tag>
+        <tag>Android</tag>
       </tags>
   </entry>
   <entry>
@@ -54595,6 +54640,32 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
+    <title>Android 手把手撸一个 CustomProgressDialog</title>
+    <url>/2017/09/24/201709242425/</url>
+    <content><![CDATA[<h2 id="1-自定义LoadingView"><a href="#1-自定义LoadingView" class="headerlink" title="1.自定义LoadingView"></a>1.自定义LoadingView</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/8/28 :)</span><br><span class="line"> * Function:自定义加载中的Dialog</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class LoadingView extends ProgressDialog &#123;</span><br><span class="line"></span><br><span class="line">    public LoadingView(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public LoadingView(Context context, int theme) &#123;</span><br><span class="line">        super(context, theme);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected void onCreate(Bundle savedInstanceState) &#123;</span><br><span class="line">        super.onCreate(savedInstanceState);</span><br><span class="line">        init(getContext());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private void init(Context context) &#123;</span><br><span class="line">        setCancelable(true);</span><br><span class="line">        setCanceledOnTouchOutside(false);</span><br><span class="line">        setContentView(R.layout.loading_view);//loading的xml文件</span><br><span class="line">        WindowManager.LayoutParams params = getWindow().getAttributes();</span><br><span class="line">        params.width = WindowManager.LayoutParams.WRAP_CONTENT;</span><br><span class="line">        params.height = WindowManager.LayoutParams.WRAP_CONTENT;</span><br><span class="line">        getWindow().setAttributes(params);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public void show() &#123; // 显示Dialog</span><br><span class="line">        super.show();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public void dismiss() &#123; // 关闭Dialog</span><br><span class="line">        super.dismiss();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="2-LoadingView的布局文件"><a href="#2-LoadingView的布局文件" class="headerlink" title="2.LoadingView的布局文件"></a>2.LoadingView的布局文件</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;LinearLayout xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;</span><br><span class="line">    android:layout_width=&quot;200dp&quot;</span><br><span class="line">    android:layout_height=&quot;200dp&quot;</span><br><span class="line">    android:layout_centerInParent=&quot;true&quot;</span><br><span class="line">    android:layout_gravity=&quot;center_horizontal&quot;</span><br><span class="line">    android:background=&quot;@drawable/shape_dialog_bg&quot;</span><br><span class="line">    android:orientation=&quot;vertical&quot;&gt;</span><br><span class="line"></span><br><span class="line">    &lt;RelativeLayout</span><br><span class="line">        android:layout_width=&quot;match_parent&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_marginTop=&quot;20dp&quot;&gt;</span><br><span class="line"></span><br><span class="line">        &lt;ProgressBar</span><br><span class="line">            android:id=&quot;@+id/pb_load&quot;</span><br><span class="line">            android:layout_width=&quot;130dp&quot;</span><br><span class="line">            android:layout_height=&quot;130dp&quot;</span><br><span class="line">            android:layout_centerInParent=&quot;true&quot;</span><br><span class="line">            android:indeterminateDrawable=&quot;@drawable/progressbar&quot; /&gt;</span><br><span class="line">    &lt;/RelativeLayout&gt;</span><br><span class="line"></span><br><span class="line">    &lt;TextView</span><br><span class="line">        android:id=&quot;@+id/tv_load_dialog&quot;</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_gravity=&quot;center_horizontal&quot;</span><br><span class="line">        android:text=&quot;加载中...&quot;</span><br><span class="line">        android:textColor=&quot;#9a9b98&quot;</span><br><span class="line">        android:textSize=&quot;24sp&quot; /&gt;</span><br><span class="line">&lt;/LinearLayout&gt;</span><br></pre></td></tr></table></figure>
+
+<h2 id="3-dialog圆角的shape"><a href="#3-dialog圆角的shape" class="headerlink" title="3.dialog圆角的shape"></a>3.dialog圆角的shape</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;</span><br><span class="line">&lt;shape xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;&gt;</span><br><span class="line">    &lt;corners android:radius=&quot;16dp&quot; /&gt;</span><br><span class="line">    &lt;solid android:color=&quot;#88000000&quot; /&gt;</span><br><span class="line">&lt;/shape&gt;</span><br></pre></td></tr></table></figure>
+
+<h2 id="4-定义drawable旋转动画"><a href="#4-定义drawable旋转动画" class="headerlink" title="4.定义drawable旋转动画"></a>4.定义drawable旋转动画</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;animated-rotate xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;</span><br><span class="line">    android:fromDegrees=&quot;0&quot;</span><br><span class="line">    android:pivotX=&quot;50%&quot;</span><br><span class="line">    android:pivotY=&quot;50%&quot;</span><br><span class="line">    android:toDegrees=&quot;720&quot;&gt;</span><br><span class="line">    &lt;shape</span><br><span class="line">        android:innerRadiusRatio=&quot;3&quot;</span><br><span class="line">        android:shape=&quot;ring&quot;</span><br><span class="line">        android:thicknessRatio=&quot;15&quot;</span><br><span class="line">        android:useLevel=&quot;false&quot;&gt;</span><br><span class="line">        &lt;gradient</span><br><span class="line">            android:centerColor=&quot;#c6c6c6&quot;</span><br><span class="line">            android:centerY=&quot;0.50&quot;</span><br><span class="line">            android:endColor=&quot;#c6c6c6&quot;</span><br><span class="line">            android:startColor=&quot;#55c6c6c6&quot;</span><br><span class="line">            android:type=&quot;sweep&quot;</span><br><span class="line">            android:useLevel=&quot;false&quot; /&gt;</span><br><span class="line">    &lt;/shape&gt;</span><br><span class="line">&lt;/animated-rotate&gt;</span><br></pre></td></tr></table></figure>
+
+<h2 id="5-定义一个Style"><a href="#5-定义一个Style" class="headerlink" title="5.定义一个Style"></a>5.定义一个Style</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;style name=&quot;CustomDialog&quot; parent=&quot;Theme.AppCompat.Dialog&quot;&gt;</span><br><span class="line">       &lt;item name=&quot;android:backgroundDimEnabled&quot;&gt;false&lt;/item&gt;</span><br><span class="line">       &lt;item name=&quot;android:windowBackground&quot;&gt;@android:color/transparent&lt;/item&gt;</span><br><span class="line">   &lt;/style&gt;</span><br></pre></td></tr></table></figure>
+
+<h2 id="6-代码中使用"><a href="#6-代码中使用" class="headerlink" title="6.代码中使用"></a>6.代码中使用</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">if (loading == null) &#123;</span><br><span class="line">	loading = new LoadingView(this, R.style.CustomDialog);</span><br><span class="line">	loading.show(); // 显示</span><br><span class="line">      &#125;</span><br></pre></td></tr></table></figure>
+
+<p>取消显示：<code>loading.dismiss();</code></p>
+<p>ok~终于完了…</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>ProgressDialog</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 设置 gif 只播放一次</title>
     <url>/2017/09/24/201709242426/</url>
     <content><![CDATA[<h2 id="第一种写法："><a href="#第一种写法：" class="headerlink" title="第一种写法："></a>第一种写法：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext).load(R.drawable.open_door_fail)</span><br><span class="line">                .diskCacheStrategy(DiskCacheStrategy.SOURCE)</span><br><span class="line">                .listener(new RequestListener&lt;Integer, GlideDrawable&gt;() &#123;</span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onException(Exception e, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFirstResource) &#123;</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line"></span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onResourceReady(GlideDrawable resource, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFromMemoryCache, boolean isFirstResource) &#123;</span><br><span class="line">                        int duration = 0;</span><br><span class="line">                        // 计算动画时长</span><br><span class="line">                        GifDrawable drawable = (GifDrawable) resource;</span><br><span class="line">                        GifDecoder decoder = drawable.getDecoder();</span><br><span class="line">                        for (int i = 0; i &lt; drawable.getFrameCount(); i++) &#123;</span><br><span class="line">                            duration += decoder.getDelay(i);</span><br><span class="line">                        &#125;</span><br><span class="line">                        //发送延时消息，通知动画结束</span><br><span class="line">                        handler.sendEmptyMessageDelayed(ANIMDISMISS, duration);</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;)</span><br><span class="line">                .into(new GlideDrawableImageViewTarget(ivOpenDoor, 1));</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
@@ -54655,32 +54726,6 @@ Thanks all.
       </tags>
   </entry>
   <entry>
-    <title>Android 手把手撸一个 CustomProgressDialog</title>
-    <url>/2017/09/24/201709242425/</url>
-    <content><![CDATA[<h2 id="1-自定义LoadingView"><a href="#1-自定义LoadingView" class="headerlink" title="1.自定义LoadingView"></a>1.自定义LoadingView</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/8/28 :)</span><br><span class="line"> * Function:自定义加载中的Dialog</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class LoadingView extends ProgressDialog &#123;</span><br><span class="line"></span><br><span class="line">    public LoadingView(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public LoadingView(Context context, int theme) &#123;</span><br><span class="line">        super(context, theme);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected void onCreate(Bundle savedInstanceState) &#123;</span><br><span class="line">        super.onCreate(savedInstanceState);</span><br><span class="line">        init(getContext());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private void init(Context context) &#123;</span><br><span class="line">        setCancelable(true);</span><br><span class="line">        setCanceledOnTouchOutside(false);</span><br><span class="line">        setContentView(R.layout.loading_view);//loading的xml文件</span><br><span class="line">        WindowManager.LayoutParams params = getWindow().getAttributes();</span><br><span class="line">        params.width = WindowManager.LayoutParams.WRAP_CONTENT;</span><br><span class="line">        params.height = WindowManager.LayoutParams.WRAP_CONTENT;</span><br><span class="line">        getWindow().setAttributes(params);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public void show() &#123; // 显示Dialog</span><br><span class="line">        super.show();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public void dismiss() &#123; // 关闭Dialog</span><br><span class="line">        super.dismiss();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="2-LoadingView的布局文件"><a href="#2-LoadingView的布局文件" class="headerlink" title="2.LoadingView的布局文件"></a>2.LoadingView的布局文件</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;LinearLayout xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;</span><br><span class="line">    android:layout_width=&quot;200dp&quot;</span><br><span class="line">    android:layout_height=&quot;200dp&quot;</span><br><span class="line">    android:layout_centerInParent=&quot;true&quot;</span><br><span class="line">    android:layout_gravity=&quot;center_horizontal&quot;</span><br><span class="line">    android:background=&quot;@drawable/shape_dialog_bg&quot;</span><br><span class="line">    android:orientation=&quot;vertical&quot;&gt;</span><br><span class="line"></span><br><span class="line">    &lt;RelativeLayout</span><br><span class="line">        android:layout_width=&quot;match_parent&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_marginTop=&quot;20dp&quot;&gt;</span><br><span class="line"></span><br><span class="line">        &lt;ProgressBar</span><br><span class="line">            android:id=&quot;@+id/pb_load&quot;</span><br><span class="line">            android:layout_width=&quot;130dp&quot;</span><br><span class="line">            android:layout_height=&quot;130dp&quot;</span><br><span class="line">            android:layout_centerInParent=&quot;true&quot;</span><br><span class="line">            android:indeterminateDrawable=&quot;@drawable/progressbar&quot; /&gt;</span><br><span class="line">    &lt;/RelativeLayout&gt;</span><br><span class="line"></span><br><span class="line">    &lt;TextView</span><br><span class="line">        android:id=&quot;@+id/tv_load_dialog&quot;</span><br><span class="line">        android:layout_width=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_height=&quot;wrap_content&quot;</span><br><span class="line">        android:layout_gravity=&quot;center_horizontal&quot;</span><br><span class="line">        android:text=&quot;加载中...&quot;</span><br><span class="line">        android:textColor=&quot;#9a9b98&quot;</span><br><span class="line">        android:textSize=&quot;24sp&quot; /&gt;</span><br><span class="line">&lt;/LinearLayout&gt;</span><br></pre></td></tr></table></figure>
-
-<h2 id="3-dialog圆角的shape"><a href="#3-dialog圆角的shape" class="headerlink" title="3.dialog圆角的shape"></a>3.dialog圆角的shape</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;?xml version=&quot;1.0&quot; encoding=&quot;utf-8&quot;?&gt;</span><br><span class="line">&lt;shape xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;&gt;</span><br><span class="line">    &lt;corners android:radius=&quot;16dp&quot; /&gt;</span><br><span class="line">    &lt;solid android:color=&quot;#88000000&quot; /&gt;</span><br><span class="line">&lt;/shape&gt;</span><br></pre></td></tr></table></figure>
-
-<h2 id="4-定义drawable旋转动画"><a href="#4-定义drawable旋转动画" class="headerlink" title="4.定义drawable旋转动画"></a>4.定义drawable旋转动画</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;animated-rotate xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;</span><br><span class="line">    android:fromDegrees=&quot;0&quot;</span><br><span class="line">    android:pivotX=&quot;50%&quot;</span><br><span class="line">    android:pivotY=&quot;50%&quot;</span><br><span class="line">    android:toDegrees=&quot;720&quot;&gt;</span><br><span class="line">    &lt;shape</span><br><span class="line">        android:innerRadiusRatio=&quot;3&quot;</span><br><span class="line">        android:shape=&quot;ring&quot;</span><br><span class="line">        android:thicknessRatio=&quot;15&quot;</span><br><span class="line">        android:useLevel=&quot;false&quot;&gt;</span><br><span class="line">        &lt;gradient</span><br><span class="line">            android:centerColor=&quot;#c6c6c6&quot;</span><br><span class="line">            android:centerY=&quot;0.50&quot;</span><br><span class="line">            android:endColor=&quot;#c6c6c6&quot;</span><br><span class="line">            android:startColor=&quot;#55c6c6c6&quot;</span><br><span class="line">            android:type=&quot;sweep&quot;</span><br><span class="line">            android:useLevel=&quot;false&quot; /&gt;</span><br><span class="line">    &lt;/shape&gt;</span><br><span class="line">&lt;/animated-rotate&gt;</span><br></pre></td></tr></table></figure>
-
-<h2 id="5-定义一个Style"><a href="#5-定义一个Style" class="headerlink" title="5.定义一个Style"></a>5.定义一个Style</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;style name=&quot;CustomDialog&quot; parent=&quot;Theme.AppCompat.Dialog&quot;&gt;</span><br><span class="line">       &lt;item name=&quot;android:backgroundDimEnabled&quot;&gt;false&lt;/item&gt;</span><br><span class="line">       &lt;item name=&quot;android:windowBackground&quot;&gt;@android:color/transparent&lt;/item&gt;</span><br><span class="line">   &lt;/style&gt;</span><br></pre></td></tr></table></figure>
-
-<h2 id="6-代码中使用"><a href="#6-代码中使用" class="headerlink" title="6.代码中使用"></a>6.代码中使用</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">if (loading == null) &#123;</span><br><span class="line">	loading = new LoadingView(this, R.style.CustomDialog);</span><br><span class="line">	loading.show(); // 显示</span><br><span class="line">      &#125;</span><br></pre></td></tr></table></figure>
-
-<p>取消显示：<code>loading.dismiss();</code></p>
-<p>ok~终于完了…</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>ProgressDialog</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>《Android源码设计模式》学习笔记之 ImageLoader</title>
     <url>/2017/09/24/201709242428/</url>
     <content><![CDATA[<blockquote>
@@ -54727,6 +54772,111 @@ Thanks all.
       <tags>
         <tag>GitHub</tag>
         <tag>ImageLoader</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 追加换行写入内容到 txt 文件中</title>
+    <url>/2017/09/24/201709242430/</url>
+    <content><![CDATA[<p>实现思路为：使用 Context.MODE_APPEND 属性将每次内容的写入到上次内容的尾部，然后在每次写入内容完成之后写入一个回车换行符**fos.write(“\r\n”.getBytes());**即可。</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/31 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class FileHelper &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line"></span><br><span class="line">    public FileHelper(Context mContext) &#123;</span><br><span class="line">        this.mContext = mContext;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件保存的方法，写入到文件中，所以是输出流</span><br><span class="line">     */</span><br><span class="line">    public void save(String adNum, String time) &#123;</span><br><span class="line">        String content = &quot;广告位编号：&quot; + adNum + &quot;，播放时长：&quot; + time;</span><br><span class="line">        FileOutputStream fos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            // Context.MODE_PRIVATE私有权限，Context.MODE_APPEND追加写入到已有内容的后面</span><br><span class="line">            fos = mContext.openFileOutput(getFileName(), Context.MODE_APPEND);</span><br><span class="line">            fos.write(content.getBytes());</span><br><span class="line">            fos.write(&quot;\r\n&quot;.getBytes());//写入换行</span><br><span class="line">        &#125; catch (IOException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (fos != null) &#123;</span><br><span class="line">                try &#123;</span><br><span class="line">                    fos.close();</span><br><span class="line">                &#125; catch (IOException e) &#123;</span><br><span class="line">                    e.printStackTrace();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件读取的方法</span><br><span class="line">     */</span><br><span class="line">    public String read(String filename) throws IOException &#123;</span><br><span class="line">        FileInputStream fis = mContext.openFileInput(filename);</span><br><span class="line">        byte[] buff = new byte[1024];</span><br><span class="line">        StringBuilder sb = new StringBuilder(&quot;&quot;);</span><br><span class="line">        int len = 0;</span><br><span class="line">        while ((len = fis.read(buff)) &gt; 0) &#123;</span><br><span class="line">            sb.append(new String(buff, 0, len));</span><br><span class="line">        &#125;</span><br><span class="line">        fis.close();</span><br><span class="line">        return sb.toString();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * get file name such as 20171031.txt</span><br><span class="line">     *</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private String getFileName() &#123;</span><br><span class="line">        return TimeUtil.getCurrentDay() + &quot;.txt&quot;;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>转载请注明出处，谢谢！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>txt</tag>
+        <tag>文件读写</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>CentOS7.x 搭建 GitLab 教程</title>
+    <url>/2017/09/24/201709242431/</url>
+    <content><![CDATA[<p>今天闲来无事，想起之前买了一个阿里云 ECS，一直闲置着没用，一时兴起就想搭个自己的 GitLab 玩玩，GitLab 官网也提供了安装教程，很简单，照着步骤一步步基本没什么问题，可能安装的过程中有一些坑需要自己去解决。</p>
+<h2 id="1-安装-GitLab"><a href="#1-安装-GitLab" class="headerlink" title="1.安装 GitLab"></a>1.安装 GitLab</h2><p>打开 GitLab 官网 <a href="https://www.gitlab.com.cn/installation/#centos-7">https://www.gitlab.com.cn/installation/#centos-7</a></p>
+<p>根据自己的系统选择，我们选择 CentOS7</p>
+<p><img src="https://img-blog.csdn.net/20180519142033865?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图1"></p>
+<p>首先，安装并配置必要的依赖关系，确保打开防火墙的 SSH 和 HTTP 的访问，如果没有，需要您输入下面命令打开</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">sudo yum install -y curl policycoreutils-python openssh-server</span><br><span class="line">sudo systemctl enable sshd</span><br><span class="line">sudo systemctl start sshd</span><br><span class="line">sudo firewall-cmd --permanent --add-service=http</span><br><span class="line">sudo systemctl reload firewalld</span><br></pre></td></tr></table></figure>
+
+<p>接下来安装 Postfix 发送邮件通知服务，或者如果您想使用其他方式（SMTP）来发送电子邮件，请跳过此步骤，并在安装了 GitLab 之后配置一个外部SMTP服务器。</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">sudo yum install postfix</span><br><span class="line">sudo systemctl enable postfix</span><br><span class="line">sudo systemctl start postfix</span><br></pre></td></tr></table></figure>
+
+<p>添加 GitLab 包仓库并安装包</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">curl https://packages.gitlab.com/install/repositories/gitlab/gitlab-ee/script.rpm.sh | sudo bash</span><br></pre></td></tr></table></figure>
+
+<p>接下来，安装 GitLab 包，将 “<a href="http://gitlab.example.com”/">http://gitlab.example.com”</a> 更改为您想要访问 GitLab 的URL，安装将自动配置并在使用该 URL 来访问 GitLab，HTTPS 需要安装完成后来配置。</p>
+<p>温馨提示：此处如果设置为域名访问，如果域名没有备案就会出现无法访问，如果不想备案网站域名，那么此处直接配置为服务器的公网 IP 即可。</p>
+<p>因为我配置的是域名，因为我的域名没有备案，所以我访问的时候提示我备案域名，如下图：</p>
+<p><img src="https://img-blog.csdn.net/20180519142400510?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图2"></p>
+<p>配置完成后就开始下载并安装，过程大概会持续一个小时左右，视服务器具体带宽而定。</p>
+<p>如果 GitLab 已经安装完成，并且你已经配置了域名想要修改配置变成 ip，按如下步骤执行命令：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vim  /etc/gitlab/gitlab.rb</span><br></pre></td></tr></table></figure>
+
+<p>找到 external_url 设置为你的 IP + 端口即可，注意这里设置的端口不能被占用，默认是 8080 端口，如果 8080 已经使用，请自定义其它端口，并在防火墙设置开放相对应的端口。</p>
+<p>然后重置并启动 GitLab 执行：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl reconfigure</span><br><span class="line">gitlab-ctl restart</span><br></pre></td></tr></table></figure>
+
+<p>然后执行：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl status</span><br></pre></td></tr></table></figure>
+
+<p>查看 GitLab 运行状态是否正常</p>
+<p>访问 GitLab 页面：</p>
+<p>输入你配置的ip或者域名来访问 GitLab，如果没有什么异常，会出现如下页面</p>
+<p><img src="https://img-blog.csdn.net/20180519142153848?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图3"></p>
+<p>第一次访问会提示修改密码，你需要按提示修改即可，默认账户名是 <code>root</code></p>
+<p>至此，GitLab 的安装就算完啦。</p>
+<h2 id="2-配置-postfix-邮件服务"><a href="#2-配置-postfix-邮件服务" class="headerlink" title="2.配置 postfix 邮件服务"></a>2.配置 postfix 邮件服务</h2><p>发邮件系统我们用 Postfix，SMTP 系统默认是开启的，我们先设置关闭 SMTP，开启 Postfix</p>
+<p>关闭 SMTP：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vim /etc/gitlab/gitlab.rb</span><br></pre></td></tr></table></figure>
+
+<p>找到 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">#gitlab_rails[&#x27;smtp_enable&#x27;] = true</span><br></pre></td></tr></table></figure>
+
+<p>改为 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab_rails[&#x27;smtp_enable&#x27;] = false</span><br></pre></td></tr></table></figure>
+
+<p>修改后执行</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl reconfigure</span><br></pre></td></tr></table></figure>
+
+<p>另一种是关闭 Postfix，设置开启 SMTP，相关教程请参考官网</p>
+<p><a href="https://doc.gitlab.cc/omnibus/settings/smtp.html">https://doc.gitlab.cc/omnibus/settings/smtp.html</a></p>
+<p>此处以配置 163 邮箱为例：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab_rails[‘smtp_enable’] = true </span><br><span class="line">gitlab_rails[‘smtp_address’] = “smtp.163.com” </span><br><span class="line">gitlab_rails[‘smtp_port’] = 25 </span><br><span class="line">gitlab_rails[‘smtp_user_name’] = “xxx@163.com” </span><br><span class="line">gitlab_rails[‘smtp_password’] = “xxx” </span><br><span class="line">gitlab_rails[‘smtp_domain’] = “163.com” </span><br><span class="line">gitlab_rails[‘smtp_authentication’] = :login </span><br><span class="line">gitlab_rails[‘smtp_enable_starttls_auto’] = true</span><br><span class="line">gitlab_rails[‘gitlab_email_from’] = “xxx@163.com” </span><br><span class="line">user[“git_user_email”] = “xxx@163.com”</span><br></pre></td></tr></table></figure>
+
+<p>登录到 GitLab 并添加一个 GitLab 账户，并添加设置用户的邮箱地址，测试是否可以收到邮件通知，如果创建完成，设置的邮箱收到邮件说明邮件服务没有问题，注意如果没有收到邮件，有时候邮箱会拦截邮件，你在垃圾邮件中看看是否邮件被拦截，如果被拦截，你可以将此邮件添加到白名单中。</p>
+<h2 id="3-其他异常情况处理"><a href="#3-其他异常情况处理" class="headerlink" title="3.其他异常情况处理"></a>3.其他异常情况处理</h2><p>另外，如果 访问 GitLab 时的速度非常慢，或者报 502 错误，如下图</p>
+<p><img src="https://img-blog.csdn.net/20180519142248145?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图4"></p>
+<p>可能是你的服务器配置太低，GitLab 官方建议装 GitLab 的服务器的配置最低要求为：CPU 2核心 + 4GB可用内存(RAM + Swap)。 如果服务器配置过低，可能导致您访问 GitLab的速度过慢，甚至会出现无响应等状况。</p>
+<p>提示 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">FirewallD is not running</span><br></pre></td></tr></table></figure>
+
+<p>说明防火墙未开启！</p>
+<p>执行 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">systemctl status firewalld</span><br></pre></td></tr></table></figure>
+
+<p>如果出现 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Active: inactive (dead)</span><br></pre></td></tr></table></figure>
+
+<p>表示防火墙未开启。</p>
+<p>开启防火墙：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">systemctl start firewalld</span><br></pre></td></tr></table></figure>
+
+<p>再次查看防火墙状态，如果出现 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Active: active (running)</span><br></pre></td></tr></table></figure>
+
+<p>表示防火墙开启成功。</p>
+<p>至此，GitLab的安装、配置就完了。</p>
+<p><img src="https://img-blog.csdn.net/20180519142917953?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="长按关注"></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>CentOS</tag>
+        <tag>GitLab</tag>
       </tags>
   </entry>
   <entry>
@@ -55012,111 +55162,6 @@ Thanks all.
         <tag>Android</tag>
         <tag>多语言</tag>
         <tag>SharedPreference</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 追加换行写入内容到 txt 文件中</title>
-    <url>/2017/09/24/201709242430/</url>
-    <content><![CDATA[<p>实现思路为：使用 Context.MODE_APPEND 属性将每次内容的写入到上次内容的尾部，然后在每次写入内容完成之后写入一个回车换行符**fos.write(“\r\n”.getBytes());**即可。</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/31 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class FileHelper &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line"></span><br><span class="line">    public FileHelper(Context mContext) &#123;</span><br><span class="line">        this.mContext = mContext;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件保存的方法，写入到文件中，所以是输出流</span><br><span class="line">     */</span><br><span class="line">    public void save(String adNum, String time) &#123;</span><br><span class="line">        String content = &quot;广告位编号：&quot; + adNum + &quot;，播放时长：&quot; + time;</span><br><span class="line">        FileOutputStream fos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            // Context.MODE_PRIVATE私有权限，Context.MODE_APPEND追加写入到已有内容的后面</span><br><span class="line">            fos = mContext.openFileOutput(getFileName(), Context.MODE_APPEND);</span><br><span class="line">            fos.write(content.getBytes());</span><br><span class="line">            fos.write(&quot;\r\n&quot;.getBytes());//写入换行</span><br><span class="line">        &#125; catch (IOException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (fos != null) &#123;</span><br><span class="line">                try &#123;</span><br><span class="line">                    fos.close();</span><br><span class="line">                &#125; catch (IOException e) &#123;</span><br><span class="line">                    e.printStackTrace();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件读取的方法</span><br><span class="line">     */</span><br><span class="line">    public String read(String filename) throws IOException &#123;</span><br><span class="line">        FileInputStream fis = mContext.openFileInput(filename);</span><br><span class="line">        byte[] buff = new byte[1024];</span><br><span class="line">        StringBuilder sb = new StringBuilder(&quot;&quot;);</span><br><span class="line">        int len = 0;</span><br><span class="line">        while ((len = fis.read(buff)) &gt; 0) &#123;</span><br><span class="line">            sb.append(new String(buff, 0, len));</span><br><span class="line">        &#125;</span><br><span class="line">        fis.close();</span><br><span class="line">        return sb.toString();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * get file name such as 20171031.txt</span><br><span class="line">     *</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private String getFileName() &#123;</span><br><span class="line">        return TimeUtil.getCurrentDay() + &quot;.txt&quot;;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>转载请注明出处，谢谢！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>txt</tag>
-        <tag>文件读写</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>CentOS7.x 搭建 GitLab 教程</title>
-    <url>/2017/09/24/201709242431/</url>
-    <content><![CDATA[<p>今天闲来无事，想起之前买了一个阿里云 ECS，一直闲置着没用，一时兴起就想搭个自己的 GitLab 玩玩，GitLab 官网也提供了安装教程，很简单，照着步骤一步步基本没什么问题，可能安装的过程中有一些坑需要自己去解决。</p>
-<h2 id="1-安装-GitLab"><a href="#1-安装-GitLab" class="headerlink" title="1.安装 GitLab"></a>1.安装 GitLab</h2><p>打开 GitLab 官网 <a href="https://www.gitlab.com.cn/installation/#centos-7">https://www.gitlab.com.cn/installation/#centos-7</a></p>
-<p>根据自己的系统选择，我们选择 CentOS7</p>
-<p><img src="https://img-blog.csdn.net/20180519142033865?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图1"></p>
-<p>首先，安装并配置必要的依赖关系，确保打开防火墙的 SSH 和 HTTP 的访问，如果没有，需要您输入下面命令打开</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">sudo yum install -y curl policycoreutils-python openssh-server</span><br><span class="line">sudo systemctl enable sshd</span><br><span class="line">sudo systemctl start sshd</span><br><span class="line">sudo firewall-cmd --permanent --add-service=http</span><br><span class="line">sudo systemctl reload firewalld</span><br></pre></td></tr></table></figure>
-
-<p>接下来安装 Postfix 发送邮件通知服务，或者如果您想使用其他方式（SMTP）来发送电子邮件，请跳过此步骤，并在安装了 GitLab 之后配置一个外部SMTP服务器。</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">sudo yum install postfix</span><br><span class="line">sudo systemctl enable postfix</span><br><span class="line">sudo systemctl start postfix</span><br></pre></td></tr></table></figure>
-
-<p>添加 GitLab 包仓库并安装包</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">curl https://packages.gitlab.com/install/repositories/gitlab/gitlab-ee/script.rpm.sh | sudo bash</span><br></pre></td></tr></table></figure>
-
-<p>接下来，安装 GitLab 包，将 “<a href="http://gitlab.example.com”/">http://gitlab.example.com”</a> 更改为您想要访问 GitLab 的URL，安装将自动配置并在使用该 URL 来访问 GitLab，HTTPS 需要安装完成后来配置。</p>
-<p>温馨提示：此处如果设置为域名访问，如果域名没有备案就会出现无法访问，如果不想备案网站域名，那么此处直接配置为服务器的公网 IP 即可。</p>
-<p>因为我配置的是域名，因为我的域名没有备案，所以我访问的时候提示我备案域名，如下图：</p>
-<p><img src="https://img-blog.csdn.net/20180519142400510?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图2"></p>
-<p>配置完成后就开始下载并安装，过程大概会持续一个小时左右，视服务器具体带宽而定。</p>
-<p>如果 GitLab 已经安装完成，并且你已经配置了域名想要修改配置变成 ip，按如下步骤执行命令：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vim  /etc/gitlab/gitlab.rb</span><br></pre></td></tr></table></figure>
-
-<p>找到 external_url 设置为你的 IP + 端口即可，注意这里设置的端口不能被占用，默认是 8080 端口，如果 8080 已经使用，请自定义其它端口，并在防火墙设置开放相对应的端口。</p>
-<p>然后重置并启动 GitLab 执行：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl reconfigure</span><br><span class="line">gitlab-ctl restart</span><br></pre></td></tr></table></figure>
-
-<p>然后执行：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl status</span><br></pre></td></tr></table></figure>
-
-<p>查看 GitLab 运行状态是否正常</p>
-<p>访问 GitLab 页面：</p>
-<p>输入你配置的ip或者域名来访问 GitLab，如果没有什么异常，会出现如下页面</p>
-<p><img src="https://img-blog.csdn.net/20180519142153848?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图3"></p>
-<p>第一次访问会提示修改密码，你需要按提示修改即可，默认账户名是 <code>root</code></p>
-<p>至此，GitLab 的安装就算完啦。</p>
-<h2 id="2-配置-postfix-邮件服务"><a href="#2-配置-postfix-邮件服务" class="headerlink" title="2.配置 postfix 邮件服务"></a>2.配置 postfix 邮件服务</h2><p>发邮件系统我们用 Postfix，SMTP 系统默认是开启的，我们先设置关闭 SMTP，开启 Postfix</p>
-<p>关闭 SMTP：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vim /etc/gitlab/gitlab.rb</span><br></pre></td></tr></table></figure>
-
-<p>找到 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">#gitlab_rails[&#x27;smtp_enable&#x27;] = true</span><br></pre></td></tr></table></figure>
-
-<p>改为 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab_rails[&#x27;smtp_enable&#x27;] = false</span><br></pre></td></tr></table></figure>
-
-<p>修改后执行</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl reconfigure</span><br></pre></td></tr></table></figure>
-
-<p>另一种是关闭 Postfix，设置开启 SMTP，相关教程请参考官网</p>
-<p><a href="https://doc.gitlab.cc/omnibus/settings/smtp.html">https://doc.gitlab.cc/omnibus/settings/smtp.html</a></p>
-<p>此处以配置 163 邮箱为例：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab_rails[‘smtp_enable’] = true </span><br><span class="line">gitlab_rails[‘smtp_address’] = “smtp.163.com” </span><br><span class="line">gitlab_rails[‘smtp_port’] = 25 </span><br><span class="line">gitlab_rails[‘smtp_user_name’] = “xxx@163.com” </span><br><span class="line">gitlab_rails[‘smtp_password’] = “xxx” </span><br><span class="line">gitlab_rails[‘smtp_domain’] = “163.com” </span><br><span class="line">gitlab_rails[‘smtp_authentication’] = :login </span><br><span class="line">gitlab_rails[‘smtp_enable_starttls_auto’] = true</span><br><span class="line">gitlab_rails[‘gitlab_email_from’] = “xxx@163.com” </span><br><span class="line">user[“git_user_email”] = “xxx@163.com”</span><br></pre></td></tr></table></figure>
-
-<p>登录到 GitLab 并添加一个 GitLab 账户，并添加设置用户的邮箱地址，测试是否可以收到邮件通知，如果创建完成，设置的邮箱收到邮件说明邮件服务没有问题，注意如果没有收到邮件，有时候邮箱会拦截邮件，你在垃圾邮件中看看是否邮件被拦截，如果被拦截，你可以将此邮件添加到白名单中。</p>
-<h2 id="3-其他异常情况处理"><a href="#3-其他异常情况处理" class="headerlink" title="3.其他异常情况处理"></a>3.其他异常情况处理</h2><p>另外，如果 访问 GitLab 时的速度非常慢，或者报 502 错误，如下图</p>
-<p><img src="https://img-blog.csdn.net/20180519142248145?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图4"></p>
-<p>可能是你的服务器配置太低，GitLab 官方建议装 GitLab 的服务器的配置最低要求为：CPU 2核心 + 4GB可用内存(RAM + Swap)。 如果服务器配置过低，可能导致您访问 GitLab的速度过慢，甚至会出现无响应等状况。</p>
-<p>提示 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">FirewallD is not running</span><br></pre></td></tr></table></figure>
-
-<p>说明防火墙未开启！</p>
-<p>执行 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">systemctl status firewalld</span><br></pre></td></tr></table></figure>
-
-<p>如果出现 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Active: inactive (dead)</span><br></pre></td></tr></table></figure>
-
-<p>表示防火墙未开启。</p>
-<p>开启防火墙：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">systemctl start firewalld</span><br></pre></td></tr></table></figure>
-
-<p>再次查看防火墙状态，如果出现 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Active: active (running)</span><br></pre></td></tr></table></figure>
-
-<p>表示防火墙开启成功。</p>
-<p>至此，GitLab的安装、配置就完了。</p>
-<p><img src="https://img-blog.csdn.net/20180519142917953?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="长按关注"></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>CentOS</tag>
-        <tag>GitLab</tag>
       </tags>
   </entry>
   <entry>
@@ -56362,8 +56407,8 @@ Thanks all.
       </categories>
       <tags>
         <tag>MySQL</tag>
-        <tag>CentOS</tag>
         <tag>数据库</tag>
+        <tag>CentOS</tag>
       </tags>
   </entry>
   <entry>

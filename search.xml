@@ -256,6 +256,85 @@
       </tags>
   </entry>
   <entry>
+    <title>Qwen-Audio-4三款语音模型，怎么选才不买重</title>
+    <url>/2026/12/31/202612311405/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261231-202612311405.webp" alt="Qwen-Audio-4三款语音模型，怎么选才不买重"></p>
+<p>Hello，我是飞飞。</p>
+<p>昨天通义实验室放出了新一代语音模型 Qwen-Audio-4，一次端出 Live、TTS、ASR 三款，全线挂在阿里云百炼上提供 API 调用。你如果正打算给应用加语音功能，直觉多半是：都是千问出的，我直接接最全的 Live 不就省事了？</p>
+<p>先踩一脚刹车。上午刚聊完面壁开源的 MiniCPM-o 5.5，那条路是自己扛显卡跑本地全双工。Qwen-Audio-4 走的是另一条路：不放权重、只卖闭源托管 API，还把听、说、实时对话拆成了三张不同的价目表。拿 Live 去干转写或配音的活，账单会教你怎么省钱。</p>
+<p>先把口径交代清楚。我还没亲手调通这组 API 做延迟和音质实测，原发布公众号点开碰到了微信验证，这篇是基于阿里云百炼文档摘要、Artificial Analysis 评测榜单以及多家媒体公开报道做的资料解读。下面价格都按公开参考口径算，实际扣费以控制台实时报价为准。</p>
+<h2 id="拆开卖的三张价目表"><a href="#拆开卖的三张价目表" class="headerlink" title="拆开卖的三张价目表"></a>拆开卖的三张价目表</h2><p>很多人看模型发布，习惯比功能清单谁更全。真接进项目里，选型得先看计费单位。</p>
+<p>先翻两个词。<strong>全双工</strong>，听和说同时进行，你可以随时插话打断，不用像对讲机那样等对方松手。<strong>SDR 分角色转写</strong>，就是多人讲话甚至抢话时，模型能标清每一句是谁说的。</p>
+<p>Qwen-Audio-4 拆成三款，本质上把三种成本结构切开了卖：</p>
+<table>
+<thead>
+<tr>
+<th>模型名称</th>
+<th>干什么活</th>
+<th>公开核心指标</th>
+<th>计费单位与参考价</th>
+<th>容易漏算的账</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Qwen-Audio-4-Live</td>
+<td>实时语音对话</td>
+<td>原生全双工、双向打断、前台语音与后台推理分离</td>
+<td>按会话秒数，低至 0.18 元&#x2F;分钟</td>
+<td>静音空闲照常扣费；后台大模型 Token 另算</td>
+</tr>
+<tr>
+<td>Qwen-Audio-4-TTS</td>
+<td>语音合成与复刻</td>
+<td>138 种语言、24 种方言，Artificial Analysis 双榜冠军</td>
+<td>按输入字符，北京 1.4 元&#x2F;万字符</td>
+<td>一个汉字算 2 字符；输出音频不计费</td>
+</tr>
+<tr>
+<td>Qwen-Audio-4-ASR（含 Streaming）</td>
+<td>离线与流式识别</td>
+<td>153 种语言、多人分角色、屏幕上下文增强</td>
+<td>按输入音频秒数，约 0.000028 美元&#x2F;秒（北京）</td>
+<td>开头和句间静音都算时长；输出文本不计费</td>
+</tr>
+</tbody></table>
+<p>这张表一摊开，边界就很明朗。Live 卖实时交互管道，TTS 卖高拟真播音嘴，ASR 卖低单价转写耳朵。单价差着数量级，各有各的计费口子。</p>
+<h2 id="Live的隐藏账单"><a href="#Live的隐藏账单" class="headerlink" title="Live的隐藏账单"></a>Live的隐藏账单</h2><p>三款里最容易被拿来一把梭哈的，就是 Qwen-Audio-4-Live。官方写着边听边说、边聊边办，参考价低至每分钟 0.18 元，聊一小时才十块八。</p>
+<p>但做实时语音的开发者，心里得留个心眼。这笔账后面藏着两个口子。</p>
+<p>头一个口子在<strong>静音和空闲</strong>。按阿里云百炼说明，Live 按会话秒数计费。用户关了麦克风或暂时不说话，在系统眼里照样在跑表。你必须在代码里显式发暂停指令，把会话切进 <strong>Standby 待机状态</strong>，等需要聊时再恢复或关闭连接。要像普通聊天窗口那样把 WebSocket 长连接挂在后台忘了切状态，整晚没吐一个字，账单也会一秒一秒往下掉。</p>
+<p>另一个口子在<strong>后台推理</strong>。Live 采用前台语音和后台推理分离的架构，支持两种工具调用模式：Client 模式把意图和参数甩给你的客户端，你自己去调业务接口；Responses 模式由平台替你调后台大模型和工具。前者你扛业务服务成本，后者里后台大模型吃掉的 Token 单独记账，不在 0.18 元里。</p>
+<p>所以 Live 真正划算的场景很窄：必须支持自然打断、且前台要一边陪聊一边等后台查结果，比如实时语音客服或语音编程助手。如果只是按住说话、松开转字、答完念出来，用<strong>级联管线</strong>（转写、大模型、合成三棒接力）好控费得多。</p>
+<h2 id="TTS的汉字双倍计费"><a href="#TTS的汉字双倍计费" class="headerlink" title="TTS的汉字双倍计费"></a>TTS的汉字双倍计费</h2><p>Qwen-Audio-4-TTS 最扎眼的成绩，是登顶了 Artificial Analysis 语音榜单：Controlled Voice（声音复刻榜，1,274 Elo）和 Provider Voice（预设音色榜，约 1,370 Elo）双料冠军，覆盖 138 种语言和 24 种方言，能用自然语言指令调语速情绪，支持<strong>零样本声音复刻</strong>（给一小段参考录音，不重训模型就能模仿这个声音念新稿）。</p>
+<p>对做播客、有声书、出海视频配音的人来说，这很解渴。以前多语种和方言常得拼两三家服务，音色还容易跳。</p>
+<p>但算账别只看「1.4 元&#x2F;万字符」，要看清字符怎么数：<strong>一个汉字（含简繁体及日韩汉字）计 2 个字符</strong>，英文字母、数字、标点和空格计 1 个字符，输出音频免费。</p>
+<p>替你算笔实在账：合成一篇 2,500 个汉字的口播稿（不计标点），系统按 5,000 字符计费，大约 0.7 元；满 5,000 汉字才是 1.4 元。国际区或预览档位公开参考价在每百万字符 19.31 到 20 美元上下，接海外节点记得在控制台核一遍。另外华北 2 默认限流 180 次&#x2F;分钟，跑批量队列得做好并发控制。</p>
+<h2 id="ASR怎么靠屏幕降错字"><a href="#ASR怎么靠屏幕降错字" class="headerlink" title="ASR怎么靠屏幕降错字"></a>ASR怎么靠屏幕降错字</h2><p>Qwen-Audio-4-ASR 和流式版 Qwen-Audio-4-ASR-Streaming 支持 153 种语言，还加了个务实功能：<strong>屏幕上下文</strong>。</p>
+<p>开过技术评审会的人都懂那个尴尬。纯靠听声音转写，碰到内部代号、产品型号和缩写术语，模型多半会给你拼成离谱的同音词。屏幕上下文会把共享屏幕里的 PPT、文档画面以及热词一并喂进去当参照，模型边听边瞄一眼屏幕上的字，错字率自然压下来。</p>
+<p>计费也比 Live 干脆，只按输入音频时长算秒，输出文字免费。按阿里云国际文档公布的华北 2 地域参考价估算，约每秒 0.000028 美元，一小时也就一毛美元出头（新加坡和法兰克福约 0.00003 美元&#x2F;秒）。流式版从音频起点算到最后一个有效句尾，四舍五入到秒，开头和句间静音算钱，末尾静音不算。</p>
+<p>顺带一提报道里的硬件背景：Qwen-Audio-4 的部分后训练（基础能力练成后再做精细打磨的那一步），跑在阿里平头哥自研的<strong>真武 810</strong> 芯片上，报道称单卡每小时处理 465 万 token 和 60 小时语音。这不算今天调 API 的直接指标，但它说明国产算力已能承接声学和语言的联合训练。</p>
+<h2 id="四种场景怎么拍板"><a href="#四种场景怎么拍板" class="headerlink" title="四种场景怎么拍板"></a>四种场景怎么拍板</h2><p>上午刚写完 MiniCPM-o 5.5，把两条路线并排摆一张纸上，选起来更省心。</p>
+<p>MiniCPM-o 5.5 是 Apache 2.0 开源路子，权重能下到本地，隐私可控、能自己改，代价是你得先扛磁盘和显卡门槛。Qwen-Audio-4 是全托管闭源 API，没有权重可下，数据走云端，换来免运维、百余种语言覆盖和榜单验证过的音色表现。</p>
+<p>落到具体动手，照着这四条对号就行：</p>
+<ul>
+<li><strong>会议转写、视频字幕、客服质检</strong>：选 ASR 或流式版，顺手接上热词和屏幕上下文，按秒算钱比 Live 便宜一大截。</li>
+<li><strong>有声内容、出海配音、固定品牌音色</strong>：选 TTS，预算先把中文字数乘以 2 再按 1.4 元&#x2F;万字符估算，批量任务卡住 180 次&#x2F;分钟的默认限流。</li>
+<li><strong>能随时插话、边聊边查业务的实时语音助手</strong>：上 Live，上线前优先把空闲超时自动暂停待机的逻辑写死，并给后台大模型 Token 设预算上限。</li>
+<li><strong>强离线、私有化合规，且手里有算力卡</strong>：别死磕闭源 API，回头看 MiniCPM-o 5.5 这类开源方案。</li>
+</ul>
+<p>模型拆得越细，省钱的缝就越多，接错接口烧的冤枉钱也越多。下回遇到全家桶发布，别急着找那个最全能的按钮，先拿一张纸把输入输出和计费单位对齐一遍。真正决定账单厚薄的，往往是那个被你忘了关掉的开关。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>AI</tag>
+        <tag>语音模型</tag>
+        <tag>Qwen-Audio-4</tag>
+        <tag>阿里云百炼</tag>
+        <tag>API选型</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>激活3B也得塞下23G：MiniCPM-o 5.5部署账</title>
     <url>/2026/12/31/202612311031/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261231-202612311031.webp" alt="激活3B也得塞下23G：MiniCPM-o 5.5部署账"></p>
@@ -783,11 +862,11 @@
         <category>AI</category>
       </categories>
       <tags>
-        <tag>iOS</tag>
-        <tag>Xcode</tag>
         <tag>OpenAI</tag>
         <tag>Codex</tag>
+        <tag>iOS</tag>
         <tag>移动端开发</tag>
+        <tag>Xcode</tag>
       </tags>
   </entry>
   <entry>
@@ -10641,7 +10720,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#x69;&#x6e;&#x70;&#101;&#x6e;&#x67;&#102;&#101;&#105;&#53;&#x32;&#x31;&#x40;&#103;&#109;&#97;&#x69;&#x6c;&#x2e;&#x63;&#111;&#109;">&#x78;&#x69;&#x6e;&#x70;&#101;&#x6e;&#x67;&#102;&#101;&#105;&#53;&#x32;&#x31;&#x40;&#103;&#109;&#97;&#x69;&#x6c;&#x2e;&#x63;&#111;&#109;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#x6e;&#x70;&#101;&#x6e;&#x67;&#x66;&#x65;&#x69;&#x35;&#x32;&#49;&#64;&#x67;&#109;&#97;&#x69;&#108;&#46;&#99;&#111;&#109;">&#120;&#105;&#x6e;&#x70;&#101;&#x6e;&#x67;&#x66;&#x65;&#x69;&#x35;&#x32;&#49;&#64;&#x67;&#109;&#97;&#x69;&#108;&#46;&#99;&#111;&#109;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -13938,10 +14017,10 @@
         <category>工具</category>
       </categories>
       <tags>
+        <tag>Chrome</tag>
         <tag>ChatGPT</tag>
         <tag>Agent</tag>
         <tag>浏览器</tag>
-        <tag>Chrome</tag>
       </tags>
   </entry>
   <entry>
@@ -20227,11 +20306,11 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>复盘</tag>
         <tag>AI</tag>
         <tag>工作流</tag>
         <tag>Claude</tag>
         <tag>元认知</tag>
+        <tag>复盘</tag>
       </tags>
   </entry>
   <entry>
@@ -26962,10 +27041,10 @@
         <category>工具</category>
       </categories>
       <tags>
-        <tag>iOS</tag>
         <tag>Google</tag>
         <tag>Agent Skills</tag>
         <tag>本地大模型</tag>
+        <tag>iOS</tag>
         <tag>Gemma 4</tag>
         <tag>Edge Gallery</tag>
       </tags>
@@ -27179,10 +27258,10 @@
       </categories>
       <tags>
         <tag>Android</tag>
-        <tag>iOS</tag>
         <tag>PocketPal</tag>
         <tag>Qwen</tag>
         <tag>本地大模型</tag>
+        <tag>iOS</tag>
         <tag>离线 AI</tag>
       </tags>
   </entry>
@@ -29428,8 +29507,8 @@
       <tags>
         <tag>AI</tag>
         <tag>Claude Code</tag>
-        <tag>gstack</tag>
         <tag>Skill</tag>
+        <tag>gstack</tag>
         <tag>Token</tag>
       </tags>
   </entry>
@@ -51356,8 +51435,8 @@ feat(auth): 添加 JWT Token 认证功能
         <category>个人生活</category>
       </categories>
       <tags>
-        <tag>Plan</tag>
         <tag>复盘</tag>
+        <tag>Plan</tag>
       </tags>
   </entry>
   <entry>
@@ -52544,7 +52623,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#105;&#x74;&#x40;&#103;&#x69;&#x74;&#104;&#x75;&#98;&#x2e;&#x63;&#111;&#109;">&#103;&#105;&#x74;&#x40;&#103;&#x69;&#x74;&#104;&#x75;&#98;&#x2e;&#x63;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#116;&#x40;&#103;&#105;&#x74;&#x68;&#x75;&#x62;&#x2e;&#x63;&#111;&#109;">&#103;&#x69;&#116;&#x40;&#103;&#105;&#x74;&#x68;&#x75;&#x62;&#x2e;&#x63;&#111;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -53676,9 +53755,9 @@ feat(auth): 添加 JWT Token 认证功能
         <category>Android</category>
       </categories>
       <tags>
+        <tag>Plugin</tag>
         <tag>GitHub</tag>
         <tag>Android Studio</tag>
-        <tag>Plugin</tag>
       </tags>
   </entry>
   <entry>
@@ -53715,6 +53794,25 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>GitHub</tag>
         <tag>Android Studio</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android Studio 添加 arr 依赖</title>
+    <url>/2017/09/24/201709242404/</url>
+    <content><![CDATA[<p>##1.将arr库放到libs下面</p>
+<p>##2.在app的buildgradle的android节点中添加如下代码</p>
+<figure class="highlight plaintext"><figcaption><span>&#123;</span></figcaption><table><tr><td class="code"><pre><span class="line">    flatDir &#123;</span><br><span class="line">        dirs &#x27;libs&#x27; //this way we can find the .aar file in libs folder</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>##3.在dependencies中添加如下依赖</p>
+<p><code>compile(name: &#39;com.datescroller.lib-release&#39;, ext: &#39;aar&#39;)</code></p>
+<p>name后面就是arr的库名，不带后缀。</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android Studio</tag>
+        <tag>arr</tag>
       </tags>
   </entry>
   <entry>
@@ -53775,25 +53873,6 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>GitHub</tag>
         <tag>Android Studio</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android Studio 添加 arr 依赖</title>
-    <url>/2017/09/24/201709242404/</url>
-    <content><![CDATA[<p>##1.将arr库放到libs下面</p>
-<p>##2.在app的buildgradle的android节点中添加如下代码</p>
-<figure class="highlight plaintext"><figcaption><span>&#123;</span></figcaption><table><tr><td class="code"><pre><span class="line">    flatDir &#123;</span><br><span class="line">        dirs &#x27;libs&#x27; //this way we can find the .aar file in libs folder</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>##3.在dependencies中添加如下依赖</p>
-<p><code>compile(name: &#39;com.datescroller.lib-release&#39;, ext: &#39;aar&#39;)</code></p>
-<p>name后面就是arr的库名，不带后缀。</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android Studio</tag>
-        <tag>arr</tag>
       </tags>
   </entry>
   <entry>
@@ -54032,6 +54111,27 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
+    <title>Expected resource of type id [ResourceType]</title>
+    <url>/2017/09/24/201709242414/</url>
+    <content><![CDATA[<p>今天刚升级完 Android Studio 到3.0.1版本，装完之后，遇到一堆问题，改了一大堆问题，终于改完了，就想打包apk试试，没想到打包时报了如下错误：</p>
+<p><code>Error Expected resource of type id [ResourceType]</code></p>
+<p>点击到报错的地方，原来是依赖的一个开源库一个<strong>if</strong>判断处报错了，如下图：</p>
+<p>但是点击进去之后看了一下也是返回的<strong>Int</strong>类型的值，我就郁闷了，为什么不能比较了？有哪位大神可以解释一下是为什么吗？</p>
+<p>解决办法：</p>
+<p>后来在网上搜了一下，只要在这个报错代码所在方法的头上加入如下代码即可：</p>
+<p><code>@SuppressWarnings(&quot;ResourceType&quot;)</code></p>
+<p>试了试，果然好使，但还是不知道为什么？</p>
+<p>大神求解释！！！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android Studio</tag>
+        <tag>Android</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 实现密码隐藏显示</title>
     <url>/2017/09/24/201709242413/</url>
     <content><![CDATA[<blockquote>
@@ -54053,27 +54153,6 @@ public static boolean isChinaPhoneLegal(String str)
         <tag>GitHub</tag>
         <tag>Android</tag>
         <tag>popupwindow</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Expected resource of type id [ResourceType]</title>
-    <url>/2017/09/24/201709242414/</url>
-    <content><![CDATA[<p>今天刚升级完 Android Studio 到3.0.1版本，装完之后，遇到一堆问题，改了一大堆问题，终于改完了，就想打包apk试试，没想到打包时报了如下错误：</p>
-<p><code>Error Expected resource of type id [ResourceType]</code></p>
-<p>点击到报错的地方，原来是依赖的一个开源库一个<strong>if</strong>判断处报错了，如下图：</p>
-<p>但是点击进去之后看了一下也是返回的<strong>Int</strong>类型的值，我就郁闷了，为什么不能比较了？有哪位大神可以解释一下是为什么吗？</p>
-<p>解决办法：</p>
-<p>后来在网上搜了一下，只要在这个报错代码所在方法的头上加入如下代码即可：</p>
-<p><code>@SuppressWarnings(&quot;ResourceType&quot;)</code></p>
-<p>试了试，果然好使，但还是不知道为什么？</p>
-<p>大神求解释！！！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android Studio</tag>
-        <tag>Android</tag>
       </tags>
   </entry>
   <entry>
@@ -54413,6 +54492,23 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
+    <title>Android 设置 gif 只播放一次</title>
+    <url>/2017/09/24/201709242426/</url>
+    <content><![CDATA[<h2 id="第一种写法："><a href="#第一种写法：" class="headerlink" title="第一种写法："></a>第一种写法：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext).load(R.drawable.open_door_fail)</span><br><span class="line">                .diskCacheStrategy(DiskCacheStrategy.SOURCE)</span><br><span class="line">                .listener(new RequestListener&lt;Integer, GlideDrawable&gt;() &#123;</span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onException(Exception e, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFirstResource) &#123;</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line"></span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onResourceReady(GlideDrawable resource, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFromMemoryCache, boolean isFirstResource) &#123;</span><br><span class="line">                        int duration = 0;</span><br><span class="line">                        // 计算动画时长</span><br><span class="line">                        GifDrawable drawable = (GifDrawable) resource;</span><br><span class="line">                        GifDecoder decoder = drawable.getDecoder();</span><br><span class="line">                        for (int i = 0; i &lt; drawable.getFrameCount(); i++) &#123;</span><br><span class="line">                            duration += decoder.getDelay(i);</span><br><span class="line">                        &#125;</span><br><span class="line">                        //发送延时消息，通知动画结束</span><br><span class="line">                        handler.sendEmptyMessageDelayed(ANIMDISMISS, duration);</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;)</span><br><span class="line">                .into(new GlideDrawableImageViewTarget(ivOpenDoor, 1));</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="另外一种写法"><a href="#另外一种写法" class="headerlink" title="另外一种写法"></a>另外一种写法</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext).load(R.drawable.loading)</span><br><span class="line">                .diskCacheStrategy(DiskCacheStrategy.SOURCE)</span><br><span class="line">                .listener(new RequestListener&lt;Integer, GlideDrawable&gt;() &#123;</span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onException(Exception e, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFirstResource) &#123;</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line"></span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onResourceReady(GlideDrawable resource, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFromMemoryCache, boolean isFirstResource) &#123;</span><br><span class="line">                        int duration = 0;</span><br><span class="line">                        // 计算动画时长</span><br><span class="line">                        GifDrawable drawable = (GifDrawable) resource;</span><br><span class="line">                        GifDecoder decoder = drawable.getDecoder();</span><br><span class="line">                        for (int i = 0; i &lt; drawable.getFrameCount(); i++) &#123;</span><br><span class="line">                            duration += decoder.getDelay(i);</span><br><span class="line">                        &#125;</span><br><span class="line">                        //发送延时消息，通知动画结束</span><br><span class="line">                        handler.sendEmptyMessageDelayed(3, duration);</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;)</span><br><span class="line">                .into(ivLoading);</span><br></pre></td></tr></table></figure>
+
+<p>Thanks all.</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>gif</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 手把手撸一个 CustomProgressDialog</title>
     <url>/2017/09/24/201709242425/</url>
     <content><![CDATA[<h2 id="1-自定义LoadingView"><a href="#1-自定义LoadingView" class="headerlink" title="1.自定义LoadingView"></a>1.自定义LoadingView</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/8/28 :)</span><br><span class="line"> * Function:自定义加载中的Dialog</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class LoadingView extends ProgressDialog &#123;</span><br><span class="line"></span><br><span class="line">    public LoadingView(Context context) &#123;</span><br><span class="line">        super(context);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    public LoadingView(Context context, int theme) &#123;</span><br><span class="line">        super(context, theme);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    protected void onCreate(Bundle savedInstanceState) &#123;</span><br><span class="line">        super.onCreate(savedInstanceState);</span><br><span class="line">        init(getContext());</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    private void init(Context context) &#123;</span><br><span class="line">        setCancelable(true);</span><br><span class="line">        setCanceledOnTouchOutside(false);</span><br><span class="line">        setContentView(R.layout.loading_view);//loading的xml文件</span><br><span class="line">        WindowManager.LayoutParams params = getWindow().getAttributes();</span><br><span class="line">        params.width = WindowManager.LayoutParams.WRAP_CONTENT;</span><br><span class="line">        params.height = WindowManager.LayoutParams.WRAP_CONTENT;</span><br><span class="line">        getWindow().setAttributes(params);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public void show() &#123; // 显示Dialog</span><br><span class="line">        super.show();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    @Override</span><br><span class="line">    public void dismiss() &#123; // 关闭Dialog</span><br><span class="line">        super.dismiss();</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
@@ -54436,23 +54532,6 @@ public static boolean isChinaPhoneLegal(String str)
       <tags>
         <tag>Android</tag>
         <tag>ProgressDialog</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android 设置 gif 只播放一次</title>
-    <url>/2017/09/24/201709242426/</url>
-    <content><![CDATA[<h2 id="第一种写法："><a href="#第一种写法：" class="headerlink" title="第一种写法："></a>第一种写法：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext).load(R.drawable.open_door_fail)</span><br><span class="line">                .diskCacheStrategy(DiskCacheStrategy.SOURCE)</span><br><span class="line">                .listener(new RequestListener&lt;Integer, GlideDrawable&gt;() &#123;</span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onException(Exception e, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFirstResource) &#123;</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line"></span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onResourceReady(GlideDrawable resource, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFromMemoryCache, boolean isFirstResource) &#123;</span><br><span class="line">                        int duration = 0;</span><br><span class="line">                        // 计算动画时长</span><br><span class="line">                        GifDrawable drawable = (GifDrawable) resource;</span><br><span class="line">                        GifDecoder decoder = drawable.getDecoder();</span><br><span class="line">                        for (int i = 0; i &lt; drawable.getFrameCount(); i++) &#123;</span><br><span class="line">                            duration += decoder.getDelay(i);</span><br><span class="line">                        &#125;</span><br><span class="line">                        //发送延时消息，通知动画结束</span><br><span class="line">                        handler.sendEmptyMessageDelayed(ANIMDISMISS, duration);</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;)</span><br><span class="line">                .into(new GlideDrawableImageViewTarget(ivOpenDoor, 1));</span><br><span class="line">    &#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="另外一种写法"><a href="#另外一种写法" class="headerlink" title="另外一种写法"></a>另外一种写法</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Glide.with(mContext).load(R.drawable.loading)</span><br><span class="line">                .diskCacheStrategy(DiskCacheStrategy.SOURCE)</span><br><span class="line">                .listener(new RequestListener&lt;Integer, GlideDrawable&gt;() &#123;</span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onException(Exception e, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFirstResource) &#123;</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line"></span><br><span class="line">                    @Override</span><br><span class="line">                    public boolean onResourceReady(GlideDrawable resource, Integer model, Target&lt;GlideDrawable&gt; target, boolean isFromMemoryCache, boolean isFirstResource) &#123;</span><br><span class="line">                        int duration = 0;</span><br><span class="line">                        // 计算动画时长</span><br><span class="line">                        GifDrawable drawable = (GifDrawable) resource;</span><br><span class="line">                        GifDecoder decoder = drawable.getDecoder();</span><br><span class="line">                        for (int i = 0; i &lt; drawable.getFrameCount(); i++) &#123;</span><br><span class="line">                            duration += decoder.getDelay(i);</span><br><span class="line">                        &#125;</span><br><span class="line">                        //发送延时消息，通知动画结束</span><br><span class="line">                        handler.sendEmptyMessageDelayed(3, duration);</span><br><span class="line">                        return false;</span><br><span class="line">                    &#125;</span><br><span class="line">                &#125;)</span><br><span class="line">                .into(ivLoading);</span><br></pre></td></tr></table></figure>
-
-<p>Thanks all.</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>gif</tag>
       </tags>
   </entry>
   <entry>
@@ -54980,27 +55059,6 @@ Thanks all.
       </tags>
   </entry>
   <entry>
-    <title>Elinker dataapp...-1libarmlibserial_port.so has tex</title>
-    <url>/2017/09/24/201709242433/</url>
-    <content><![CDATA[<p>如题，今天开发Android串口时的使用<em><strong>android-serialport-api</strong></em>开源库，集成到项目中，然后就崩了，出现了下面的错误：</p>
-<p><code>java.lang.UnsatisfiedLinkError: dlopen failed: /data/app/com.../lib/arm/libavcodec.so: has text relocations</code></p>
-<p>从字面的意思大概看出来是：.so库找不到了重定向了</p>
-<p>解决方法：</p>
-<p>参考：</p>
-<p><a href="https://stackoverflow.com/questions/32346402/libavcodec-so-has-text-relocations">https://stackoverflow.com/questions/32346402/libavcodec-so-has-text-relocations</a></p>
-<p><a href="https://stackoverflow.com/questions/22577315/warning-linker-app-process-has-text-relocations-this-is-wasting-memory-and-is">https://stackoverflow.com/questions/22577315/warning-linker-app-process-has-text-relocations-this-is-wasting-memory-and-is</a></p>
-<p><a href="https://stackoverflow.com/questions/44870554/ndk-15-breaks-serial-port-library">https://stackoverflow.com/questions/44870554/ndk-15-breaks-serial-port-library</a></p>
-<p>Thanks.</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>串口</tag>
-        <tag>NDK</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>error please select android sdk</title>
     <url>/2017/09/24/201709242434/</url>
     <content><![CDATA[<p>点app运行时报如下错：</p>
@@ -55027,6 +55085,27 @@ Thanks all.
       <tags>
         <tag>Android</tag>
         <tag>SDK</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Elinker dataapp...-1libarmlibserial_port.so has tex</title>
+    <url>/2017/09/24/201709242433/</url>
+    <content><![CDATA[<p>如题，今天开发Android串口时的使用<em><strong>android-serialport-api</strong></em>开源库，集成到项目中，然后就崩了，出现了下面的错误：</p>
+<p><code>java.lang.UnsatisfiedLinkError: dlopen failed: /data/app/com.../lib/arm/libavcodec.so: has text relocations</code></p>
+<p>从字面的意思大概看出来是：.so库找不到了重定向了</p>
+<p>解决方法：</p>
+<p>参考：</p>
+<p><a href="https://stackoverflow.com/questions/32346402/libavcodec-so-has-text-relocations">https://stackoverflow.com/questions/32346402/libavcodec-so-has-text-relocations</a></p>
+<p><a href="https://stackoverflow.com/questions/22577315/warning-linker-app-process-has-text-relocations-this-is-wasting-memory-and-is">https://stackoverflow.com/questions/22577315/warning-linker-app-process-has-text-relocations-this-is-wasting-memory-and-is</a></p>
+<p><a href="https://stackoverflow.com/questions/44870554/ndk-15-breaks-serial-port-library">https://stackoverflow.com/questions/44870554/ndk-15-breaks-serial-port-library</a></p>
+<p>Thanks.</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>串口</tag>
+        <tag>NDK</tag>
       </tags>
   </entry>
   <entry>
@@ -55709,26 +55788,6 @@ Thanks all.
       </tags>
   </entry>
   <entry>
-    <title>Java内存管理与垃圾回收</title>
-    <url>/2017/09/24/201709242439/</url>
-    <content><![CDATA[<h2 id="一、内存简介"><a href="#一、内存简介" class="headerlink" title="一、内存简介"></a>一、内存简介</h2><p>根据《Java虚拟机规范（第2版）》的规定，Java虚拟机所管理的内存将会包括以下几个运行时数据区域，如下图所示：</p>
-<p>经常人把Java内存区分为堆内存（Heap）和栈内存（Stack），这种分法比较粗糙，Java内存区域的划分实际上远比这复杂。这种划分方式的流行是因为大多数程序员最关注的、与对象内存分配关系最密切的内存区域是这两块。<br>通常所说的堆（Heap），此内存区域的唯一目的就是存放对象实例，几乎所有的对象实例都在这里分配内存。这一点在Java虚拟机规范中的描述是：所有的对象实例以及数组都要在堆上分配。<br>通常所说的栈（Stack），是指虚拟机栈。虚拟机栈描述的是Java方法执行的内存模型：每个方法被执行的时候都会同时创建一个栈帧（Stack Frame）用于存储局部变量表、操作栈、动态链接、方法出口等信息。每一个方法被调用直至执行完成的过程，就对应着一个栈帧在虚拟机栈中从入栈到出栈的过程。局部变量表存放了编译期可知长度的各种基本数据类型（boolean、byte、char、short、int、float、long、double）、对象引用（reference类型，它不等同于对象本身，是对象在堆内存的首地址）。因此局部变量表所需的内存空间在编译期间完成分配，当进入一个方法时，这个方法需要在帧中分配多大的局部变量空间是完全确定的，在方法运行期间不会改变局部变量表的大小。 方法执行完，自动释放。<br>方法区（Method Area）用于存储已被虚拟机加载的类信息、常量、静态变量、即时编译器编译后的代码等数据。</p>
-<h2 id="二、垃圾回收机制"><a href="#二、垃圾回收机制" class="headerlink" title="二、垃圾回收机制"></a>二、垃圾回收机制</h2><p>垃圾回收（Garbage Collection，GC）：在程序的运行环境中，JVM（Java虚拟机）提供了一个系统级的垃圾回收器线程，它负责自动回收那些无用对象所占用的堆内存。这种内存回收的过程被称为垃圾回收。</p>
-<p>Java语言中，内存回收任务由JVM来担当。<br>Java的垃圾回收机制是JVM提供的能力，由单独的系统级垃圾回收线程在空闲时间以不定时的方式动态回收无任何引用的对象占据的堆内存空间。</p>
-<p>（1）程序只能决定一个对象不再被任何引用变量引用，使得它成为可以被回收的垃圾。<br>类比：决定什么样的东西扔掉</p>
-<p>（2）不能决定垃圾回收的时间。垃圾回收器作为低优先级线程独立运行。在任何时候，程序都无法迫使垃圾回收器立即执行垃圾会后操作。<br>类比：居民把无用物品放在指定的地方，清洁工人会把它收拾走。但垃圾被收走的时间，居民是不知道的，也无需了解。</p>
-<p>（3）程序中可调用System.gc()或Runtime.gc()方法提示垃圾回收器尽快执行垃圾回收操作，但是不能保证调用后垃圾回收器会立即执行垃圾回收。<br>类比：小区垃圾成堆时，居民打电话给环保局，催促清洁工尽快来处理垃圾。但是清洁工不一定立即就来了，也有可能很长时间后再来。</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Java</tag>
-        <tag>内存管理</tag>
-        <tag>垃圾回收</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Java输入日期计算是这年的第几天</title>
     <url>/2017/09/24/201709242440/</url>
     <content><![CDATA[<h2 id="1-思路"><a href="#1-思路" class="headerlink" title="1.思路"></a>1.思路</h2><ol>
@@ -55748,6 +55807,26 @@ Thanks all.
       </categories>
       <tags>
         <tag>Java</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Java内存管理与垃圾回收</title>
+    <url>/2017/09/24/201709242439/</url>
+    <content><![CDATA[<h2 id="一、内存简介"><a href="#一、内存简介" class="headerlink" title="一、内存简介"></a>一、内存简介</h2><p>根据《Java虚拟机规范（第2版）》的规定，Java虚拟机所管理的内存将会包括以下几个运行时数据区域，如下图所示：</p>
+<p>经常人把Java内存区分为堆内存（Heap）和栈内存（Stack），这种分法比较粗糙，Java内存区域的划分实际上远比这复杂。这种划分方式的流行是因为大多数程序员最关注的、与对象内存分配关系最密切的内存区域是这两块。<br>通常所说的堆（Heap），此内存区域的唯一目的就是存放对象实例，几乎所有的对象实例都在这里分配内存。这一点在Java虚拟机规范中的描述是：所有的对象实例以及数组都要在堆上分配。<br>通常所说的栈（Stack），是指虚拟机栈。虚拟机栈描述的是Java方法执行的内存模型：每个方法被执行的时候都会同时创建一个栈帧（Stack Frame）用于存储局部变量表、操作栈、动态链接、方法出口等信息。每一个方法被调用直至执行完成的过程，就对应着一个栈帧在虚拟机栈中从入栈到出栈的过程。局部变量表存放了编译期可知长度的各种基本数据类型（boolean、byte、char、short、int、float、long、double）、对象引用（reference类型，它不等同于对象本身，是对象在堆内存的首地址）。因此局部变量表所需的内存空间在编译期间完成分配，当进入一个方法时，这个方法需要在帧中分配多大的局部变量空间是完全确定的，在方法运行期间不会改变局部变量表的大小。 方法执行完，自动释放。<br>方法区（Method Area）用于存储已被虚拟机加载的类信息、常量、静态变量、即时编译器编译后的代码等数据。</p>
+<h2 id="二、垃圾回收机制"><a href="#二、垃圾回收机制" class="headerlink" title="二、垃圾回收机制"></a>二、垃圾回收机制</h2><p>垃圾回收（Garbage Collection，GC）：在程序的运行环境中，JVM（Java虚拟机）提供了一个系统级的垃圾回收器线程，它负责自动回收那些无用对象所占用的堆内存。这种内存回收的过程被称为垃圾回收。</p>
+<p>Java语言中，内存回收任务由JVM来担当。<br>Java的垃圾回收机制是JVM提供的能力，由单独的系统级垃圾回收线程在空闲时间以不定时的方式动态回收无任何引用的对象占据的堆内存空间。</p>
+<p>（1）程序只能决定一个对象不再被任何引用变量引用，使得它成为可以被回收的垃圾。<br>类比：决定什么样的东西扔掉</p>
+<p>（2）不能决定垃圾回收的时间。垃圾回收器作为低优先级线程独立运行。在任何时候，程序都无法迫使垃圾回收器立即执行垃圾会后操作。<br>类比：居民把无用物品放在指定的地方，清洁工人会把它收拾走。但垃圾被收走的时间，居民是不知道的，也无需了解。</p>
+<p>（3）程序中可调用System.gc()或Runtime.gc()方法提示垃圾回收器尽快执行垃圾回收操作，但是不能保证调用后垃圾回收器会立即执行垃圾回收。<br>类比：小区垃圾成堆时，居民打电话给环保局，催促清洁工尽快来处理垃圾。但是清洁工不一定立即就来了，也有可能很长时间后再来。</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Java</tag>
+        <tag>内存管理</tag>
+        <tag>垃圾回收</tag>
       </tags>
   </entry>
   <entry>
@@ -55800,6 +55879,35 @@ Thanks all.
       </tags>
   </entry>
   <entry>
+    <title>Multiple dex files define Lokhttp3/internal/wsWebSocketProtocol</title>
+    <url>/2017/09/24/201709242444/</url>
+    <content><![CDATA[<h2 id="老套路，先晒图"><a href="#老套路，先晒图" class="headerlink" title="老套路，先晒图"></a>老套路，先晒图</h2><p>图一：<br><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061536778.png" alt="这里写图片描述"><br>如题，在编译打包时遇到了如上错误，很明显这是一个依赖库冲突的问题，我的app下依赖一个 <strong>ad</strong> library,而 <strong>ad</strong> library有依赖了一个 <strong>http</strong> library,这是一个我用okhttp封装的网络请求库，而 <strong>ad</strong> library 又依赖了 <strong>compile ‘com.squareup.okhttp3:okhttp:3.9.1’</strong> 这依赖关系确实有点混乱，那这时候有人说了，你的 <strong>ad</strong> library为什么不用 <strong>http</strong> library里面的okhttp呢？自从AS3.0 gradle4.0开始依赖使用 <strong>implementation</strong> 代替了 <strong>compile</strong> 关键字，因此 <strong>compile</strong> 就被过期了，<strong>http</strong> 虽然依赖了 <strong>okhttp</strong> ，但是 <strong>ad</strong> library要想使用 <strong>okhttp</strong> 是不可以的，因为使用<strong>implementation</strong> 对于<strong>ad</strong> library 是不可见的，所以<strong>ad</strong> library又依赖了一次 <strong>compile ‘com.squareup.okhttp3:okhttp:3.9.1’</strong> 因为 <strong>ad</strong> library需要单独的进行定制化的网络请求配置，所以 <strong>ad</strong> library中的网络请求是没有封装进<strong>http</strong> library中的，所以导致了重复依赖的问题，使用  <strong>implementation</strong> 关键字虽然可以屏蔽<strong>ad</strong> library访问 <strong>http</strong> library中 <strong>okhttp</strong> 的api,但是依赖冲突的问题确实还是存在的…</p>
+<p>于是乎，网上搜了一篇帖子：</p>
+<p><a href="https://stackoverflow.com/questions/45111497/android-gradle-failed-multiple-dex-files-define-okhttp">https://stackoverflow.com/questions/45111497/android-gradle-failed-multiple-dex-files-define-okhttp</a></p>
+<p>看来一下和我的情况一毛一样，报的错误也一样，直接戳到Answer处，解决方式如下</p>
+<p>图二：<br><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061536096.png" alt="这里写图片描述"></p>
+<p>然后直接去除掉重复的依赖，修改如下后，再rebuild</p>
+<p>图三：<br><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061537896.png" alt="这里写图片描述"></p>
+<p>心里想着，这个问题终于解决了，喝了口水，长呼了一口气。。。</p>
+<p>我擦，竟然又爆红了，我勒个去，什么情况？这不科学啊，什么鬼？心里很郁闷，这是为什么呢？</p>
+<p>不行啊，看来我必须要放大招了，心里开始仔细揣摩了，认真想想，绝逼哪里肯定是有问题的，start thinking…</p>
+<p>认真起来的男人是最帅的 0.0~</p>
+<p>仔细看了看<strong>http</strong> library中的 <strong>okhttp</strong> 是3.3.1,而 <strong>ad</strong> library中的 <strong>okhttp</strong> 3.9.1,忽然想起来之前遇到过同时依赖两个不同版本的库也会出现这样的问题，于是，灵光一现，立马把版本号改一样试试，修改后如下:</p>
+<p>图四：<br><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061537328.png" alt="这里写图片描述"></p>
+<p>然后再rebuild…</p>
+<p>oh yeah ~ 搞定，就是这么6… 怎一个爽快了得？</p>
+<p>好了，今天就分享这么多吧，一来呢总结一下自己遇到的一些问题及解决办法，如果你也遇到，希望能帮助到你们，二来呢，希望大家如果真的帮助到你们了，麻烦你们给我点个赞或者在文章底部给我评论，或者你有什么意见或者意见都可以相互交流，谢谢你们！</p>
+<p>一个逗比的码农和一个逗比的故事，如果想看到更多的文章，请点左侧头像下面的关注！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Excepiton</tag>
+        <tag>okhttp3</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>ListView 设置分割线</title>
     <url>/2017/09/24/201709242443/</url>
     <content><![CDATA[<p>##1.设置分割的颜色和高度</p>
@@ -55827,35 +55935,6 @@ Thanks all.
       <tags>
         <tag>ListView</tag>
         <tag>widget</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Multiple dex files define Lokhttp3/internal/wsWebSocketProtocol</title>
-    <url>/2017/09/24/201709242444/</url>
-    <content><![CDATA[<h2 id="老套路，先晒图"><a href="#老套路，先晒图" class="headerlink" title="老套路，先晒图"></a>老套路，先晒图</h2><p>图一：<br><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061536778.png" alt="这里写图片描述"><br>如题，在编译打包时遇到了如上错误，很明显这是一个依赖库冲突的问题，我的app下依赖一个 <strong>ad</strong> library,而 <strong>ad</strong> library有依赖了一个 <strong>http</strong> library,这是一个我用okhttp封装的网络请求库，而 <strong>ad</strong> library 又依赖了 <strong>compile ‘com.squareup.okhttp3:okhttp:3.9.1’</strong> 这依赖关系确实有点混乱，那这时候有人说了，你的 <strong>ad</strong> library为什么不用 <strong>http</strong> library里面的okhttp呢？自从AS3.0 gradle4.0开始依赖使用 <strong>implementation</strong> 代替了 <strong>compile</strong> 关键字，因此 <strong>compile</strong> 就被过期了，<strong>http</strong> 虽然依赖了 <strong>okhttp</strong> ，但是 <strong>ad</strong> library要想使用 <strong>okhttp</strong> 是不可以的，因为使用<strong>implementation</strong> 对于<strong>ad</strong> library 是不可见的，所以<strong>ad</strong> library又依赖了一次 <strong>compile ‘com.squareup.okhttp3:okhttp:3.9.1’</strong> 因为 <strong>ad</strong> library需要单独的进行定制化的网络请求配置，所以 <strong>ad</strong> library中的网络请求是没有封装进<strong>http</strong> library中的，所以导致了重复依赖的问题，使用  <strong>implementation</strong> 关键字虽然可以屏蔽<strong>ad</strong> library访问 <strong>http</strong> library中 <strong>okhttp</strong> 的api,但是依赖冲突的问题确实还是存在的…</p>
-<p>于是乎，网上搜了一篇帖子：</p>
-<p><a href="https://stackoverflow.com/questions/45111497/android-gradle-failed-multiple-dex-files-define-okhttp">https://stackoverflow.com/questions/45111497/android-gradle-failed-multiple-dex-files-define-okhttp</a></p>
-<p>看来一下和我的情况一毛一样，报的错误也一样，直接戳到Answer处，解决方式如下</p>
-<p>图二：<br><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061536096.png" alt="这里写图片描述"></p>
-<p>然后直接去除掉重复的依赖，修改如下后，再rebuild</p>
-<p>图三：<br><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061537896.png" alt="这里写图片描述"></p>
-<p>心里想着，这个问题终于解决了，喝了口水，长呼了一口气。。。</p>
-<p>我擦，竟然又爆红了，我勒个去，什么情况？这不科学啊，什么鬼？心里很郁闷，这是为什么呢？</p>
-<p>不行啊，看来我必须要放大招了，心里开始仔细揣摩了，认真想想，绝逼哪里肯定是有问题的，start thinking…</p>
-<p>认真起来的男人是最帅的 0.0~</p>
-<p>仔细看了看<strong>http</strong> library中的 <strong>okhttp</strong> 是3.3.1,而 <strong>ad</strong> library中的 <strong>okhttp</strong> 3.9.1,忽然想起来之前遇到过同时依赖两个不同版本的库也会出现这样的问题，于是，灵光一现，立马把版本号改一样试试，修改后如下:</p>
-<p>图四：<br><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061537328.png" alt="这里写图片描述"></p>
-<p>然后再rebuild…</p>
-<p>oh yeah ~ 搞定，就是这么6… 怎一个爽快了得？</p>
-<p>好了，今天就分享这么多吧，一来呢总结一下自己遇到的一些问题及解决办法，如果你也遇到，希望能帮助到你们，二来呢，希望大家如果真的帮助到你们了，麻烦你们给我点个赞或者在文章底部给我评论，或者你有什么意见或者意见都可以相互交流，谢谢你们！</p>
-<p>一个逗比的码农和一个逗比的故事，如果想看到更多的文章，请点左侧头像下面的关注！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Excepiton</tag>
-        <tag>okhttp3</tag>
       </tags>
   </entry>
   <entry>
@@ -56300,8 +56379,8 @@ Thanks all.
         <category>工具</category>
       </categories>
       <tags>
-        <tag>Plugin</tag>
         <tag>Chrome</tag>
+        <tag>Plugin</tag>
       </tags>
   </entry>
 </search>

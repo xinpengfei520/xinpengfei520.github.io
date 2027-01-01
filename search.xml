@@ -256,6 +256,55 @@
       </tags>
   </entry>
   <entry>
+    <title>Grok 5拿到60分，11天训出1.8万亿算账吗</title>
+    <url>/2027/01/01/202701011005/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20270101-grok-5-cost-cover.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>2026年最后一天，SpaceX Super Intelligence（也就是原来的xAI）放出了Grok 5的封闭Beta。最抓眼球的是一串数字：1.8万亿参数、100万亿token、22万块NVIDIA GPU，主训练窗口压到了11天。同一时间，Artificial Analysis把它的综合智能指数打到了60分。</p>
+<p>昨天刚聊过SpaceX被曝用Claude训Grok和租卡的旧闻，今天换个角度，不谈那些商业拉扯，单看Grok 5这张技术成绩单。因为这个Beta现在只对获批企业开放，我本人还没拿到测试资格，以下全是基于SpaceXSI公开披露、grok.com文档摘要和Artificial Analysis（v5.1.1）独立评测的资料解读。</p>
+<p>把这组数字摆在一起，第一反应往往是：马斯克团队又靠堆卡把进度条拉爆了。可真按开发者选型和算账的眼光拆下去，60分和11天背后藏着三笔容易被忽略的账。</p>
+<h2 id="60分站在什么位置"><a href="#60分站在什么位置" class="headerlink" title="60分站在什么位置"></a>60分站在什么位置</h2><p>先看榜单底盘。在Artificial Analysis的Intelligence Index上，Grok 5拿了60分，排在第四。前三分别是Claude Opus 5.6（65分）、Claude Fable 5.2（62分）和GPT-6.3 Astra（61分），它跟Google的Gemini 4 Neon（xhigh档，约59到60分）几乎齐平。</p>
+<p>更有意思的是跟自家前代比。Grok 4.7的xhigh档只有34分，这一代直接蹿上25分以上。放在过去半年里，这种幅度的跳档挺罕见的。</p>
+<p>具体到工程和办公场景，两个专项分比总分更能说明它的发力点。一个是测Agentic知识工作的AA-Briefcase，Grok 5的max档拿到1822 Elo，排到第一。另一个是终端命令和代码执行：Terminal-Bench 4.1拿到68%，上一代Grok 4.7才25%；偏科研环境的Terminal-Bench-Science直接冲到79%，上一代只有13%。</p>
+<p>看得出这代Grok没再死磕闲聊体感，它盯死的是能进终端、能跑多步任务、能交付工程结果的活。</p>
+<p>不过分高归分高，有个前提得先放台面上：现在普通开发者在控制台里根本见不到这个模型。API只面向获批的企业团队开放，想拿个人小项目直接切过去跑几天体验，门还关着。</p>
+<h2 id="11天靠的不止卡多"><a href="#11天靠的不止卡多" class="headerlink" title="11天靠的不止卡多"></a>11天靠的不止卡多</h2><p>很多人看到「22万块GPU、11天训完」，下意识会觉得这就是Colossus 2集群砸钱堆出来的暴力美学。卡确实多，但光有卡，训练框架自己就会先卡死。</p>
+<p>在SpaceXSI这次披露和相关技术复盘里，有个经常被标题党漏掉的细节：他们把底层的Python和JAX训练栈掀了，从零写了一套C和C++的训练栈。原因很现实，老栈子撑到4.5万张卡往上，通信调度和框架开销就开始拖后腿，卡越多，闲置等同步的时间反而越长。新栈子专门针对Blackwell这一代硬件重写了计算和通信核，以及并行策略，才把22万张卡真正拧成了一股绳。</p>
+<p>再看模型结构本身，它叫looped transformer，直译就是循环Transformer。打个比方，传统大模型好比盖一栋特别高的写字楼，数据从一楼坐电梯直达顶楼，算完一遍就出门，楼盖得越高，占地和钢筋水泥（参数显存）就越多。循环Transformer换了个盖法：楼层没那么高，还是1.8万亿参数这副架子，但把同一批中间状态放进共享楼层里反复加工好几遍。</p>
+<p>好处很明显，不用把物理参数硬撑到四五万亿，也能换来更深的推理能力。坏处也同样直白，算力没有凭空消失，它只是从「训练时存参数」转移到了「推理时多转几圈」。</p>
+<p>这笔账在训练端省了显存和周转时间，到了开发者每天调API的时候，就变成了另一张账单。</p>
+<h2 id="慢下来那10分钟"><a href="#慢下来那10分钟" class="headerlink" title="慢下来那10分钟"></a>慢下来那10分钟</h2><p>循环Transformer一上线，最先让开发者有体感的变化往往是等待时间。</p>
+<p>Artificial Analysis的测试把Grok 5的low、medium、high和max四个推理档位都跑了一遍。开到low档的时候，首字延迟大约3秒，看着挺利索。可一旦把任务拉到完整多步推理，整件活跑完的平均耗时就开始陡升：low档平均1.3分钟，medium档拉到3.2分钟，冲到max档直接干到了10.4分钟。</p>
+<p>十分钟是什么概念？如果你写的是IDE里那种边敲代码边补全的交互插件，或者面向C端用户的实时对话入口，十来分钟的等待直接把体验判了死刑。</p>
+<p>它真正适合的姿势，是异步后台代理。比如你把一个跨文件的重构需求、一轮回归测试排查，或者一份长调研报告扔给它，自己转头去改别的模块，喝杯咖啡回来验收产物。拿时间换正确率，在离线工程流里完全划算；拿它顶在线实时请求，多半要被超时重试折磨哭。</p>
+<p>而且档位调得越高，内部循环和推理token越长，花出去的钱也跟着涨。评测机构算过一笔单任务账：跑完一个重推理基准任务，Grok 5平均要花掉2.98到6.97美元。对比同分段的几家闭源旗舰，它在「花钱买分」这条线上确实算靠前的；但单价看起来亲民，不代表一单干下来真便宜。做Agent工作流的人都知道，最怕的往往不是单次价格贵，而是一个复杂任务自己多转几圈，把预算悄悄吃掉。</p>
+<h2 id="五折价里的两道悬崖"><a href="#五折价里的两道悬崖" class="headerlink" title="五折价里的两道悬崖"></a>五折价里的两道悬崖</h2><p>聊到钱，得仔细扒一下grok.com文档摘要里的定价表。现在宣传里最容易让人心动的，是Grok 5在Beta期间给的五折促销价。</p>
+<p>短上下文场景下，输入每百万token只要1美元，缓存输入0.1美元，输出3美元。单看这几个数，确实打到了不少主力旗舰的脚踝线。</p>
+<p>可算账不能只看促销海报，得看原价，还得看触发条件。</p>
+<p>一道悬崖是时间限制。五折是Beta期的限时优惠，等测试结束恢复标准价，短上下文输入会回到每百万token 2美元，缓存输入0.2美元，输出6美元。如果团队现在照着五折价去定产品收费套餐，后面一旦调价，毛利空间立刻被腰斩。</p>
+<p>另一道悬崖更扎眼，卡在长上下文计费上。Grok 5总上下文窗口标到576K（输入加输出合计），默认输出上限128K（包含推理token和工具调用）。但只要你的请求提示词达到或超过256K token，整条请求的单价就会翻倍：Beta价变成输入2美元、输出6美元，恢复原价就是输入4美元、输出12美元。</p>
+<p>注意这里写的是「整条请求」，不是只对超过256K的那一小截加价。这就像进停车场，牌子上写着4小时内收费平价，超过4小时的1分钟，前面那4小时也得全部按双倍计费。做代码库分析或者长文档Agent的开发者最容易踩这个坑，每次随手多塞几个无关文件，账单可能在255K到256K之间突然跳档。再加上如果走US区域端点，还得额外加收10%的系数。</p>
+<h2 id="放开前先卡这三条线"><a href="#放开前先卡这三条线" class="headerlink" title="放开前先卡这三条线"></a>放开前先卡这三条线</h2><p>回到最初的问题：11天训出1.8万亿、拿到60分，Grok 5到底算不算账？</p>
+<p>对xAI自己来说，这仗打得挺漂亮。从34分直接拉回60分的第一梯队，还验证了自研C++训练栈在22万卡规模下的效率，顺手把AA-Briefcase第一名揣进兜里。</p>
+<p>但对准备接API干活的个人开发者和中小团队来说，算盘得拨得更细一点。等哪天白名单放开，真要把它拉进候选池，我建议先拿这三条线卡一遍：</p>
+<ol>
+<li>看场景是不是真能接受异步等待。能扔后台跑几分钟到十分钟的复杂工程活，才配开high或max档；需要秒回的交互，别硬上。</li>
+<li>别把Beta五折价当成长期成本基准。做预算和报价，直接按标准原价（短上下文输入2美元&#x2F;输出6美元，长上下文翻倍）去压测。</li>
+<li>把256K当成上下文控制红线。宁可前置做一层检索裁剪和缓存复用，也别让整条请求因为多塞了几千token的冗余日志，被迫吃下全单翻倍的罚单。</li>
+</ol>
+<p>榜单分能证明一家大厂有没有跑进决赛圈，但真正决定你用不用得起来的，永远是它慢下来的那十分钟，以及账单里藏着的那几行小字。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>xAI</tag>
+        <tag>API定价</tag>
+        <tag>模型评测</tag>
+        <tag>Grok 5</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>一边英伟达一边昇腾，混训到底卡在哪三关</title>
     <url>/2026/12/31/202612312228/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20261231-202612312228.webp" alt="一边英伟达一边昇腾，混训到底卡在哪三关"></p>
@@ -10868,7 +10917,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#x69;&#110;&#112;&#x65;&#x6e;&#x67;&#102;&#x65;&#x69;&#53;&#50;&#49;&#x40;&#103;&#109;&#x61;&#105;&#108;&#x2e;&#99;&#111;&#109;">&#120;&#x69;&#110;&#112;&#x65;&#x6e;&#x67;&#102;&#x65;&#x69;&#53;&#50;&#49;&#x40;&#103;&#109;&#x61;&#105;&#108;&#x2e;&#99;&#111;&#109;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#x69;&#x6e;&#x70;&#101;&#x6e;&#x67;&#x66;&#101;&#x69;&#x35;&#x32;&#x31;&#x40;&#103;&#109;&#97;&#x69;&#108;&#x2e;&#99;&#111;&#x6d;">&#x78;&#x69;&#x6e;&#x70;&#101;&#x6e;&#x67;&#x66;&#101;&#x69;&#x35;&#x32;&#x31;&#x40;&#103;&#109;&#97;&#x69;&#108;&#x2e;&#99;&#111;&#x6d;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -19526,10 +19575,10 @@
         <category>观点</category>
       </categories>
       <tags>
-        <tag>Claude-Code</tag>
         <tag>模型迁移</tag>
         <tag>Kimi-K3</tag>
         <tag>Moonshot</tag>
+        <tag>Claude-Code</tag>
         <tag>前端编码</tag>
       </tags>
   </entry>
@@ -20814,8 +20863,8 @@
         <tag>开源</tag>
         <tag>token</tag>
         <tag>成本</tag>
-        <tag>pxpipe</tag>
         <tag>Claude-Code</tag>
+        <tag>pxpipe</tag>
       </tags>
   </entry>
   <entry>
@@ -51893,10 +51942,10 @@ feat(auth): 添加 JWT Token 认证功能
         <category>程序员</category>
       </categories>
       <tags>
-        <tag>编程</tag>
-        <tag>经验分享</tag>
         <tag>程序员</tag>
         <tag>个人提升</tag>
+        <tag>编程</tag>
+        <tag>经验分享</tag>
       </tags>
   </entry>
   <entry>
@@ -52016,10 +52065,10 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>写作</tag>
-        <tag>程序员</tag>
-        <tag>个人提升</tag>
         <tag>个人总结</tag>
         <tag>年终总结</tag>
+        <tag>程序员</tag>
+        <tag>个人提升</tag>
       </tags>
   </entry>
   <entry>
@@ -52771,7 +52820,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#x74;&#64;&#103;&#x69;&#116;&#x68;&#117;&#x62;&#x2e;&#99;&#x6f;&#109;">&#103;&#x69;&#x74;&#64;&#103;&#x69;&#116;&#x68;&#117;&#x62;&#x2e;&#99;&#x6f;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#105;&#116;&#x40;&#x67;&#x69;&#x74;&#104;&#x75;&#x62;&#x2e;&#99;&#111;&#x6d;">&#103;&#105;&#116;&#x40;&#x67;&#x69;&#x74;&#104;&#x75;&#x62;&#x2e;&#99;&#111;&#x6d;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -54283,6 +54332,27 @@ public static boolean isChinaPhoneLegal(String str)
       </tags>
   </entry>
   <entry>
+    <title>Expected resource of type id [ResourceType]</title>
+    <url>/2017/09/24/201709242414/</url>
+    <content><![CDATA[<p>今天刚升级完 Android Studio 到3.0.1版本，装完之后，遇到一堆问题，改了一大堆问题，终于改完了，就想打包apk试试，没想到打包时报了如下错误：</p>
+<p><code>Error Expected resource of type id [ResourceType]</code></p>
+<p>点击到报错的地方，原来是依赖的一个开源库一个<strong>if</strong>判断处报错了，如下图：</p>
+<p>但是点击进去之后看了一下也是返回的<strong>Int</strong>类型的值，我就郁闷了，为什么不能比较了？有哪位大神可以解释一下是为什么吗？</p>
+<p>解决办法：</p>
+<p>后来在网上搜了一下，只要在这个报错代码所在方法的头上加入如下代码即可：</p>
+<p><code>@SuppressWarnings(&quot;ResourceType&quot;)</code></p>
+<p>试了试，果然好使，但还是不知道为什么？</p>
+<p>大神求解释！！！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android Studio</tag>
+        <tag>Android</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android 产生随机数</title>
     <url>/2017/09/24/201709242415/</url>
     <content><![CDATA[<p>##1.产生指定位数的随机数</p>
@@ -54410,27 +54480,6 @@ public static boolean isChinaPhoneLegal(String str)
         <tag>Android</tag>
         <tag>RGB</tag>
         <tag>ARGB</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Expected resource of type id [ResourceType]</title>
-    <url>/2017/09/24/201709242414/</url>
-    <content><![CDATA[<p>今天刚升级完 Android Studio 到3.0.1版本，装完之后，遇到一堆问题，改了一大堆问题，终于改完了，就想打包apk试试，没想到打包时报了如下错误：</p>
-<p><code>Error Expected resource of type id [ResourceType]</code></p>
-<p>点击到报错的地方，原来是依赖的一个开源库一个<strong>if</strong>判断处报错了，如下图：</p>
-<p>但是点击进去之后看了一下也是返回的<strong>Int</strong>类型的值，我就郁闷了，为什么不能比较了？有哪位大神可以解释一下是为什么吗？</p>
-<p>解决办法：</p>
-<p>后来在网上搜了一下，只要在这个报错代码所在方法的头上加入如下代码即可：</p>
-<p><code>@SuppressWarnings(&quot;ResourceType&quot;)</code></p>
-<p>试了试，果然好使，但还是不知道为什么？</p>
-<p>大神求解释！！！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android Studio</tag>
-        <tag>Android</tag>
       </tags>
   </entry>
   <entry>
@@ -54775,111 +54824,6 @@ Thanks all.
       </tags>
   </entry>
   <entry>
-    <title>Android 追加换行写入内容到 txt 文件中</title>
-    <url>/2017/09/24/201709242430/</url>
-    <content><![CDATA[<p>实现思路为：使用 Context.MODE_APPEND 属性将每次内容的写入到上次内容的尾部，然后在每次写入内容完成之后写入一个回车换行符**fos.write(“\r\n”.getBytes());**即可。</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/31 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class FileHelper &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line"></span><br><span class="line">    public FileHelper(Context mContext) &#123;</span><br><span class="line">        this.mContext = mContext;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件保存的方法，写入到文件中，所以是输出流</span><br><span class="line">     */</span><br><span class="line">    public void save(String adNum, String time) &#123;</span><br><span class="line">        String content = &quot;广告位编号：&quot; + adNum + &quot;，播放时长：&quot; + time;</span><br><span class="line">        FileOutputStream fos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            // Context.MODE_PRIVATE私有权限，Context.MODE_APPEND追加写入到已有内容的后面</span><br><span class="line">            fos = mContext.openFileOutput(getFileName(), Context.MODE_APPEND);</span><br><span class="line">            fos.write(content.getBytes());</span><br><span class="line">            fos.write(&quot;\r\n&quot;.getBytes());//写入换行</span><br><span class="line">        &#125; catch (IOException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (fos != null) &#123;</span><br><span class="line">                try &#123;</span><br><span class="line">                    fos.close();</span><br><span class="line">                &#125; catch (IOException e) &#123;</span><br><span class="line">                    e.printStackTrace();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件读取的方法</span><br><span class="line">     */</span><br><span class="line">    public String read(String filename) throws IOException &#123;</span><br><span class="line">        FileInputStream fis = mContext.openFileInput(filename);</span><br><span class="line">        byte[] buff = new byte[1024];</span><br><span class="line">        StringBuilder sb = new StringBuilder(&quot;&quot;);</span><br><span class="line">        int len = 0;</span><br><span class="line">        while ((len = fis.read(buff)) &gt; 0) &#123;</span><br><span class="line">            sb.append(new String(buff, 0, len));</span><br><span class="line">        &#125;</span><br><span class="line">        fis.close();</span><br><span class="line">        return sb.toString();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * get file name such as 20171031.txt</span><br><span class="line">     *</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private String getFileName() &#123;</span><br><span class="line">        return TimeUtil.getCurrentDay() + &quot;.txt&quot;;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>转载请注明出处，谢谢！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>txt</tag>
-        <tag>文件读写</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>CentOS7.x 搭建 GitLab 教程</title>
-    <url>/2017/09/24/201709242431/</url>
-    <content><![CDATA[<p>今天闲来无事，想起之前买了一个阿里云 ECS，一直闲置着没用，一时兴起就想搭个自己的 GitLab 玩玩，GitLab 官网也提供了安装教程，很简单，照着步骤一步步基本没什么问题，可能安装的过程中有一些坑需要自己去解决。</p>
-<h2 id="1-安装-GitLab"><a href="#1-安装-GitLab" class="headerlink" title="1.安装 GitLab"></a>1.安装 GitLab</h2><p>打开 GitLab 官网 <a href="https://www.gitlab.com.cn/installation/#centos-7">https://www.gitlab.com.cn/installation/#centos-7</a></p>
-<p>根据自己的系统选择，我们选择 CentOS7</p>
-<p><img src="https://img-blog.csdn.net/20180519142033865?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图1"></p>
-<p>首先，安装并配置必要的依赖关系，确保打开防火墙的 SSH 和 HTTP 的访问，如果没有，需要您输入下面命令打开</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">sudo yum install -y curl policycoreutils-python openssh-server</span><br><span class="line">sudo systemctl enable sshd</span><br><span class="line">sudo systemctl start sshd</span><br><span class="line">sudo firewall-cmd --permanent --add-service=http</span><br><span class="line">sudo systemctl reload firewalld</span><br></pre></td></tr></table></figure>
-
-<p>接下来安装 Postfix 发送邮件通知服务，或者如果您想使用其他方式（SMTP）来发送电子邮件，请跳过此步骤，并在安装了 GitLab 之后配置一个外部SMTP服务器。</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">sudo yum install postfix</span><br><span class="line">sudo systemctl enable postfix</span><br><span class="line">sudo systemctl start postfix</span><br></pre></td></tr></table></figure>
-
-<p>添加 GitLab 包仓库并安装包</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">curl https://packages.gitlab.com/install/repositories/gitlab/gitlab-ee/script.rpm.sh | sudo bash</span><br></pre></td></tr></table></figure>
-
-<p>接下来，安装 GitLab 包，将 “<a href="http://gitlab.example.com”/">http://gitlab.example.com”</a> 更改为您想要访问 GitLab 的URL，安装将自动配置并在使用该 URL 来访问 GitLab，HTTPS 需要安装完成后来配置。</p>
-<p>温馨提示：此处如果设置为域名访问，如果域名没有备案就会出现无法访问，如果不想备案网站域名，那么此处直接配置为服务器的公网 IP 即可。</p>
-<p>因为我配置的是域名，因为我的域名没有备案，所以我访问的时候提示我备案域名，如下图：</p>
-<p><img src="https://img-blog.csdn.net/20180519142400510?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图2"></p>
-<p>配置完成后就开始下载并安装，过程大概会持续一个小时左右，视服务器具体带宽而定。</p>
-<p>如果 GitLab 已经安装完成，并且你已经配置了域名想要修改配置变成 ip，按如下步骤执行命令：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vim  /etc/gitlab/gitlab.rb</span><br></pre></td></tr></table></figure>
-
-<p>找到 external_url 设置为你的 IP + 端口即可，注意这里设置的端口不能被占用，默认是 8080 端口，如果 8080 已经使用，请自定义其它端口，并在防火墙设置开放相对应的端口。</p>
-<p>然后重置并启动 GitLab 执行：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl reconfigure</span><br><span class="line">gitlab-ctl restart</span><br></pre></td></tr></table></figure>
-
-<p>然后执行：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl status</span><br></pre></td></tr></table></figure>
-
-<p>查看 GitLab 运行状态是否正常</p>
-<p>访问 GitLab 页面：</p>
-<p>输入你配置的ip或者域名来访问 GitLab，如果没有什么异常，会出现如下页面</p>
-<p><img src="https://img-blog.csdn.net/20180519142153848?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图3"></p>
-<p>第一次访问会提示修改密码，你需要按提示修改即可，默认账户名是 <code>root</code></p>
-<p>至此，GitLab 的安装就算完啦。</p>
-<h2 id="2-配置-postfix-邮件服务"><a href="#2-配置-postfix-邮件服务" class="headerlink" title="2.配置 postfix 邮件服务"></a>2.配置 postfix 邮件服务</h2><p>发邮件系统我们用 Postfix，SMTP 系统默认是开启的，我们先设置关闭 SMTP，开启 Postfix</p>
-<p>关闭 SMTP：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vim /etc/gitlab/gitlab.rb</span><br></pre></td></tr></table></figure>
-
-<p>找到 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">#gitlab_rails[&#x27;smtp_enable&#x27;] = true</span><br></pre></td></tr></table></figure>
-
-<p>改为 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab_rails[&#x27;smtp_enable&#x27;] = false</span><br></pre></td></tr></table></figure>
-
-<p>修改后执行</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl reconfigure</span><br></pre></td></tr></table></figure>
-
-<p>另一种是关闭 Postfix，设置开启 SMTP，相关教程请参考官网</p>
-<p><a href="https://doc.gitlab.cc/omnibus/settings/smtp.html">https://doc.gitlab.cc/omnibus/settings/smtp.html</a></p>
-<p>此处以配置 163 邮箱为例：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab_rails[‘smtp_enable’] = true </span><br><span class="line">gitlab_rails[‘smtp_address’] = “smtp.163.com” </span><br><span class="line">gitlab_rails[‘smtp_port’] = 25 </span><br><span class="line">gitlab_rails[‘smtp_user_name’] = “xxx@163.com” </span><br><span class="line">gitlab_rails[‘smtp_password’] = “xxx” </span><br><span class="line">gitlab_rails[‘smtp_domain’] = “163.com” </span><br><span class="line">gitlab_rails[‘smtp_authentication’] = :login </span><br><span class="line">gitlab_rails[‘smtp_enable_starttls_auto’] = true</span><br><span class="line">gitlab_rails[‘gitlab_email_from’] = “xxx@163.com” </span><br><span class="line">user[“git_user_email”] = “xxx@163.com”</span><br></pre></td></tr></table></figure>
-
-<p>登录到 GitLab 并添加一个 GitLab 账户，并添加设置用户的邮箱地址，测试是否可以收到邮件通知，如果创建完成，设置的邮箱收到邮件说明邮件服务没有问题，注意如果没有收到邮件，有时候邮箱会拦截邮件，你在垃圾邮件中看看是否邮件被拦截，如果被拦截，你可以将此邮件添加到白名单中。</p>
-<h2 id="3-其他异常情况处理"><a href="#3-其他异常情况处理" class="headerlink" title="3.其他异常情况处理"></a>3.其他异常情况处理</h2><p>另外，如果 访问 GitLab 时的速度非常慢，或者报 502 错误，如下图</p>
-<p><img src="https://img-blog.csdn.net/20180519142248145?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图4"></p>
-<p>可能是你的服务器配置太低，GitLab 官方建议装 GitLab 的服务器的配置最低要求为：CPU 2核心 + 4GB可用内存(RAM + Swap)。 如果服务器配置过低，可能导致您访问 GitLab的速度过慢，甚至会出现无响应等状况。</p>
-<p>提示 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">FirewallD is not running</span><br></pre></td></tr></table></figure>
-
-<p>说明防火墙未开启！</p>
-<p>执行 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">systemctl status firewalld</span><br></pre></td></tr></table></figure>
-
-<p>如果出现 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Active: inactive (dead)</span><br></pre></td></tr></table></figure>
-
-<p>表示防火墙未开启。</p>
-<p>开启防火墙：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">systemctl start firewalld</span><br></pre></td></tr></table></figure>
-
-<p>再次查看防火墙状态，如果出现 </p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Active: active (running)</span><br></pre></td></tr></table></figure>
-
-<p>表示防火墙开启成功。</p>
-<p>至此，GitLab的安装、配置就完了。</p>
-<p><img src="https://img-blog.csdn.net/20180519142917953?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="长按关注"></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>CentOS</tag>
-        <tag>GitLab</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 实现多语言 so easy</title>
     <url>/2017/09/24/201709242429/</url>
     <content><![CDATA[<blockquote>
@@ -55165,6 +55109,23 @@ Thanks all.
       </tags>
   </entry>
   <entry>
+    <title>Android 追加换行写入内容到 txt 文件中</title>
+    <url>/2017/09/24/201709242430/</url>
+    <content><![CDATA[<p>实现思路为：使用 Context.MODE_APPEND 属性将每次内容的写入到上次内容的尾部，然后在每次写入内容完成之后写入一个回车换行符**fos.write(“\r\n”.getBytes());**即可。</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line"> * Created by Feifei on 2017/10/31 :)</span><br><span class="line"> * Function:</span><br><span class="line"> */</span><br><span class="line"></span><br><span class="line">public class FileHelper &#123;</span><br><span class="line"></span><br><span class="line">    private Context mContext;</span><br><span class="line"></span><br><span class="line">    public FileHelper(Context mContext) &#123;</span><br><span class="line">        this.mContext = mContext;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件保存的方法，写入到文件中，所以是输出流</span><br><span class="line">     */</span><br><span class="line">    public void save(String adNum, String time) &#123;</span><br><span class="line">        String content = &quot;广告位编号：&quot; + adNum + &quot;，播放时长：&quot; + time;</span><br><span class="line">        FileOutputStream fos = null;</span><br><span class="line">        try &#123;</span><br><span class="line">            // Context.MODE_PRIVATE私有权限，Context.MODE_APPEND追加写入到已有内容的后面</span><br><span class="line">            fos = mContext.openFileOutput(getFileName(), Context.MODE_APPEND);</span><br><span class="line">            fos.write(content.getBytes());</span><br><span class="line">            fos.write(&quot;\r\n&quot;.getBytes());//写入换行</span><br><span class="line">        &#125; catch (IOException e) &#123;</span><br><span class="line">            e.printStackTrace();</span><br><span class="line">        &#125; finally &#123;</span><br><span class="line">            if (fos != null) &#123;</span><br><span class="line">                try &#123;</span><br><span class="line">                    fos.close();</span><br><span class="line">                &#125; catch (IOException e) &#123;</span><br><span class="line">                    e.printStackTrace();</span><br><span class="line">                &#125;</span><br><span class="line">            &#125;</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * 定义文件读取的方法</span><br><span class="line">     */</span><br><span class="line">    public String read(String filename) throws IOException &#123;</span><br><span class="line">        FileInputStream fis = mContext.openFileInput(filename);</span><br><span class="line">        byte[] buff = new byte[1024];</span><br><span class="line">        StringBuilder sb = new StringBuilder(&quot;&quot;);</span><br><span class="line">        int len = 0;</span><br><span class="line">        while ((len = fis.read(buff)) &gt; 0) &#123;</span><br><span class="line">            sb.append(new String(buff, 0, len));</span><br><span class="line">        &#125;</span><br><span class="line">        fis.close();</span><br><span class="line">        return sb.toString();</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    /**</span><br><span class="line">     * get file name such as 20171031.txt</span><br><span class="line">     *</span><br><span class="line">     * @return</span><br><span class="line">     */</span><br><span class="line">    private String getFileName() &#123;</span><br><span class="line">        return TimeUtil.getCurrentDay() + &quot;.txt&quot;;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>转载请注明出处，谢谢！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>txt</tag>
+        <tag>文件读写</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>CentOS7 安装 MySQL 8.0)</title>
     <url>/2017/09/24/201709242432/</url>
     <content><![CDATA[<p>个人服务器搭建一个 MySQL 数据库，来读写一些简单的接口数据处理。</p>
@@ -55225,6 +55186,94 @@ Thanks all.
       <tags>
         <tag>串口</tag>
         <tag>NDK</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>CentOS7.x 搭建 GitLab 教程</title>
+    <url>/2017/09/24/201709242431/</url>
+    <content><![CDATA[<p>今天闲来无事，想起之前买了一个阿里云 ECS，一直闲置着没用，一时兴起就想搭个自己的 GitLab 玩玩，GitLab 官网也提供了安装教程，很简单，照着步骤一步步基本没什么问题，可能安装的过程中有一些坑需要自己去解决。</p>
+<h2 id="1-安装-GitLab"><a href="#1-安装-GitLab" class="headerlink" title="1.安装 GitLab"></a>1.安装 GitLab</h2><p>打开 GitLab 官网 <a href="https://www.gitlab.com.cn/installation/#centos-7">https://www.gitlab.com.cn/installation/#centos-7</a></p>
+<p>根据自己的系统选择，我们选择 CentOS7</p>
+<p><img src="https://img-blog.csdn.net/20180519142033865?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图1"></p>
+<p>首先，安装并配置必要的依赖关系，确保打开防火墙的 SSH 和 HTTP 的访问，如果没有，需要您输入下面命令打开</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">sudo yum install -y curl policycoreutils-python openssh-server</span><br><span class="line">sudo systemctl enable sshd</span><br><span class="line">sudo systemctl start sshd</span><br><span class="line">sudo firewall-cmd --permanent --add-service=http</span><br><span class="line">sudo systemctl reload firewalld</span><br></pre></td></tr></table></figure>
+
+<p>接下来安装 Postfix 发送邮件通知服务，或者如果您想使用其他方式（SMTP）来发送电子邮件，请跳过此步骤，并在安装了 GitLab 之后配置一个外部SMTP服务器。</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">sudo yum install postfix</span><br><span class="line">sudo systemctl enable postfix</span><br><span class="line">sudo systemctl start postfix</span><br></pre></td></tr></table></figure>
+
+<p>添加 GitLab 包仓库并安装包</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">curl https://packages.gitlab.com/install/repositories/gitlab/gitlab-ee/script.rpm.sh | sudo bash</span><br></pre></td></tr></table></figure>
+
+<p>接下来，安装 GitLab 包，将 “<a href="http://gitlab.example.com”/">http://gitlab.example.com”</a> 更改为您想要访问 GitLab 的URL，安装将自动配置并在使用该 URL 来访问 GitLab，HTTPS 需要安装完成后来配置。</p>
+<p>温馨提示：此处如果设置为域名访问，如果域名没有备案就会出现无法访问，如果不想备案网站域名，那么此处直接配置为服务器的公网 IP 即可。</p>
+<p>因为我配置的是域名，因为我的域名没有备案，所以我访问的时候提示我备案域名，如下图：</p>
+<p><img src="https://img-blog.csdn.net/20180519142400510?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图2"></p>
+<p>配置完成后就开始下载并安装，过程大概会持续一个小时左右，视服务器具体带宽而定。</p>
+<p>如果 GitLab 已经安装完成，并且你已经配置了域名想要修改配置变成 ip，按如下步骤执行命令：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vim  /etc/gitlab/gitlab.rb</span><br></pre></td></tr></table></figure>
+
+<p>找到 external_url 设置为你的 IP + 端口即可，注意这里设置的端口不能被占用，默认是 8080 端口，如果 8080 已经使用，请自定义其它端口，并在防火墙设置开放相对应的端口。</p>
+<p>然后重置并启动 GitLab 执行：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl reconfigure</span><br><span class="line">gitlab-ctl restart</span><br></pre></td></tr></table></figure>
+
+<p>然后执行：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl status</span><br></pre></td></tr></table></figure>
+
+<p>查看 GitLab 运行状态是否正常</p>
+<p>访问 GitLab 页面：</p>
+<p>输入你配置的ip或者域名来访问 GitLab，如果没有什么异常，会出现如下页面</p>
+<p><img src="https://img-blog.csdn.net/20180519142153848?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图3"></p>
+<p>第一次访问会提示修改密码，你需要按提示修改即可，默认账户名是 <code>root</code></p>
+<p>至此，GitLab 的安装就算完啦。</p>
+<h2 id="2-配置-postfix-邮件服务"><a href="#2-配置-postfix-邮件服务" class="headerlink" title="2.配置 postfix 邮件服务"></a>2.配置 postfix 邮件服务</h2><p>发邮件系统我们用 Postfix，SMTP 系统默认是开启的，我们先设置关闭 SMTP，开启 Postfix</p>
+<p>关闭 SMTP：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vim /etc/gitlab/gitlab.rb</span><br></pre></td></tr></table></figure>
+
+<p>找到 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">#gitlab_rails[&#x27;smtp_enable&#x27;] = true</span><br></pre></td></tr></table></figure>
+
+<p>改为 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab_rails[&#x27;smtp_enable&#x27;] = false</span><br></pre></td></tr></table></figure>
+
+<p>修改后执行</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab-ctl reconfigure</span><br></pre></td></tr></table></figure>
+
+<p>另一种是关闭 Postfix，设置开启 SMTP，相关教程请参考官网</p>
+<p><a href="https://doc.gitlab.cc/omnibus/settings/smtp.html">https://doc.gitlab.cc/omnibus/settings/smtp.html</a></p>
+<p>此处以配置 163 邮箱为例：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">gitlab_rails[‘smtp_enable’] = true </span><br><span class="line">gitlab_rails[‘smtp_address’] = “smtp.163.com” </span><br><span class="line">gitlab_rails[‘smtp_port’] = 25 </span><br><span class="line">gitlab_rails[‘smtp_user_name’] = “xxx@163.com” </span><br><span class="line">gitlab_rails[‘smtp_password’] = “xxx” </span><br><span class="line">gitlab_rails[‘smtp_domain’] = “163.com” </span><br><span class="line">gitlab_rails[‘smtp_authentication’] = :login </span><br><span class="line">gitlab_rails[‘smtp_enable_starttls_auto’] = true</span><br><span class="line">gitlab_rails[‘gitlab_email_from’] = “xxx@163.com” </span><br><span class="line">user[“git_user_email”] = “xxx@163.com”</span><br></pre></td></tr></table></figure>
+
+<p>登录到 GitLab 并添加一个 GitLab 账户，并添加设置用户的邮箱地址，测试是否可以收到邮件通知，如果创建完成，设置的邮箱收到邮件说明邮件服务没有问题，注意如果没有收到邮件，有时候邮箱会拦截邮件，你在垃圾邮件中看看是否邮件被拦截，如果被拦截，你可以将此邮件添加到白名单中。</p>
+<h2 id="3-其他异常情况处理"><a href="#3-其他异常情况处理" class="headerlink" title="3.其他异常情况处理"></a>3.其他异常情况处理</h2><p>另外，如果 访问 GitLab 时的速度非常慢，或者报 502 错误，如下图</p>
+<p><img src="https://img-blog.csdn.net/20180519142248145?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="图4"></p>
+<p>可能是你的服务器配置太低，GitLab 官方建议装 GitLab 的服务器的配置最低要求为：CPU 2核心 + 4GB可用内存(RAM + Swap)。 如果服务器配置过低，可能导致您访问 GitLab的速度过慢，甚至会出现无响应等状况。</p>
+<p>提示 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">FirewallD is not running</span><br></pre></td></tr></table></figure>
+
+<p>说明防火墙未开启！</p>
+<p>执行 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">systemctl status firewalld</span><br></pre></td></tr></table></figure>
+
+<p>如果出现 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Active: inactive (dead)</span><br></pre></td></tr></table></figure>
+
+<p>表示防火墙未开启。</p>
+<p>开启防火墙：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">systemctl start firewalld</span><br></pre></td></tr></table></figure>
+
+<p>再次查看防火墙状态，如果出现 </p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Active: active (running)</span><br></pre></td></tr></table></figure>
+
+<p>表示防火墙开启成功。</p>
+<p>至此，GitLab的安装、配置就完了。</p>
+<p><img src="https://img-blog.csdn.net/20180519142917953?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="长按关注"></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>CentOS</tag>
+        <tag>GitLab</tag>
       </tags>
   </entry>
   <entry>

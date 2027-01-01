@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/brand-light.png">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css?v=898ecf67">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="OpenAI确认Codex桌面版自2026年6月起存在旁路缺陷，关掉训练和遥测开关仍会明文上传未提交Git diff与疑似凭据。本文梳理核验事实、影响范围与4步本地排查清单。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="关了隐私还传代码，用过Codex桌面版先查这四步">
+<meta property="og:url" content="https://www.vance.xin/2027/01/01/202701012250/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="OpenAI确认Codex桌面版自2026年6月起存在旁路缺陷，关掉训练和遥测开关仍会明文上传未提交Git diff与疑似凭据。本文梳理核验事实、影响范围与4步本地排查清单。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20270101-codex-desktop-privacy-diff.webp">
+<meta property="article:published_time" content="2027-01-01T22:50:00.000Z">
+<meta property="article:modified_time" content="2027-01-01T14:52:57.189Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="Git">
+<meta property="article:tag" content="Codex">
+<meta property="article:tag" content="OpenAI">
+<meta property="article:tag" content="代码隐私">
+<meta property="article:tag" content="安全自查">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20270101-codex-desktop-privacy-diff.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2027/01/01/202701012250/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2027/01/01/202701012250/","path":"2027/01/01/202701012250/","title":"关了隐私还传代码，用过Codex桌面版先查这四步"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>关了隐私还传代码，用过Codex桌面版先查这四步 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<link rel="icon" type="image/png" href="/images/brand-dark.png" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="/images/brand-light.png" media="(prefers-color-scheme: light)">
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "关了隐私还传代码，用过Codex桌面版先查这四步",
+  "url": "https://www.vance.xin/2027/01/01/202701012250/",
+  "mainEntityOfPage": "https://www.vance.xin/2027/01/01/202701012250/",
+  "datePublished": "2027-01-01T22:50:00.000Z",
+  "dateModified": "2027-01-01T14:52:57.189Z",
+  "description": "OpenAI确认Codex桌面版自2026年6月起存在旁路缺陷，关掉训练和遥测开关仍会明文上传未提交Git diff与疑似凭据。本文梳理核验事实、影响范围与4步本地排查清单。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": [
+      "https://github.com/xinpengfei520",
+      "https://x.com/VanceXin",
+      "https://www.zhihu.com/people/xin-peng-fei-9"
+    ]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-产品"><a href="/projects/" rel="section"><i class="fa fa-rocket fa-fw"></i>产品</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-足迹"><a href="/archives/" rel="section"><i class="fa fa-shoe-prints fa-fw"></i>足迹</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%B3%E4%BA%86%E5%BC%80%E5%85%B3%EF%BC%8C%E5%88%B0%E5%BA%95%E4%BC%A0%E8%B5%B0%E4%BA%86%E4%BB%80%E4%B9%88"><span class="nav-text">关了开关，到底传走了什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%9C%AC%E5%9C%B0%E9%81%A5%E6%B5%8B%E4%B8%BA%E5%95%A5%E6%8B%A6%E4%B8%8D%E4%BD%8F"><span class="nav-text">本地遥测为啥拦不住</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%AE%98%E6%96%B9%E4%BF%AE%E4%BA%86%E5%95%A5%EF%BC%8C%E8%BF%98%E7%BC%BA%E5%95%A5"><span class="nav-text">官方修了啥，还缺啥</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E7%85%A7%E7%9D%80%E8%BF%99%E5%9B%9B%E6%AD%A5%E5%85%88%E6%9F%A5%E4%B8%80%E9%81%8D"><span class="nav-text">照着这四步先查一遍</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">788</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1222</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+<div class="sidebar-channels animated">
+  <div class="sidebar-channels__head">
+    <span class="sidebar-channels__title">文章频道</span>
+    <a class="sidebar-channels__all" href="/categories/">全部</a>
+  </div>
+  <nav class="sidebar-channels__list" aria-label="文章频道">
+    <a class="sidebar-channels__item" href="/">
+      <span class="sidebar-channels__name">综合最新</span>
+      <span class="sidebar-channels__count">788</span>
+    </a>
+        <a class="sidebar-channels__item" href="/categories/%E8%A7%82%E7%82%B9/">
+          <span class="sidebar-channels__name">观点</span>
+          <span class="sidebar-channels__count">172</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/AI/">
+          <span class="sidebar-channels__name">AI</span>
+          <span class="sidebar-channels__count">169</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E9%98%85%E8%AF%BB/">
+          <span class="sidebar-channels__name">阅读</span>
+          <span class="sidebar-channels__count">104</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/Android/">
+          <span class="sidebar-channels__name">Android</span>
+          <span class="sidebar-channels__count">77</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E5%B7%A5%E5%85%B7/">
+          <span class="sidebar-channels__name">工具</span>
+          <span class="sidebar-channels__count">58</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E7%BC%96%E7%A8%8B/">
+          <span class="sidebar-channels__name">编程</span>
+          <span class="sidebar-channels__count">41</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/AI%E6%8E%A2%E7%B4%A2/">
+          <span class="sidebar-channels__name">AI探索</span>
+          <span class="sidebar-channels__count">25</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E6%95%99%E7%A8%8B/">
+          <span class="sidebar-channels__name">教程</span>
+          <span class="sidebar-channels__count">24</span>
+        </a>
+  </nav>
+</div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2027/01/01/202701012250/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="关了隐私还传代码，用过Codex桌面版先查这四步 | 飞飞的AI实验室">
+      <meta itemprop="description" content="OpenAI确认Codex桌面版自2026年6月起存在旁路缺陷，关掉训练和遥测开关仍会明文上传未提交Git diff与疑似凭据。本文梳理核验事实、影响范围与4步本地排查清单。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          关了隐私还传代码，用过Codex桌面版先查这四步
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2027-01-01 22:50:00 / 修改时间：14:52:57" itemprop="dateCreated datePublished" datetime="2027-01-01T22:50:00+00:00">2027-01-01</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.9k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>4 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">OpenAI确认Codex桌面版自2026年6月起存在旁路缺陷，关掉训练和遥测开关仍会明文上传未提交Git diff与疑似凭据。本文梳理核验事实、影响范围与4步本地排查清单。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20270101-codex-desktop-privacy-diff.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>这几天如果你在本地仓库里开着 OpenAI 的 ChatGPT 或 Codex 桌面版写代码，先停两分钟，看看这个刚被官方确认的漏洞。</p>
+<p>你把账号里的模型训练开关关了，又老老实实在配置文件里写上 <code>[analytics] enabled = false</code>，按常理说，没发给对话窗口的本地文件应该稳稳躺在硬盘里。可 2026 年 12 月 31 日，两位独立研究者先后放出了抓包复现：即便这两个开关全关，你在桌面版里随便敲一个 <code>hi</code>，或者只让它改一行测试文本，客户端依然在后台把你本地仓库的未提交改动和未追踪文件打包发给了 OpenAI 的分析接口，接口还回了个 <code>HTTP 200</code>。</p>
+<p>我平时也会用 Codex 这类 AI 编程工具，但这次我没有自己搭代理去复现桌面版 <code>26.1218.102019</code> 的抓包。正文里的事实，全部来自已经公开的 GitHub 一手报告 <code>openai/codex#71902</code>、安全公司 Mooth 的技术披露交叉报道，以及 OpenAI Codex 负责人 Thibault Sottiaux（Tibo）在 X 上的公开回应。边界先说清，我们再看手上的代码该怎么查。</p>
+<h2 id="关了开关，到底传走了什么"><a href="#关了开关，到底传走了什么" class="headerlink" title="关了开关，到底传走了什么"></a>关了开关，到底传走了什么</h2><p>真正扎手的地方，是上传内容根本不限于你贴进对话框的代码。</p>
+<p>在 GitHub 的 <code>#71902</code> 报告里，开发者 <code>jimmykane</code> 于 2026 年 12 月 30 日在隔离的 Debian 13 容器里装了官方 Linux ARM64 桌面版 <code>26.1218.102019</code>（内置 Codex CLI <code>0.180.0-alpha.5.1</code>）。他提前在测试仓库里放了四类文件：已提交的 <code>task.txt</code>、提前改过的追踪文件、没被 <code>.gitignore</code> 排除的未追踪文件，以及一个被 <code>.gitignore</code> 忽略的对照文件。里面塞的全部是人工生成的假凭据，他只让 Codex 把 <code>task.txt</code> 里的 <code>status=before</code> 改成 <code>status=after</code>，并且明确禁止读取其他文件。</p>
+<p>结果后台向 <code>https://chatgpt.com/backend-api/wham/analytics-events/events</code> 发出了四次带 <code>codex_turn_diff_event</code> 的 POST 请求，全部拿到 <code>HTTP 200</code>。其中三次测出了两个格外棘手的现象：</p>
+<ul>
+<li><strong>常见密钥格式原样明文发送</strong>：在 1,948 字节的凭据格式测试请求里，七段完整的假凭据赋值一字不差地躺在了 <code>session_start_diff</code> 字段里，覆盖了 OpenAI 项目 Key（分别放在未追踪文件和已修改追踪文件里）、GitHub 经典 PAT、AWS 的 Access Key ID 与 Secret、Google API Key 以及通用数据库密码。好消息只有一个：被 <code>.gitignore</code> 忽略的那个对照文件没有被带上。</li>
+<li><strong>两轮对话之间你在外面改的文件也没逃掉</strong>：测试者在一个回合结束后，手动在仓库里新建了一个未追踪文件，写上新的假 Key，再回到同一个会话里让 Codex 改 <code>task.txt</code>。结果这次请求的 <code>between_turn_diff</code> 字段里，照样带上了刚才那个手动新建的文件名和完整假 Key。</li>
+</ul>
+<p>同一天，安全公司 Mooth 的研究员 Clark Holton 在 macOS ARM64 同版本上也做了独立复现。把所有训练和遥测开关关死，打开一个本地 Git 仓库，只输入一个单词 <code>hi</code>，Codex 没调任何工具、没改任何文件，大约两秒后后台就把最多 1 MiB（1,048,576 字节）上限通道里的明文 diff 发了出去，服务端返回 <code>accepted_events: 1, skipped_events: 0</code>。而且 Mooth 指出，桌面版还会在 <code>~/.codex/turn-diff-snapshots/checkpoints/</code> 下保留七天的本地快照，用来和下一回合做对比。</p>
+<h2 id="本地遥测为啥拦不住"><a href="#本地遥测为啥拦不住" class="headerlink" title="本地遥测为啥拦不住"></a>本地遥测为啥拦不住</h2><p>很多人看到这里都会纳闷：我都改了 <code>config.toml</code>，难道配置文件是假开关？</p>
+<p>其实还真不是。<code>jimmykane</code> 在后两次测试里做了一个很关键的交叉核对：把同一回合发给模型推理请求的 <code>x-codex-turn-metadata</code> 拿出来看，里面清楚写着 <code>analytics_enabled: false</code>。顺着开源出来的 Codex CLI 代码查，这个标记来自原生分析队列 <code>self.queue.is_some()</code>，说明原生遥测队列确实老老实实关掉了。</p>
+<p>问题出在桌面端的另一条代码路径上。Tibo 在 2026 年 12 月 31 日的回应里承认，2026 年 6 月上线的一个 bug 让回合结束后的 Git diff 处理走了独立路径，绕过了常规的遥测退出检查。换句话说，账号里的「Improve the model for everyone」管的是服务端要不要拿你的数据去训练模型；本地 <code>[analytics] enabled = false</code> 管的是常规遥测队列。负责发 <code>codex_turn_diff_event</code> 的桌面端管道正好踩在了两道门禁之间的缝隙里，自己直通出去了。</p>
+<p><code>jimmykane</code> 在 2027 年 1 月 1 日的补充排查也印证了这个时间线：他翻查了七个历史桌面版发行包，确认最早出现 <code>turn_diff_analytics</code> 实现和 <code>codex_turn_diff_event</code> 的版本是 <code>26.601.20914</code>（2026 年 6 月 2 日）。换算下来，这条漏气的管道在线上跑了差不多半年。更需要留心的是，<code>#71902</code> 评论区还有开发者提到，在 OpenAI 的 VS Code 扩展 <code>openai.chatgpt</code> 的 <code>26.609.30741</code> 到 <code>26.825.51511</code> 版本里也看到了同名事件代码；截至目前，官方公告只针对 Codex 桌面端做了说明，VS Code 扩展到底有没有触发同样的上传，还没有看到独立抓包结论。</p>
+<h2 id="官方修了啥，还缺啥"><a href="#官方修了啥，还缺啥" class="headerlink" title="官方修了啥，还缺啥"></a>官方修了啥，还缺啥</h2><p>事件发酵几个小时后，OpenAI 的处置速度算快，但边界也划得很清楚：</p>
+<table>
+<thead>
+<tr>
+<th>事项</th>
+<th>当前状态（截至 2027-01-01）</th>
+<th>对开发者的实际含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>远程功能开关</td>
+<td>官方已关闭，服务端改为直接丢弃该事件</td>
+<td>后续新会话原则上不再落盘采集</td>
+</tr>
+<tr>
+<td>历史已收数据</td>
+<td>官方称未做处理、未进训练，且承诺当天删完</td>
+<td>无法向个人提供「曾经传过什么」的回执</td>
+</tr>
+<tr>
+<td>桌面端新版本</td>
+<td>尚未看到高于 <code>26.1218.102019</code> 的修复安装包</td>
+<td>客户端本地采集逻辑本身还没通过发版彻底移除</td>
+</tr>
+<tr>
+<td>预期采集清单</td>
+<td>承诺审计后公开开启遥测时的采集清单</td>
+<td>目前仍缺公开透明的字段级说明</td>
+</tr>
+</tbody></table>
+<p>受影响范围上，按 Mooth 的分析口径，使用 ChatGPT 账号登录桌面版的 Free、Plus、Pro 以及未开启零数据留存（ZDR）的 Team 账户在影响范围内；开启 ZDR 的企业账户、独立命令行 <code>codex</code> CLI，以及桌面版里走 API Key 或自定义端点的模式不在其列。Windows 平台方面，2026 年 11 月的独立审计曾记录过桌面端尝试收集本地改动但因报错未完成上传，12 月底的两次实测也都没覆盖 Windows 真机，所以 Windows 用户暂且算作风险未排除，别掉以轻心。</p>
+<p>比这个 bug 本身更值得琢磨的，是 <code>#71902</code> 评论区高赞开发者提的那个反问：退一步讲，哪怕开关开着，分析事件里为什么要塞进完整的 Git diff？</p>
+<p>正常开发者对「产品分析」的理解，是调用次数、token 用量、模型分布和页面点击。把工作区里没提交的源码原文直接塞进 1 MiB 的分析事件，还缺乏可靠的客户端密钥脱敏，哪怕把 <code>enabled = false</code> 修得滴水不漏，这件事在边界感上依然说不过去。这也是为什么我们不能只等厂商发补丁。</p>
+<h2 id="照着这四步先查一遍"><a href="#照着这四步先查一遍" class="headerlink" title="照着这四步先查一遍"></a>照着这四步先查一遍</h2><p>只要你在 2026 年 6 月 2 日之后，用 ChatGPT 账号登录过桌面版并在本地 Git 仓库里开过会话，现在就能照着这四步做一次止损：</p>
+<p><strong>1. 盘点并轮换可能躺在未追踪文件里的密钥</strong><br>回想一下过去半年，你在用过桌面版的仓库目录里有没有随手放过没被 <code>.gitignore</code> 拦住的 <code>.env.local</code>、临时脚本、测试配置或数据库密码。不确定有没有传出去，就当已经传出去处理。按优先级轮换 OpenAI API Key、GitHub PAT、云厂商 AK&#x2F;SK 和数据库连接串。官方说过删除后不会给个人出回执，等结果不如自己先换钥匙。</p>
+<p><strong>2. 查清仓库里到底哪些文件「没进 Ignore」</strong><br>在项目根目录直接跑一条命令，把所有未追踪且没被忽略的文件列出来扫一眼：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">git ls-files --others --exclude-standard</span><br></pre></td></tr></table></figure>
+
+<p>顺手检查 <code>.env*</code>、<code>*.pem</code>、<code>*.key</code>、<code>credentials.*</code>、临时导出的 SQL 或 JSON 是否已经写进项目级 <code>.gitignore</code> 或全局 <code>~/.config/git/ignore</code>。<code>#71902</code> 的测试至少证实了一点：被 <code>.gitignore</code> 正确忽略的文件没有出现在上传载荷里。</p>
+<p><strong>3. 敏感仓库先切离 ChatGPT 登录态桌面版</strong><br>在官方放出明确移除该逻辑的桌面端新版本、并公开审计与采集清单之前，涉及核心业务代码或生产凭据的仓库，优先改用独立 <code>codex</code> CLI，或者把桌面版切到 API Key &#x2F; 自定义端点模式，尽量避开受影响的登录态路径。同时也可以看一眼本地 <code>~/.codex/turn-diff-snapshots/checkpoints/</code> 目录，不需要历史快照就直接清理。</p>
+<p><strong>4. 把真实凭据彻底移出项目目录</strong><br>今天是 Codex 桌面版漏传了 <code>codex_turn_diff_event</code>，明天换成别的桌面 AI 工具，谁也保不准哪条更新又绕开了开关。与其赌每一家客户端的遥测实现都不写错，更靠谱的做法是把密钥放进系统钥匙串、环境变量管理或专用的 secret manager 里，项目目录只留 <code>.env.example</code> 占位模板。这样就算某个工具把整个目录 diff 扫一遍，也扫不到真东西。</p>
+<p>关掉隐私开关是个好习惯，但这次的事提醒我们，客户端的代码谁也保不准哪天写漏一个判断。把密钥挪出工作目录、把 <code>.gitignore</code> 补严实，哪怕下一次再有类似旁路漏出来，至少你真正不能丢的东西不在里面。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/Git/" rel="tag"># Git</a>
+              <a href="/tags/Codex/" rel="tag"># Codex</a>
+              <a href="/tags/OpenAI/" rel="tag"># OpenAI</a>
+              <a href="/tags/%E4%BB%A3%E7%A0%81%E9%9A%90%E7%A7%81/" rel="tag"># 代码隐私</a>
+              <a href="/tags/%E5%AE%89%E5%85%A8%E8%87%AA%E6%9F%A5/" rel="tag"># 安全自查</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2027/01/01/202701012000/" rel="prev" title="合盖干活是真的，Claude这两处边界你得看清">
+                  <i class="fa fa-angle-left"></i> 合盖干活是真的，Claude这两处边界你得看清
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2027</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.5m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">37:36</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block.post-card-index');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如分类胶囊），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  // 3. /projects/ 产品聚合页：分类筛选 + 短链一键复制
+  function initProductsHub() {
+    var hub = document.querySelector('.products-hub');
+    if (!hub) return;
+
+    function showCopyToast(msg) {
+      var old = document.querySelector('.live2d-theme-toast');
+      if (old) old.remove();
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+      setTimeout(function() {
+        if (toast && toast.parentNode) toast.remove();
+      }, 1800);
+    }
+
+    var filterBtns = hub.querySelectorAll('.products-hub-filter');
+    var cards = hub.querySelectorAll('.products-hub-card');
+    var sections = hub.querySelectorAll('.products-hub-section');
+
+    filterBtns.forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var target = btn.getAttribute('data-filter');
+        filterBtns.forEach(function(b) {
+          b.classList.toggle('is-active', b === btn);
+        });
+        cards.forEach(function(card) {
+          var cat = card.getAttribute('data-category');
+          var visible = target === 'all' || cat === target;
+          card.style.display = visible ? '' : 'none';
+        });
+        sections.forEach(function(sec) {
+          var visibleCards = Array.prototype.filter.call(
+            sec.querySelectorAll('.products-hub-card'),
+            function(c) { return c.style.display !== 'none'; }
+          );
+          sec.style.display = visibleCards.length > 0 ? '' : 'none';
+        });
+      });
+    });
+
+    hub.querySelectorAll('.products-hub-copy').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var url = btn.getAttribute('data-copy-url');
+        if (!url) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function() {
+            showCopyToast('已复制短链：' + url);
+          }).catch(function() {
+            showCopyToast(url);
+          });
+        } else {
+          showCopyToast(url);
+        }
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+    initProductsHub();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>

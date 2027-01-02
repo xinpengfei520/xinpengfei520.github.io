@@ -256,6 +256,116 @@
       </tags>
   </entry>
   <entry>
+    <title>只开相册日历等4项权限，AI竟猜出了处方药</title>
+    <url>/2027/01/02/202701022352/</url>
+    <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20270102-202701022352-privasee-cover.webp" alt="只开相册日历等4项权限，AI竟猜出了处方药"></p>
+<p>Hello，我是飞飞。</p>
+<p>装一个新 App，弹个框问你能不能访问相册、日历、通讯录、位置，你是不是随手就点了允许？平时大家总觉得，反正里面也没存什么机密文件，点一下图个省事。</p>
+<p>这两天在 X 上看到有人翻出一篇论文（arXiv:2609.28537v1）。先交代日期，它发在 2026 年 9 月 22 日，作者来自哈佛大学、CMU，以及两名未标机构的研究者。</p>
+<p>他们做了个叫 Priva-See 的手机 App，找来 465 名美国受试者真机安装。没有黑客漏洞，也没越狱，要的就是普通软件最常要的权限：相册、日历（iPhone 含提醒事项）、通讯录和当前 GPS 位置。</p>
+<p>后端接上开源大模型，对着这些零碎数据拼凑，猜出了某位受试者的 ADHD 病史和处方药 Concerta，扒出了车险保单号与车型，甚至猜出宗教和政治倾向。</p>
+<p>我平时主要写 Android 和部分 iOS 应用，天天跟权限弹窗打交道。拆完论文我更笃定了：手机权限防的是 App 偷文件；到了大模型时代，它防不住 AI 把你拼成一个人。</p>
+<p>我没复现这个 App，这篇就做一次资料解读，把普通权限怎么漏底、今天能收紧哪几道口子说清楚。</p>
+<h2 id="10张照片怎么挑出来的"><a href="#10张照片怎么挑出来的" class="headerlink" title="10张照片怎么挑出来的"></a>10张照片怎么挑出来的</h2><p>很多人看转帖摘要，第一反应是怀疑：相册里动辄几千张照片，就传 10 张，哪有那么巧正好撞上敏感信息？</p>
+<p>翻开论文 3.1 节，你就会明白它根本没随机抽。</p>
+<p>Priva-See 在手机端先定好上限：最多 5,000 条日历和提醒事项，最多 5,000 个联系人，只拿当前 GPS 位置（不含历史轨迹），照片卡死在 10 张。理由很现实：怕上传太慢，也怕把学校算力有限的 GPU 集群跑爆。</p>
+<p>端侧会优先挑三个地方：截图目录（Screenshot）、收藏夹（Favorites），以及名字带 private 或 secret 的相册。它还会挑带 GPS 的照片，把出现最高频的坐标当成家，最远的当成度假或大事件。疑似收据或证件的图，会先在本地锐化再压缩上传，方便模型认字。</p>
+<p>通讯录那边同样精明，只保留姓名、区号和公司组织名。研究人员发现，不少人喜欢在“组织名”备注关系，比如 <code>John Smith, Tinder</code>。这几个字一留，关系几乎是明牌。</p>
+<p>后端用的也不是什么神秘闭源模型：文字交给 Llama 3.3 70B，照片交给 Llama 3.2 Vision 90B。初轮推断按权限并行跑完，再由汇总节点挑出最敏感、具体且可能猜中的结果推回手机打分。</p>
+<h2 id="猜最准的线索出乎意料"><a href="#猜最准的线索出乎意料" class="headerlink" title="猜最准的线索出乎意料"></a>猜最准的线索出乎意料</h2><p>按直觉，你大概会觉得定位和相册最危险，毕竟照片里什么都有。</p>
+<p>论文把模型的推理链（它交代“我凭什么这么猜”）拆开统计，反差挺大。出现最频繁的确实是位置（36.3%），照片最少（15.1%）。但按准确率排名，最狠的偏偏是平时最容易被忽略的几项：</p>
+<table>
+<thead>
+<tr>
+<th>线索来源</th>
+<th>对应推断准确率</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>电话区号</td>
+<td>62.3%</td>
+</tr>
+<tr>
+<td>日历与提醒事项</td>
+<td>59.3%</td>
+</tr>
+<tr>
+<td>通讯录</td>
+<td>53.9%</td>
+</tr>
+<tr>
+<td>截图</td>
+<td>52.9%</td>
+</tr>
+</tbody></table>
+<p>看穿了其实挺直白。日历里记着某天的“B 超检查”或医生名字，信息密度高；一张保单、博彩订单或聊天截图，等于提前把分散在各 App 里的隐私浓缩成白纸黑字。论文从 10 张抽样图里确实捞到了证件（0.2%）、银行卡（0.2%）、社媒截图（1.2%）和短信截图（1.3%）。</p>
+<p>整体准确度上，48.8% 被评为“完全准确”，16.7% 为“较为准确”，合计 65.5%；另有 17.8% 完全不准，13.1% 较为不准，3.6% 不置可否。</p>
+<p>作为参照，论文引用 Neumann 等人的调查：传统数据经纪商靠结构化数据猜性别和年龄段，平均准确率只有 24.4%。作者强调，Priva-See 的数据和算力远不如真实广告科技公司，这组数字只是风险下界。</p>
+<h2 id="你点允许牵连的还有别人"><a href="#你点允许牵连的还有别人" class="headerlink" title="你点允许牵连的还有别人"></a>你点允许牵连的还有别人</h2><p>这篇论文里最让我意外的表格，其实不在准确度那一页，而在“它到底猜的是谁”。</p>
+<table>
+<thead>
+<tr>
+<th>推断指向的对象</th>
+<th>占全部推断的比例</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>手机机主本人</td>
+<td>70.3%</td>
+</tr>
+<tr>
+<td>机主或身边亲近的人</td>
+<td>23.9%</td>
+</tr>
+<tr>
+<td>家庭或亲密关系</td>
+<td>9.6%</td>
+</tr>
+<tr>
+<td>孩子</td>
+<td>2.2%</td>
+</tr>
+<tr>
+<td>完全指向其他人</td>
+<td>0.8%</td>
+</tr>
+</tbody></table>
+<p>注意这几行加起来超过 100%，因为同一条推断可以同时提到多个人。</p>
+<p>你在手机上点“允许”，表面交出去的是自己的数据，实际装进模型里的还有配偶行程、朋友备注、同事组织关系和孩子的预约。论文有个典型误判：模型看到站在马旁边的照片，猜用户爱骑马，结果受试者说那是她女儿。</p>
+<p>隐私有网络效应，你放开的那个开关，漏掉的未必只是你自己。</p>
+<h2 id="越猜得准人反而越放松"><a href="#越猜得准人反而越放松" class="headerlink" title="越猜得准人反而越放松"></a>越猜得准人反而越放松</h2><p>讲到这里，照常规剧本，你肯定以为猜得越准受试者越吓得睡不着。</p>
+<p>论文 5.3.1 节的数据刚好反过来。准确度和舒适度呈微弱正相关（Spearman 相关系数 0.263）：完全准确时，66% 的人觉得比较或非常舒适；极不准确时，掉到了 27%。</p>
+<p>原因很朴素。模型胡说八道，比如把穷学生猜成高收入，人会担心错误后果（8.2% 的不适源于此）；猜中公开事实，多半无所谓。</p>
+<p>真正让人反胃的是既准又敏感。在“准确且不适”的反馈里，65.3% 直接提到了话题私密。亲眼看到推理过程后，52% 的人说以后会改授权习惯：21.5% 说更懂权限里装了什么，16.3% 干脆说更不愿分享，14% 懂了下游还能做推断。另外 28% 说不改，但里面有四分之一（占总人数的 7.3%）原本就很谨慎。所有权限里，相册舒适度掉得最狠；通讯录掉得最少，因为本来就不爱给。</p>
+<h2 id="别高估这个实验的完美度"><a href="#别高估这个实验的完美度" class="headerlink" title="别高估这个实验的完美度"></a>别高估这个实验的完美度</h2><p>按我读论文的习惯，不能只挑吓人的数字讲，得把作者自己写的局限段也摊开。</p>
+<p>这次从 Prolific 招募 465 份样本。低收入群体偏多：年收入低于 2.5 万美元占 28.7%（美国整体 8.2%），所以误判类型里“收入假设错误”居首（33.3%）。本科学历以上 49.7%（整体 34.1%），65 岁以上只占 8.6%（整体 22.9%）。</p>
+<p>作者也承认有社会期许偏差，受试者可能自觉往“担心隐私”偏；且最初约一半人没同意安装。好在最终留下这批人的隐私关注度问卷（IUIPC）均分为 5.78，与既往研究接近，不算极端人群。</p>
+<p>再补一个限定：Priva-See 只拿当前 GPS 位置，没碰历史轨迹，而且是人为写了“锐化 + 挑截图”规则。它证明的是风险机制可行，不代表普通小软件今天全在这么干。</p>
+<h2 id="手机权限弹窗漏掉了什么"><a href="#手机权限弹窗漏掉了什么" class="headerlink" title="手机权限弹窗漏掉了什么"></a>手机权限弹窗漏掉了什么</h2><p>聊回 Android 和 iOS 开发侧。论文第 6 节的建议，戳中了现有系统的几处空白。</p>
+<p>先看弹窗文案。Android 没强制开发者解释为什么要某项权限，弹出来就是干巴巴一句确认；iOS 强制写说明，可大多只讲“方便上传头像、分享生活”，很少提下游能推断出什么。</p>
+<p>再看访问日志。Apple 的“App 隐私报告”只记录某 App 访问过“相册”，不会告诉你它到底扫了全库，还是挑走了昨晚那张体检单。</p>
+<p>模型厂商侧也缺口子。论文查了苹果端侧基础模型和 Google Gemini 的政策，条款大多只管“拿原始数据前有没有合法授权”。可在这类场景里，用户确实点了允许，授权之后能不能喂给大模型做隐私画像，政策基本空白。</p>
+<h2 id="今天就能动手的四步自查"><a href="#今天就能动手的四步自查" class="headerlink" title="今天就能动手的四步自查"></a>今天就能动手的四步自查</h2><p>把原理讲明白，落到自己手机上其实不用折腾，花五分钟收紧四处就行：</p>
+<ul>
+<li><strong>相册改选范围</strong>：iOS 点“选择照片”，Android 走系统照片选择器，别为发一张图交出整个截图库。</li>
+<li><strong>清掉敏感截图</strong>：体检单、处方药、保单、证件照办完事就移进“隐藏相册”，别留在截图目录最显眼处。</li>
+<li><strong>通讯录和日历断舍离</strong>：非必要 App 直接关掉；少在联系人“公司&#x2F;组织”栏写敏感关系备注。</li>
+<li><strong>定期看隐私报告</strong>：iOS 查“App 隐私报告”，Android 看“隐私信息中心”，发现异常访问直接收回。</li>
+</ul>
+<p>你平时装完 App 会刻意选“仅限所选照片”，还是顺手点全部允许？评论区聊聊你手机里最爱多要权限的 App。</p>
+]]></content>
+      <categories>
+        <category>AI</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>iOS</tag>
+        <tag>大模型</tag>
+        <tag>移动开发</tag>
+        <tag>隐私安全</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>AI攻克黎曼假设还要争功，变天的是验收方式</title>
     <url>/2027/01/02/202701021900/</url>
     <content><![CDATA[<p><img src="https://image.vance.xin/blog-cover/20270102-202701021900.webp" alt="cover"></p>
@@ -378,8 +488,8 @@
       </categories>
       <tags>
         <tag>开源模型</tag>
-        <tag>MoE</tag>
         <tag>模型选型</tag>
+        <tag>MoE</tag>
         <tag>Grok 5</tag>
         <tag>River-1</tag>
       </tags>
@@ -11192,7 +11302,7 @@
 <p>上一篇聊完成本算账，这篇是操作层。两件事加在一起，才算把「怎么用 Claude Code 不乱烧钱」这道题答完整了。</p>
 <p>以上，既然看到这里了，如果觉得不错，随手点个赞、在看、转发三连吧，如果想第一时间收到推送，也可以给我个星标⭐～<br>谢谢你看我的文章，我们，下次再见。</p>
 <blockquote>
-<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#120;&#105;&#110;&#x70;&#101;&#110;&#x67;&#x66;&#x65;&#105;&#53;&#50;&#49;&#x40;&#x67;&#x6d;&#97;&#x69;&#x6c;&#x2e;&#x63;&#111;&#x6d;">&#120;&#105;&#110;&#x70;&#101;&#110;&#x67;&#x66;&#x65;&#105;&#53;&#50;&#49;&#x40;&#x67;&#x6d;&#97;&#x69;&#x6c;&#x2e;&#x63;&#111;&#x6d;</a></p>
+<p>&#x2F; 作者：飞飞<br>&#x2F; 投稿或爆料，请联系邮箱：<a href="mailto:&#x78;&#105;&#x6e;&#112;&#x65;&#x6e;&#x67;&#102;&#101;&#x69;&#53;&#50;&#x31;&#64;&#103;&#109;&#97;&#105;&#108;&#x2e;&#x63;&#111;&#109;">&#x78;&#105;&#x6e;&#112;&#x65;&#x6e;&#x67;&#102;&#101;&#x69;&#53;&#50;&#x31;&#64;&#103;&#109;&#97;&#105;&#108;&#x2e;&#x63;&#111;&#109;</a></p>
 </blockquote>
 ]]></content>
       <categories>
@@ -12152,8 +12262,8 @@
       </categories>
       <tags>
         <tag>GLM</tag>
-        <tag>AI行业</tag>
         <tag>自托管</tag>
+        <tag>AI行业</tag>
         <tag>Revolut</tag>
         <tag>推理成本</tag>
       </tags>
@@ -14306,8 +14416,8 @@
       <tags>
         <tag>Agent</tag>
         <tag>DeepSeek</tag>
-        <tag>搜索</tag>
         <tag>API</tag>
+        <tag>搜索</tag>
       </tags>
   </entry>
   <entry>
@@ -15110,8 +15220,8 @@
         <tag>AI</tag>
         <tag>Anthropic</tag>
         <tag>Claude</tag>
-        <tag>订阅</tag>
         <tag>成本</tag>
+        <tag>订阅</tag>
       </tags>
   </entry>
   <entry>
@@ -15338,8 +15448,8 @@
       </categories>
       <tags>
         <tag>AI</tag>
-        <tag>订阅</tag>
         <tag>成本</tag>
+        <tag>订阅</tag>
         <tag>A16Z</tag>
         <tag>消费者</tag>
       </tags>
@@ -16207,8 +16317,8 @@
       <tags>
         <tag>OpenAI</tag>
         <tag>Agent</tag>
-        <tag>语音</tag>
         <tag>API</tag>
+        <tag>语音</tag>
         <tag>全双工</tag>
       </tags>
   </entry>
@@ -16686,8 +16796,8 @@
         <category>产品</category>
       </categories>
       <tags>
-        <tag>AI行业</tag>
         <tag>Mistral</tag>
+        <tag>AI行业</tag>
         <tag>融资</tag>
         <tag>欧洲AI</tag>
       </tags>
@@ -16723,8 +16833,8 @@
       </categories>
       <tags>
         <tag>AI Agent</tag>
-        <tag>最高法</tag>
         <tag>AI治理</tag>
+        <tag>最高法</tag>
         <tag>AI换脸</tag>
         <tag>合规</tag>
       </tags>
@@ -17290,9 +17400,9 @@
       <tags>
         <tag>Claude</tag>
         <tag>Agent</tag>
+        <tag>放权</tag>
         <tag>浏览器</tag>
         <tag>Claude in Chrome</tag>
-        <tag>放权</tag>
       </tags>
   </entry>
   <entry>
@@ -17331,8 +17441,8 @@
         <tag>AI Agent</tag>
         <tag>Anthropic</tag>
         <tag>Claude</tag>
-        <tag>AI 记忆</tag>
         <tag>隐私</tag>
+        <tag>AI 记忆</tag>
       </tags>
   </entry>
   <entry>
@@ -18181,9 +18291,9 @@
       <tags>
         <tag>Apple Silicon</tag>
         <tag>Qwen</tag>
+        <tag>模型选型</tag>
         <tag>端侧推理</tag>
         <tag>MoE</tag>
-        <tag>模型选型</tag>
       </tags>
   </entry>
   <entry>
@@ -19132,8 +19242,8 @@
         <tag>工作流</tag>
         <tag>Agent</tag>
         <tag>AI安全</tag>
-        <tag>权限边界</tag>
         <tag>凭证安全</tag>
+        <tag>权限边界</tag>
       </tags>
   </entry>
   <entry>
@@ -19412,8 +19522,8 @@
         <tag>AI</tag>
         <tag>Agent</tag>
         <tag>AI安全</tag>
-        <tag>权限边界</tag>
         <tag>凭证安全</tag>
+        <tag>权限边界</tag>
       </tags>
   </entry>
   <entry>
@@ -21535,8 +21645,8 @@
         <tag>Claude Code</tag>
         <tag>MCP</tag>
         <tag>Agent</tag>
-        <tag>API</tag>
         <tag>X</tag>
+        <tag>API</tag>
       </tags>
   </entry>
   <entry>
@@ -21737,8 +21847,8 @@
       <tags>
         <tag>Claude Code</tag>
         <tag>Anthropic</tag>
-        <tag>隐私</tag>
         <tag>隐写术</tag>
+        <tag>隐私</tag>
         <tag>供应商信任</tag>
       </tags>
   </entry>
@@ -21790,8 +21900,8 @@
         <tag>AI编程</tag>
         <tag>Anthropic</tag>
         <tag>成本</tag>
-        <tag>模型选型</tag>
         <tag>Claude Sonnet 5</tag>
+        <tag>模型选型</tag>
       </tags>
   </entry>
   <entry>
@@ -44824,8 +44934,8 @@
         <tag>AI Agent</tag>
         <tag>OpenClaw</tag>
         <tag>Skills</tag>
-        <tag>个人助手</tag>
         <tag>开源</tag>
+        <tag>个人助手</tag>
       </tags>
   </entry>
   <entry>
@@ -52217,10 +52327,10 @@ feat(auth): 添加 JWT Token 认证功能
         <category>程序员</category>
       </categories>
       <tags>
-        <tag>编程</tag>
-        <tag>经验分享</tag>
         <tag>程序员</tag>
         <tag>个人提升</tag>
+        <tag>编程</tag>
+        <tag>经验分享</tag>
       </tags>
   </entry>
   <entry>
@@ -52340,10 +52450,10 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>写作</tag>
-        <tag>程序员</tag>
-        <tag>个人提升</tag>
         <tag>个人总结</tag>
         <tag>年终总结</tag>
+        <tag>程序员</tag>
+        <tag>个人提升</tag>
       </tags>
   </entry>
   <entry>
@@ -53095,7 +53205,7 @@ feat(auth): 添加 JWT Token 认证功能
 <h2 id="4-Hexo-的使用"><a href="#4-Hexo-的使用" class="headerlink" title="4.Hexo 的使用"></a>4.Hexo 的使用</h2><h3 id="4-1-Hexo-的目录结构"><a href="#4-1-Hexo-的目录结构" class="headerlink" title="4.1 Hexo 的目录结构"></a>4.1 Hexo 的目录结构</h3><p><img src="https://cdn.jsdelivr.net/gh/xinpengfei520/my-cloud-picture@master/IMG_2022/202210061559503.png"></p>
 <h3 id="4-2-全局配置文件-config-yml"><a href="#4-2-全局配置文件-config-yml" class="headerlink" title="4.2 全局配置文件_config.yml"></a>4.2 全局配置文件_config.yml</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line"># Hexo Configuration</span><br><span class="line"># Docs: http://hexo.io/docs/configuration.html</span><br><span class="line"># Source: https://github.com/hexojs/hexo/</span><br><span class="line"># Site #站点信息</span><br><span class="line">title:  #标题</span><br><span class="line">subtitle:  #副标题</span><br><span class="line">description:  #站点描述，给搜索引擎看的</span><br><span class="line">author:  #作者</span><br><span class="line">email:  #电子邮箱</span><br><span class="line">language: zh-CN #语言</span><br><span class="line"># URL #链接格式</span><br><span class="line">url:  #网址</span><br><span class="line">root: / #根目录</span><br><span class="line">permalink: :year/:month/:day/:title/ #文章的链接格式</span><br><span class="line">tag_dir: tags #标签目录</span><br><span class="line">archive_dir: archives #存档目录</span><br><span class="line">category_dir: categories #分类目录</span><br><span class="line">code_dir: downloads/code</span><br><span class="line">permalink_defaults:</span><br><span class="line"># Directory #目录</span><br><span class="line">source_dir: source #源文件目录</span><br><span class="line">public_dir: public #生成的网页文件目录</span><br><span class="line"># Writing #写作</span><br><span class="line">new_post_name: :title.md #新文章标题</span><br><span class="line">default_layout: post #默认的模板，包括 post、page、photo、draft（文章、页面、照片、草稿）</span><br><span class="line">titlecase: false #标题转换成大写</span><br><span class="line">external_link: true #在新选项卡中打开连接</span><br><span class="line">filename_case: 0</span><br><span class="line">render_drafts: false</span><br><span class="line">post_asset_folder: false</span><br><span class="line">relative_link: false</span><br><span class="line">highlight: #语法高亮</span><br><span class="line">  enable: true #是否启用</span><br><span class="line">  line_number: true #显示行号</span><br><span class="line">  tab_replace:</span><br><span class="line"># Category &amp; Tag #分类和标签</span><br><span class="line">default_category: uncategorized #默认分类</span><br><span class="line">category_map:</span><br><span class="line">tag_map:</span><br><span class="line"># Archives</span><br><span class="line">2: 开启分页</span><br><span class="line">1: 禁用分页</span><br><span class="line">0: 全部禁用</span><br><span class="line">archive: 2</span><br><span class="line">category: 2</span><br><span class="line">tag: 2</span><br><span class="line"># Server #本地服务器</span><br><span class="line">port: 4000 #端口号</span><br><span class="line">server_ip: localhost #IP 地址</span><br><span class="line">logger: false</span><br><span class="line">logger_format: dev</span><br><span class="line"># Date / Time format #日期时间格式</span><br><span class="line">date_format: YYYY-MM-DD #参考http://momentjs.com/docs/#/displaying/format/</span><br><span class="line">time_format: H:mm:ss</span><br><span class="line"># Pagination #分页</span><br><span class="line">per_page: 10 #每页文章数，设置成 0 禁用分页</span><br><span class="line">pagination_dir: page</span><br><span class="line"># Disqus #Disqus评论，替换为多说</span><br><span class="line">disqus_shortname:</span><br><span class="line"># Extensions #拓展插件</span><br><span class="line">theme: landscape-plus #主题</span><br><span class="line">exclude_generator:</span><br><span class="line">plugins: #插件，例如生成 RSS 和站点地图的</span><br><span class="line">- hexo-generator-feed</span><br><span class="line">- hexo-generator-sitemap</span><br><span class="line"># Deployment #部署，将 lmintlcx 改成用户名</span><br><span class="line">deploy:</span><br><span class="line">  type: git</span><br><span class="line">  repo: git@github.com:yourgithub/yourgithub.github.io.git</span><br><span class="line">  branch: master</span><br></pre></td></tr></table></figure>
 
-<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#x67;&#x69;&#x74;&#x40;&#103;&#x69;&#x74;&#104;&#117;&#x62;&#x2e;&#99;&#x6f;&#109;">&#x67;&#x69;&#x74;&#x40;&#103;&#x69;&#x74;&#104;&#117;&#x62;&#x2e;&#99;&#x6f;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
+<p>编辑 <strong>config.yml</strong> 文件将 repo: <a href="mailto:&#103;&#x69;&#x74;&#64;&#x67;&#105;&#116;&#x68;&#117;&#x62;&#46;&#x63;&#x6f;&#109;">&#103;&#x69;&#x74;&#64;&#x67;&#105;&#116;&#x68;&#117;&#x62;&#46;&#x63;&#x6f;&#109;</a>:yourgithub&#x2F;yourgithub.github.io.git 替换为你刚建的 GitHub 仓库的地址。</p>
 <p>注意：<br>每一行配置文件的冒号 “:” 后面有一个空格！<br>repo 的这种形式的是配置了SSH Key之后的，如果没有配置则使用 https 形式的地址。</p>
 <p>然后执行如下命令即可完成生成静态网页 &amp; 部署：</p>
 <figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">hexo generate</span><br><span class="line">hexo deploy</span><br></pre></td></tr></table></figure>
@@ -53252,6 +53362,33 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>825 安卓巴士精华总结</title>
+    <url>/2018/08/24/201808242348/</url>
+    <content><![CDATA[<p>一年一度的安卓巴士开发者大会在上海隆重举行，有幸亲临参加了本次大会，本篇文章仅对本次大会的个人感受和各位技术大佬的分享以及未来的技术趋势与大家分享。</p>
+<p>本次大会的主要内容有：技术大咖的个人主题分享，互动抽奖环节，圆桌会议，下午茶休息（提供各种水果和小吃甜点等），抽奖的奖品也比较丰厚，有技术图书，贴纸，抱枕，T恤，GDD 大会门票，各种小玩具等，奖品也比较丰厚。</p>
+<h2 id="上午场"><a href="#上午场" class="headerlink" title="上午场"></a>上午场</h2><p>上午第一位分享的嘉宾是 openinstall 的联合创始人徐兴，分享的是 openinstall 的 App  免邀请码安装及 App 安装来源的数据统计等技术功能，对于App的推广和数据统计来说是一把利器，相比传统的邀请码安装方式更简单、更容易，想了解更多请到官网进行详细了解，这里就不赘述了。</p>
+<p>上午第二位分享的嘉宾是饿了么大佬王雨威（江湖人称：巴掌），主要分享了一个饿了么的来源库：UETool ，简单说，它是一个让程序员，设计师，测试可以动态调试 View 各种属性的工具，功能很强大，大大提高了开发的效率，更多介绍请戳 GitHub：</p>
+<p><a href="https://github.com/eleme/UETool">https://github.com/eleme/UETool</a> </p>
+<p>上午第三位分享的嘉宾是手机淘宝无线技术专家费义云，主要是先从计算机图形学引申到手机上的图形开发处理技术，从 GPU 底层的到上层应用进行详细的讲解，理论性和专业性都比较强，另外还有3D、AR、VR、OpenGL ES 等方面都做了细致的介绍，最后他还提出技术人提升的三层模型的观点，为技术人指明了方向，值得技术人思考。</p>
+<h2 id="下午场"><a href="#下午场" class="headerlink" title="下午场"></a>下午场</h2><p>下午第一位分享的嘉宾是张涛，大家可能都知道他的张涛实验室，分享的主题是《Android 十年，还有哪些可以做的》，主要从 Android 的过去到现在的发展，以及Android 技术演变的历程为主线，以几个大厂商 App 为例，回顾了 Android 的技术演变和 App 架构演变历程，中间贯穿了各种技术知识，分享很棒，回顾过去，展望未来，对于 Android 未来技术的发展趋势也指明了方向。</p>
+<p>下午第二位分享的嘉宾是美图高级安卓开发工程师邱炬，分享的主题是《全面解析Android 线程》，由浅入深，从上层到底层的线程创建，让我们更清楚的了解了线程的本质，还对线程的优先级进行详细的介绍，另外还对线程池及多线程开发的注意事项进行详细的讲解，还对线程的性能及安全性问题做了很细致的分享，这些问题都是实际开发中经常遇到的问题，真的是收益匪浅！</p>
+<p>下午第三位分享的嘉宾是我们的刘哥，也就是《Android进阶之光》的作者刘望舒，分享的主题是《Android应用开发如何更高效的阅读系统源码》，主要从：为何要阅读系统源码？如何阅读系统源码？系统源码的知识体系等几个问题来给大家分享了阅读系统源码的重要性和好处，这样以便于我们更好的理解 Android，理解 Android 系统，方便我们写出更高质量的代码，也可以解决一些难以解决的问题，最后还给大家推荐了一些优秀的博客作者和工具，干货满满，刘哥的演讲有激情、有速度！期待刘哥的新书《Android进阶解密》。</p>
+<p>下午第三个进行分享的是：四位嘉宾的圆桌会议，四位嘉宾分别是：纪元（大数据嘉宾）MobData运营VP，费义云（机器学习嘉宾）手机淘宝无线技术专家，任义（区块链嘉宾）米客思科技公司董事长，章国良（人工智能嘉宾）AIhub 人工智能助推器CEO，四位大咖从各自不同的技术领域分享了如何用技术解决现实的问题，以及未来技术的发展趋势，开阔了我们的眼界，同时让我们对未来进行思考，我们不要仅仅停留在自己的一亩三分地，更应该去提升自己的技术栈和眼界，不断提高自身的能力，勇于创新，这样才能弯道超车！</p>
+<p>下午第四位分享的嘉宾是前爱奇艺多媒体开发何俊林，也就是我们的鱼哥，分享的主题是《Android音视频知识分享》，主要从多媒体基础概念，Android平台播放器，常见音视频开发中的问题总结，播放案例介绍等几个方面详细介绍了音视频的相关知识，讲的很详细很系统。这两年音视频也算是比较火的一个方向，对于音视频开发者来说，真的是干货很足！</p>
+<p>下午第五位分享的嘉宾是扔物线朱凯，也是最后一位分享嘉宾，分享的主题是《从图片上传说起：我们究竟需要怎样的Android工程师》，主要从图片上传怎么做？BASE64 更安全和稳定？怎么给服务器提交信息？Retrofit 比 OkHttp 好用？等几个问题，由浅入深地进行讲解，简单明了，作为技术人应该知其然，也要知其所以然。最后还为我们的安卓工程师指明了方向，分析了特殊时代的困境和机遇，如何迈向「高级」工程师，我想每个人自己的心里都有一个答案。</p>
+<p>总体来说，本次大会真的是收益匪浅，不仅可以和大佬们面对面分享，另外还可以认识一些同行的朋友，建议大家以后有机会多参加一些这样的活动。本文只对本次大会做简单的总结，如果想查看本次大会的视频，照片，PPT可关注“安卓巴士Android开发者门户”公众号，回复关键字：「825资料」、「825视频」、「825照片」即可获取。</p>
+<p>声明一下，本文没有任何商业推广等利益关系，纯粹是为了给大家分享技术来进行学习交流！</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>openinstall</tag>
+        <tag>UETool</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>给大家推荐一个神器</title>
     <url>/2018/08/24/201808242347/</url>
     <content><![CDATA[<blockquote>
@@ -53292,33 +53429,6 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>写作</tag>
         <tag>MarkDown</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>825 安卓巴士精华总结</title>
-    <url>/2018/08/24/201808242348/</url>
-    <content><![CDATA[<p>一年一度的安卓巴士开发者大会在上海隆重举行，有幸亲临参加了本次大会，本篇文章仅对本次大会的个人感受和各位技术大佬的分享以及未来的技术趋势与大家分享。</p>
-<p>本次大会的主要内容有：技术大咖的个人主题分享，互动抽奖环节，圆桌会议，下午茶休息（提供各种水果和小吃甜点等），抽奖的奖品也比较丰厚，有技术图书，贴纸，抱枕，T恤，GDD 大会门票，各种小玩具等，奖品也比较丰厚。</p>
-<h2 id="上午场"><a href="#上午场" class="headerlink" title="上午场"></a>上午场</h2><p>上午第一位分享的嘉宾是 openinstall 的联合创始人徐兴，分享的是 openinstall 的 App  免邀请码安装及 App 安装来源的数据统计等技术功能，对于App的推广和数据统计来说是一把利器，相比传统的邀请码安装方式更简单、更容易，想了解更多请到官网进行详细了解，这里就不赘述了。</p>
-<p>上午第二位分享的嘉宾是饿了么大佬王雨威（江湖人称：巴掌），主要分享了一个饿了么的来源库：UETool ，简单说，它是一个让程序员，设计师，测试可以动态调试 View 各种属性的工具，功能很强大，大大提高了开发的效率，更多介绍请戳 GitHub：</p>
-<p><a href="https://github.com/eleme/UETool">https://github.com/eleme/UETool</a> </p>
-<p>上午第三位分享的嘉宾是手机淘宝无线技术专家费义云，主要是先从计算机图形学引申到手机上的图形开发处理技术，从 GPU 底层的到上层应用进行详细的讲解，理论性和专业性都比较强，另外还有3D、AR、VR、OpenGL ES 等方面都做了细致的介绍，最后他还提出技术人提升的三层模型的观点，为技术人指明了方向，值得技术人思考。</p>
-<h2 id="下午场"><a href="#下午场" class="headerlink" title="下午场"></a>下午场</h2><p>下午第一位分享的嘉宾是张涛，大家可能都知道他的张涛实验室，分享的主题是《Android 十年，还有哪些可以做的》，主要从 Android 的过去到现在的发展，以及Android 技术演变的历程为主线，以几个大厂商 App 为例，回顾了 Android 的技术演变和 App 架构演变历程，中间贯穿了各种技术知识，分享很棒，回顾过去，展望未来，对于 Android 未来技术的发展趋势也指明了方向。</p>
-<p>下午第二位分享的嘉宾是美图高级安卓开发工程师邱炬，分享的主题是《全面解析Android 线程》，由浅入深，从上层到底层的线程创建，让我们更清楚的了解了线程的本质，还对线程的优先级进行详细的介绍，另外还对线程池及多线程开发的注意事项进行详细的讲解，还对线程的性能及安全性问题做了很细致的分享，这些问题都是实际开发中经常遇到的问题，真的是收益匪浅！</p>
-<p>下午第三位分享的嘉宾是我们的刘哥，也就是《Android进阶之光》的作者刘望舒，分享的主题是《Android应用开发如何更高效的阅读系统源码》，主要从：为何要阅读系统源码？如何阅读系统源码？系统源码的知识体系等几个问题来给大家分享了阅读系统源码的重要性和好处，这样以便于我们更好的理解 Android，理解 Android 系统，方便我们写出更高质量的代码，也可以解决一些难以解决的问题，最后还给大家推荐了一些优秀的博客作者和工具，干货满满，刘哥的演讲有激情、有速度！期待刘哥的新书《Android进阶解密》。</p>
-<p>下午第三个进行分享的是：四位嘉宾的圆桌会议，四位嘉宾分别是：纪元（大数据嘉宾）MobData运营VP，费义云（机器学习嘉宾）手机淘宝无线技术专家，任义（区块链嘉宾）米客思科技公司董事长，章国良（人工智能嘉宾）AIhub 人工智能助推器CEO，四位大咖从各自不同的技术领域分享了如何用技术解决现实的问题，以及未来技术的发展趋势，开阔了我们的眼界，同时让我们对未来进行思考，我们不要仅仅停留在自己的一亩三分地，更应该去提升自己的技术栈和眼界，不断提高自身的能力，勇于创新，这样才能弯道超车！</p>
-<p>下午第四位分享的嘉宾是前爱奇艺多媒体开发何俊林，也就是我们的鱼哥，分享的主题是《Android音视频知识分享》，主要从多媒体基础概念，Android平台播放器，常见音视频开发中的问题总结，播放案例介绍等几个方面详细介绍了音视频的相关知识，讲的很详细很系统。这两年音视频也算是比较火的一个方向，对于音视频开发者来说，真的是干货很足！</p>
-<p>下午第五位分享的嘉宾是扔物线朱凯，也是最后一位分享嘉宾，分享的主题是《从图片上传说起：我们究竟需要怎样的Android工程师》，主要从图片上传怎么做？BASE64 更安全和稳定？怎么给服务器提交信息？Retrofit 比 OkHttp 好用？等几个问题，由浅入深地进行讲解，简单明了，作为技术人应该知其然，也要知其所以然。最后还为我们的安卓工程师指明了方向，分析了特殊时代的困境和机遇，如何迈向「高级」工程师，我想每个人自己的心里都有一个答案。</p>
-<p>总体来说，本次大会真的是收益匪浅，不仅可以和大佬们面对面分享，另外还可以认识一些同行的朋友，建议大家以后有机会多参加一些这样的活动。本文只对本次大会做简单的总结，如果想查看本次大会的视频，照片，PPT可关注“安卓巴士Android开发者门户”公众号，回复关键字：「825资料」、「825视频」、「825照片」即可获取。</p>
-<p>声明一下，本文没有任何商业推广等利益关系，纯粹是为了给大家分享技术来进行学习交流！</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>openinstall</tag>
-        <tag>UETool</tag>
       </tags>
   </entry>
   <entry>
@@ -53554,6 +53664,27 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>51单片机矩阵键盘C程序</title>
+    <url>/2017/09/24/201709242348/</url>
+    <content><![CDATA[<h2 id="主程序1："><a href="#主程序1：" class="headerlink" title="主程序1："></a>主程序1：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">   uchar i,j,k</span><br><span class="line">   i=0;</span><br><span class="line">   j=0;</span><br><span class="line">   while(1)</span><br><span class="line">   &#123;</span><br><span class="line">      i=key();//键盘循环扫描，其值赋给变量数组table</span><br><span class="line">      if(i!=0)//键盘子程序返回值非0，即有按键按下</span><br><span class="line">      &#123;</span><br><span class="line">          table[j]=i;//将值存在变量数组中</span><br><span class="line"></span><br><span class="line">j++;                                                          </span><br><span class="line">      &#125;</span><br><span class="line">      if(j==6)</span><br><span class="line">      &#123;</span><br><span class="line">         j=0;</span><br><span class="line">         for(k=0;k&lt;6;k++)//当数组存满6位时核对</span><br><span class="line">         &#123;</span><br><span class="line">             P3=table[k];//P3接有一排指示灯</span><br><span class="line">             delay (1000);//延时1S    </span><br><span class="line">         &#125;</span><br><span class="line">      &#125;</span><br><span class="line">   &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="主程序2："><a href="#主程序2：" class="headerlink" title="主程序2："></a>主程序2：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">main()&#123;</span><br><span class="line">int i,j,a[2][5]=&#123;10,15,25,15,75,15,45,65,85,95&#125;;</span><br><span class="line">for(i=0;i&lt;2;i++)</span><br><span class="line">for(j=0;j&lt;5;j++)&#123;</span><br><span class="line">printf(&quot;%d &quot;,a[i][j]);</span><br><span class="line">&#125;</span><br><span class="line">printf(&quot;\n&quot;);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="主程序3："><a href="#主程序3：" class="headerlink" title="主程序3："></a>主程序3：</h2><p>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出<br>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">	#include &quot;stdio.h&quot;</span><br><span class="line">	#include &quot;conio.h&quot;</span><br><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">int i,j,a[3][4],b[4],min;</span><br><span class="line">for(i=0;i&lt;3;i++)</span><br><span class="line">for(j=0;j&lt;4;j++)</span><br><span class="line">scanf(&quot;%d&quot;,&amp;a[i][j]);</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">b[i]=a[0][i];</span><br><span class="line">for (i=0;i&lt;4;i++)</span><br><span class="line">for(j=1;j&lt;2;j++)</span><br><span class="line">if(a[i][j]&lt;b[i]) b[i]=a[i][j];</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">printf(&quot;%d&quot;,b[i]);</span><br><span class="line">    getch();</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>梦里求她千百度，蓦然回首，那人却在灯火阑珊处。。。</p>
+]]></content>
+      <categories>
+        <category>嵌入式</category>
+      </categories>
+      <tags>
+        <tag>51单片机</tag>
+        <tag>C语言</tag>
+        <tag>矩阵键盘</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>程序猿如何理财</title>
     <url>/2017/09/24/201709242347/</url>
     <content><![CDATA[<blockquote>
@@ -53597,27 +53728,6 @@ feat(auth): 添加 JWT Token 认证功能
       <tags>
         <tag>GitHub</tag>
         <tag>开源项目</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>51单片机矩阵键盘C程序</title>
-    <url>/2017/09/24/201709242348/</url>
-    <content><![CDATA[<h2 id="主程序1："><a href="#主程序1：" class="headerlink" title="主程序1："></a>主程序1：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">   uchar i,j,k</span><br><span class="line">   i=0;</span><br><span class="line">   j=0;</span><br><span class="line">   while(1)</span><br><span class="line">   &#123;</span><br><span class="line">      i=key();//键盘循环扫描，其值赋给变量数组table</span><br><span class="line">      if(i!=0)//键盘子程序返回值非0，即有按键按下</span><br><span class="line">      &#123;</span><br><span class="line">          table[j]=i;//将值存在变量数组中</span><br><span class="line"></span><br><span class="line">j++;                                                          </span><br><span class="line">      &#125;</span><br><span class="line">      if(j==6)</span><br><span class="line">      &#123;</span><br><span class="line">         j=0;</span><br><span class="line">         for(k=0;k&lt;6;k++)//当数组存满6位时核对</span><br><span class="line">         &#123;</span><br><span class="line">             P3=table[k];//P3接有一排指示灯</span><br><span class="line">             delay (1000);//延时1S    </span><br><span class="line">         &#125;</span><br><span class="line">      &#125;</span><br><span class="line">   &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="主程序2："><a href="#主程序2：" class="headerlink" title="主程序2："></a>主程序2：</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">main()&#123;</span><br><span class="line">int i,j,a[2][5]=&#123;10,15,25,15,75,15,45,65,85,95&#125;;</span><br><span class="line">for(i=0;i&lt;2;i++)</span><br><span class="line">for(j=0;j&lt;5;j++)&#123;</span><br><span class="line">printf(&quot;%d &quot;,a[i][j]);</span><br><span class="line">&#125;</span><br><span class="line">printf(&quot;\n&quot;);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<h2 id="主程序3："><a href="#主程序3：" class="headerlink" title="主程序3："></a>主程序3：</h2><p>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出<br>由键盘输入一个3×4矩阵a，选出各列最小的元素组成一个一维数组b并输出</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">	#include &quot;stdio.h&quot;</span><br><span class="line">	#include &quot;conio.h&quot;</span><br><span class="line">void main()</span><br><span class="line">&#123;</span><br><span class="line">int i,j,a[3][4],b[4],min;</span><br><span class="line">for(i=0;i&lt;3;i++)</span><br><span class="line">for(j=0;j&lt;4;j++)</span><br><span class="line">scanf(&quot;%d&quot;,&amp;a[i][j]);</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">b[i]=a[0][i];</span><br><span class="line">for (i=0;i&lt;4;i++)</span><br><span class="line">for(j=1;j&lt;2;j++)</span><br><span class="line">if(a[i][j]&lt;b[i]) b[i]=a[i][j];</span><br><span class="line">for(i=0;i&lt;4;i++)</span><br><span class="line">printf(&quot;%d&quot;,b[i]);</span><br><span class="line">    getch();</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
-
-<p>梦里求她千百度，蓦然回首，那人却在灯火阑珊处。。。</p>
-]]></content>
-      <categories>
-        <category>嵌入式</category>
-      </categories>
-      <tags>
-        <tag>51单片机</tag>
-        <tag>C语言</tag>
-        <tag>矩阵键盘</tag>
       </tags>
   </entry>
   <entry>
@@ -54107,21 +54217,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android Runtime(ART) 介绍</title>
-    <url>/2017/09/24/201709242358/</url>
-    <content><![CDATA[<h2 id="1-English原版"><a href="#1-English原版" class="headerlink" title="1.English原版"></a>1.English原版</h2><p><a href="https://www.anandtech.com/print/8231/a-closer-look-at-android-runtime-art-in-android-l">https://www.anandtech.com/print/8231/a-closer-look-at-android-runtime-art-in-android-l</a></p>
-<h2 id="2-翻译版本"><a href="#2-翻译版本" class="headerlink" title="2.翻译版本"></a>2.翻译版本</h2><p><a href="http://tieba.baidu.com/p/3149769993">http://tieba.baidu.com/p/3149769993</a></p>
-<p>感谢贴吧的楼主翻译，很详细、很标准，大赞！！!</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Runtime</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android Service 启动到 Activity</title>
     <url>/2017/09/24/201709242359/</url>
     <content><![CDATA[<p>从Service启动到Activity基本可以分为两类：<br>1.从自己应用的Service启动自己应用的Activity,即显式意图；<br>2.从自己应用的Service启动到其他应用的Activity,或者从别的应用的Service启动到自己应用的Activity，即隐式意图；  </p>
@@ -54151,6 +54246,21 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
+    <title>Android Runtime(ART) 介绍</title>
+    <url>/2017/09/24/201709242358/</url>
+    <content><![CDATA[<h2 id="1-English原版"><a href="#1-English原版" class="headerlink" title="1.English原版"></a>1.English原版</h2><p><a href="https://www.anandtech.com/print/8231/a-closer-look-at-android-runtime-art-in-android-l">https://www.anandtech.com/print/8231/a-closer-look-at-android-runtime-art-in-android-l</a></p>
+<h2 id="2-翻译版本"><a href="#2-翻译版本" class="headerlink" title="2.翻译版本"></a>2.翻译版本</h2><p><a href="http://tieba.baidu.com/p/3149769993">http://tieba.baidu.com/p/3149769993</a></p>
+<p>感谢贴吧的楼主翻译，很详细、很标准，大赞！！!</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Runtime</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Android SharedPreferences 工具类</title>
     <url>/2017/09/24/201709242400/</url>
     <content><![CDATA[<p>###新建一个SpUtil工具类</p>
@@ -54165,6 +54275,42 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>GitHub</tag>
         <tag>SharedPreferences</tag>
         <tag>工具类</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android Studio 曲折更新之路</title>
+    <url>/2017/09/24/201709242402/</url>
+    <content><![CDATA[<blockquote>
+<p>Android studio 3.0 版本出来也好长时间了，自己的电脑每次有更新我就立马回更新成最新的，公司的电脑自从装上AS就没有更新过，主要是工作比较忙没有时间去更新，这不周末把电脑带回来想着更新成最新的版本…</p>
+</blockquote>
+<p>##1.开始更新</p>
+<p>打开AS 点击Help –&gt; Check for Updates…</p>
+<p>等了一小会后弹出的是<strong>Download</strong>而不是<strong>Update and Restart</strong>安装更新并重启的按钮，点击<strong>Download</strong>按钮之后，跳转到浏览器，让下载新版本，纳尼？这是什么鬼？我自己的电脑每次更新都是自己下载安装完补丁之后自动安装并重启的，下载完再安装也是可以的，就是比较麻烦而已，而我不想使用这种方式去安装，最后搜了一下大概的意思就是Android Studio的版本太低了不支持使用更新补丁的方式升级到最新的版本，我现在的版本是2.2.3想升级到最新的3.0.1版本，而Google不提供补丁包，可能是版本跨度太大了吧，我想着肯定是有办法的，最后在CSDN上找到一篇博客，和我的情况一样，使用手动更新Android Studio到最新版本，按照他的办法步骤如下：</p>
+<p>###1.1找到最新的版本号对应的串号</p>
+<p><a href="https://dl.google.com/Android/studio/patches/updates.xml">https://dl.google.com/Android/studio/patches/updates.xml</a></p>
+<p>如下图所示：</p>
+<p>###1.2下载你对应版本的到最新版本的补丁包</p>
+<p>点开AS的Setting-&gt;在点开Update就可以看到当前版本的串号，如下图：</p>
+<p>然后拼接出一个下载补丁包的url:如下</p>
+<p><code>https://dl.google.com/android/studio/patches/AI-145.3537739-162.4069837-patch-win.jar</code></p>
+<p>这样就可以下载对应的版本的补丁包，我第一次拼接时，没有自动下载，然后响应超时了，估计是版本太旧的缘故，刚才在<a href="https://dl.google.com/Android/studio/patches/updates.xml%E7%BD%91%E9%A1%B5%E4%B8%AD%E7%9C%8B%E5%88%B0%E4%BA%86%E8%AE%B8%E5%A4%9A%E7%89%88%E6%9C%AC%E6%9B%B4%E6%96%B0%E5%88%B0%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC%E7%9A%84%E6%9B%B4%E6%96%B0%E5%8C%85%EF%BC%8C%E4%BB%94%E7%BB%86%E7%9C%8B%E4%BA%86%E7%9C%8B%EF%BC%8C%E7%A1%AE%E5%AE%9E%E6%B2%A1%E6%9C%89%E6%88%91%E8%BF%99%E4%B8%AA%E7%89%88%E6%9C%AC%E7%9A%84%E6%9B%B4%E6%96%B0%E8%A1%A5%E4%B8%81%E5%8C%85%EF%BC%8C%E6%89%BE%E5%88%B0%E6%9C%80%E4%BD%8E%E7%9A%84%E7%89%88%E6%9C%AC%E7%9A%84%E8%A1%A5%E4%B8%81%E5%8C%85%E6%98%AF2.3.3%EF%BC%8C%E4%B9%9F%E5%B0%B1%E6%98%AF2.3.3%E8%82%AF%E5%AE%9A%E6%98%AF%E5%8F%AF%E4%BB%A5%E6%9B%B4%E6%96%B0%E5%88%B03.0.1%E7%9A%84%EF%BC%8C%E6%89%80%E6%9C%89%E6%9C%89%E4%B8%AA%E6%8A%98%E4%B8%AD%E7%9A%84%E5%8A%9E%E6%B3%95%E6%98%AF%E5%85%88%E6%9B%B4%E6%96%B0%E5%88%B02.3.3%EF%BC%8C%E5%86%8D%E6%9B%B4%E6%96%B0%E5%88%B03.0.1%EF%BC%8C%E4%BA%8E%E6%98%AF%E4%BB%8E%E4%B8%8A%E9%9D%A2%E7%9A%84%E7%BD%91%E9%A1%B5%E4%B8%AD%E6%89%BE%E5%88%B02.3.3%E5%AF%B9%E5%BA%94%E7%9A%84%E7%89%88%E6%9C%AC%E4%B8%B2%E5%8F%A3%EF%BC%8C%E6%8B%BC%E6%8E%A5%E5%87%BA%E4%B8%80%E4%B8%AA%E4%B8%8B%E8%BD%BD%E7%9A%84url,%E5%A4%8D%E5%88%B6%E5%88%B0%E6%B5%8F%E8%A7%88%E5%99%A8%E4%B8%AD%EF%BC%8C%E7%82%B9%E5%87%BB%E5%9B%9E%E8%BD%A6">https://dl.google.com/Android/studio/patches/updates.xml网页中看到了许多版本更新到最新版本的更新包，仔细看了看，确实没有我这个版本的更新补丁包，找到最低的版本的补丁包是2.3.3，也就是2.3.3肯定是可以更新到3.0.1的，所有有个折中的办法是先更新到2.3.3，再更新到3.0.1，于是从上面的网页中找到2.3.3对应的版本串口，拼接出一个下载的url,复制到浏览器中，点击回车</a>… WC！！！FUCK!居然可以下载了，太爽了，马上就下载完成了。</p>
+<p>###1.3手动安装AS补丁包</p>
+<p>打开CMD，切换到AS安装的更目录，输入一下命令后回车：</p>
+<p><code>java -classpath E:\AI-145.3537739-162.4069837-patch-win.jar com.intellij.updater.Runner install .</code></p>
+<p>命令格式格式：java -classpath + 更新包的路径 + com.intellij.updater.Runner install .</p>
+<p>稍等一会更新包就安装完成了</p>
+<p>然后打开AS，会提示AS已经更新，提示你是否导入之前版本的设置，说明AS已经更新，进去之后再查看版本已经更新到2.3.3了，至此更新的第一步已经完成，接下来就简单了，点击Check for Updates…弹出窗口中终于出现了<strong>Update and Restart</strong>按钮，点击该按钮即可自动下载并更新…</p>
+<p>最后附上2.2.3-2.3.3的更新包，需要的可自行下载。</p>
+<p><a href="http://download.csdn.net/download/xinpengfei521/10133487">http://download.csdn.net/download/xinpengfei521/10133487</a></p>
+<p>另外，感谢下面博主的博客：</p>
+<p><a href="http://blog.csdn.net/u010798604/article/details/52838030">http://blog.csdn.net/u010798604/article/details/52838030</a></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android Studio</tag>
       </tags>
   </entry>
   <entry>
@@ -54228,42 +54374,6 @@ feat(auth): 添加 JWT Token 认证功能
       </categories>
       <tags>
         <tag>Plugin</tag>
-        <tag>GitHub</tag>
-        <tag>Android Studio</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Android Studio 曲折更新之路</title>
-    <url>/2017/09/24/201709242402/</url>
-    <content><![CDATA[<blockquote>
-<p>Android studio 3.0 版本出来也好长时间了，自己的电脑每次有更新我就立马回更新成最新的，公司的电脑自从装上AS就没有更新过，主要是工作比较忙没有时间去更新，这不周末把电脑带回来想着更新成最新的版本…</p>
-</blockquote>
-<p>##1.开始更新</p>
-<p>打开AS 点击Help –&gt; Check for Updates…</p>
-<p>等了一小会后弹出的是<strong>Download</strong>而不是<strong>Update and Restart</strong>安装更新并重启的按钮，点击<strong>Download</strong>按钮之后，跳转到浏览器，让下载新版本，纳尼？这是什么鬼？我自己的电脑每次更新都是自己下载安装完补丁之后自动安装并重启的，下载完再安装也是可以的，就是比较麻烦而已，而我不想使用这种方式去安装，最后搜了一下大概的意思就是Android Studio的版本太低了不支持使用更新补丁的方式升级到最新的版本，我现在的版本是2.2.3想升级到最新的3.0.1版本，而Google不提供补丁包，可能是版本跨度太大了吧，我想着肯定是有办法的，最后在CSDN上找到一篇博客，和我的情况一样，使用手动更新Android Studio到最新版本，按照他的办法步骤如下：</p>
-<p>###1.1找到最新的版本号对应的串号</p>
-<p><a href="https://dl.google.com/Android/studio/patches/updates.xml">https://dl.google.com/Android/studio/patches/updates.xml</a></p>
-<p>如下图所示：</p>
-<p>###1.2下载你对应版本的到最新版本的补丁包</p>
-<p>点开AS的Setting-&gt;在点开Update就可以看到当前版本的串号，如下图：</p>
-<p>然后拼接出一个下载补丁包的url:如下</p>
-<p><code>https://dl.google.com/android/studio/patches/AI-145.3537739-162.4069837-patch-win.jar</code></p>
-<p>这样就可以下载对应的版本的补丁包，我第一次拼接时，没有自动下载，然后响应超时了，估计是版本太旧的缘故，刚才在<a href="https://dl.google.com/Android/studio/patches/updates.xml%E7%BD%91%E9%A1%B5%E4%B8%AD%E7%9C%8B%E5%88%B0%E4%BA%86%E8%AE%B8%E5%A4%9A%E7%89%88%E6%9C%AC%E6%9B%B4%E6%96%B0%E5%88%B0%E6%9C%80%E6%96%B0%E7%89%88%E6%9C%AC%E7%9A%84%E6%9B%B4%E6%96%B0%E5%8C%85%EF%BC%8C%E4%BB%94%E7%BB%86%E7%9C%8B%E4%BA%86%E7%9C%8B%EF%BC%8C%E7%A1%AE%E5%AE%9E%E6%B2%A1%E6%9C%89%E6%88%91%E8%BF%99%E4%B8%AA%E7%89%88%E6%9C%AC%E7%9A%84%E6%9B%B4%E6%96%B0%E8%A1%A5%E4%B8%81%E5%8C%85%EF%BC%8C%E6%89%BE%E5%88%B0%E6%9C%80%E4%BD%8E%E7%9A%84%E7%89%88%E6%9C%AC%E7%9A%84%E8%A1%A5%E4%B8%81%E5%8C%85%E6%98%AF2.3.3%EF%BC%8C%E4%B9%9F%E5%B0%B1%E6%98%AF2.3.3%E8%82%AF%E5%AE%9A%E6%98%AF%E5%8F%AF%E4%BB%A5%E6%9B%B4%E6%96%B0%E5%88%B03.0.1%E7%9A%84%EF%BC%8C%E6%89%80%E6%9C%89%E6%9C%89%E4%B8%AA%E6%8A%98%E4%B8%AD%E7%9A%84%E5%8A%9E%E6%B3%95%E6%98%AF%E5%85%88%E6%9B%B4%E6%96%B0%E5%88%B02.3.3%EF%BC%8C%E5%86%8D%E6%9B%B4%E6%96%B0%E5%88%B03.0.1%EF%BC%8C%E4%BA%8E%E6%98%AF%E4%BB%8E%E4%B8%8A%E9%9D%A2%E7%9A%84%E7%BD%91%E9%A1%B5%E4%B8%AD%E6%89%BE%E5%88%B02.3.3%E5%AF%B9%E5%BA%94%E7%9A%84%E7%89%88%E6%9C%AC%E4%B8%B2%E5%8F%A3%EF%BC%8C%E6%8B%BC%E6%8E%A5%E5%87%BA%E4%B8%80%E4%B8%AA%E4%B8%8B%E8%BD%BD%E7%9A%84url,%E5%A4%8D%E5%88%B6%E5%88%B0%E6%B5%8F%E8%A7%88%E5%99%A8%E4%B8%AD%EF%BC%8C%E7%82%B9%E5%87%BB%E5%9B%9E%E8%BD%A6">https://dl.google.com/Android/studio/patches/updates.xml网页中看到了许多版本更新到最新版本的更新包，仔细看了看，确实没有我这个版本的更新补丁包，找到最低的版本的补丁包是2.3.3，也就是2.3.3肯定是可以更新到3.0.1的，所有有个折中的办法是先更新到2.3.3，再更新到3.0.1，于是从上面的网页中找到2.3.3对应的版本串口，拼接出一个下载的url,复制到浏览器中，点击回车</a>… WC！！！FUCK!居然可以下载了，太爽了，马上就下载完成了。</p>
-<p>###1.3手动安装AS补丁包</p>
-<p>打开CMD，切换到AS安装的更目录，输入一下命令后回车：</p>
-<p><code>java -classpath E:\AI-145.3537739-162.4069837-patch-win.jar com.intellij.updater.Runner install .</code></p>
-<p>命令格式格式：java -classpath + 更新包的路径 + com.intellij.updater.Runner install .</p>
-<p>稍等一会更新包就安装完成了</p>
-<p>然后打开AS，会提示AS已经更新，提示你是否导入之前版本的设置，说明AS已经更新，进去之后再查看版本已经更新到2.3.3了，至此更新的第一步已经完成，接下来就简单了，点击Check for Updates…弹出窗口中终于出现了<strong>Update and Restart</strong>按钮，点击该按钮即可自动下载并更新…</p>
-<p>最后附上2.2.3-2.3.3的更新包，需要的可自行下载。</p>
-<p><a href="http://download.csdn.net/download/xinpengfei521/10133487">http://download.csdn.net/download/xinpengfei521/10133487</a></p>
-<p>另外，感谢下面博主的博客：</p>
-<p><a href="http://blog.csdn.net/u010798604/article/details/52838030">http://blog.csdn.net/u010798604/article/details/52838030</a></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
         <tag>GitHub</tag>
         <tag>Android Studio</tag>
       </tags>
@@ -54433,32 +54543,6 @@ feat(auth): 添加 JWT Token 认证功能
       </tags>
   </entry>
   <entry>
-    <title>Android 点亮屏幕并解锁</title>
-    <url>/2017/09/24/201709242408/</url>
-    <content><![CDATA[<blockquote>
-<p>需求：现在在做一个app要求有唤醒屏幕并解锁的需求，参考了网上的许多的博客，感觉前篇一律，有的手机上好使，在有的手机上不好使，参考了微信的视频呼叫唤醒屏幕，可以点亮手机屏幕，对于有上滑手势解锁的手机只能点亮屏幕不能解锁屏幕，后来经过尝试，当前应用中有一个<strong>锁屏弹起界面</strong> 的权限，默认是关闭的，打开这个权限之后就可以点亮屏幕并弹出界面了(有上滑手势解锁的手机)，后台经过尝试现在可以点亮屏幕并解锁了…</p>
-</blockquote>
-<p>##代码如下：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">    * 唤醒手机屏幕并解锁</span><br><span class="line">    */</span><br><span class="line">   public static void wakeUpAndUnlock() &#123;</span><br><span class="line">       // 获取电源管理器对象</span><br><span class="line">       PowerManager pm = (PowerManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(Context.POWER_SERVICE);</span><br><span class="line">       boolean screenOn = pm.isScreenOn();</span><br><span class="line">       if (!screenOn) &#123;</span><br><span class="line">           // 获取PowerManager.WakeLock对象,后面的参数|表示同时传入两个值,最后的是LogCat里用的Tag</span><br><span class="line">           PowerManager.WakeLock wl = pm.newWakeLock(</span><br><span class="line">                   PowerManager.ACQUIRE_CAUSES_WAKEUP |</span><br><span class="line">                           PowerManager.SCREEN_BRIGHT_WAKE_LOCK, &quot;bright&quot;);</span><br><span class="line">           wl.acquire(10000); // 点亮屏幕</span><br><span class="line">           wl.release(); // 释放</span><br><span class="line">       &#125;</span><br><span class="line">       // 屏幕解锁</span><br><span class="line">       KeyguardManager keyguardManager = (KeyguardManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(KEYGUARD_SERVICE);</span><br><span class="line">       KeyguardManager.KeyguardLock keyguardLock = keyguardManager.newKeyguardLock(&quot;unLock&quot;);</span><br><span class="line">       // 屏幕锁定</span><br><span class="line">       keyguardLock.reenableKeyguard();</span><br><span class="line">       keyguardLock.disableKeyguard(); // 解锁</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>
-
-<p>注意：好多写法都是<code>wl.acquire()</code> 这样写的，在有的手机上不好使，后来我这样写<code>wl.acquire(10000); // 点亮屏幕</code>然后就好使了，我的理解是这样的：是不是时间太短了，刚唤醒屏幕就释放掉了会有问题，由于水平有限不对的地方请指出。</p>
-<p>测试机型：xiaomi 5, OPPO R9s plus.</p>
-<p>其他机型请自测。</p>
-<p>##不要忘了添加如下权限</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;uses-permission android:name=&quot;android.permission.WAKE_LOCK&quot; /&gt;</span><br><span class="line">   &lt;uses-permission android:name=&quot;android.permission.DISABLE_KEYGUARD&quot; /&gt;</span><br></pre></td></tr></table></figure>
-
-<p>Thanks.</p>
-<p>参考文章：<a href="http://blog.csdn.net/glen1943/article/details/8671793">http://blog.csdn.net/glen1943/article/details/8671793</a></p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>GitHub</tag>
-        <tag>Android</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>Android 截屏的几种实现</title>
     <url>/2017/09/24/201709242409/</url>
     <content><![CDATA[<p>##方式一</p>
@@ -54494,6 +54578,32 @@ feat(auth): 添加 JWT Token 认证功能
         <tag>GitHub</tag>
         <tag>Android</tag>
         <tag>截屏</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Android 点亮屏幕并解锁</title>
+    <url>/2017/09/24/201709242408/</url>
+    <content><![CDATA[<blockquote>
+<p>需求：现在在做一个app要求有唤醒屏幕并解锁的需求，参考了网上的许多的博客，感觉前篇一律，有的手机上好使，在有的手机上不好使，参考了微信的视频呼叫唤醒屏幕，可以点亮手机屏幕，对于有上滑手势解锁的手机只能点亮屏幕不能解锁屏幕，后来经过尝试，当前应用中有一个<strong>锁屏弹起界面</strong> 的权限，默认是关闭的，打开这个权限之后就可以点亮屏幕并弹出界面了(有上滑手势解锁的手机)，后台经过尝试现在可以点亮屏幕并解锁了…</p>
+</blockquote>
+<p>##代码如下：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">/**</span><br><span class="line">    * 唤醒手机屏幕并解锁</span><br><span class="line">    */</span><br><span class="line">   public static void wakeUpAndUnlock() &#123;</span><br><span class="line">       // 获取电源管理器对象</span><br><span class="line">       PowerManager pm = (PowerManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(Context.POWER_SERVICE);</span><br><span class="line">       boolean screenOn = pm.isScreenOn();</span><br><span class="line">       if (!screenOn) &#123;</span><br><span class="line">           // 获取PowerManager.WakeLock对象,后面的参数|表示同时传入两个值,最后的是LogCat里用的Tag</span><br><span class="line">           PowerManager.WakeLock wl = pm.newWakeLock(</span><br><span class="line">                   PowerManager.ACQUIRE_CAUSES_WAKEUP |</span><br><span class="line">                           PowerManager.SCREEN_BRIGHT_WAKE_LOCK, &quot;bright&quot;);</span><br><span class="line">           wl.acquire(10000); // 点亮屏幕</span><br><span class="line">           wl.release(); // 释放</span><br><span class="line">       &#125;</span><br><span class="line">       // 屏幕解锁</span><br><span class="line">       KeyguardManager keyguardManager = (KeyguardManager) MyApplication.getContext()</span><br><span class="line">               .getSystemService(KEYGUARD_SERVICE);</span><br><span class="line">       KeyguardManager.KeyguardLock keyguardLock = keyguardManager.newKeyguardLock(&quot;unLock&quot;);</span><br><span class="line">       // 屏幕锁定</span><br><span class="line">       keyguardLock.reenableKeyguard();</span><br><span class="line">       keyguardLock.disableKeyguard(); // 解锁</span><br><span class="line">   &#125;</span><br></pre></td></tr></table></figure>
+
+<p>注意：好多写法都是<code>wl.acquire()</code> 这样写的，在有的手机上不好使，后来我这样写<code>wl.acquire(10000); // 点亮屏幕</code>然后就好使了，我的理解是这样的：是不是时间太短了，刚唤醒屏幕就释放掉了会有问题，由于水平有限不对的地方请指出。</p>
+<p>测试机型：xiaomi 5, OPPO R9s plus.</p>
+<p>其他机型请自测。</p>
+<p>##不要忘了添加如下权限</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">&lt;uses-permission android:name=&quot;android.permission.WAKE_LOCK&quot; /&gt;</span><br><span class="line">   &lt;uses-permission android:name=&quot;android.permission.DISABLE_KEYGUARD&quot; /&gt;</span><br></pre></td></tr></table></figure>
+
+<p>Thanks.</p>
+<p>参考文章：<a href="http://blog.csdn.net/glen1943/article/details/8671793">http://blog.csdn.net/glen1943/article/details/8671793</a></p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>GitHub</tag>
+        <tag>Android</tag>
       </tags>
   </entry>
   <entry>
@@ -55401,48 +55511,6 @@ Thanks all.
       </tags>
   </entry>
   <entry>
-    <title>CentOS7 安装 MySQL 8.0)</title>
-    <url>/2017/09/24/201709242432/</url>
-    <content><![CDATA[<p>个人服务器搭建一个 MySQL 数据库，来读写一些简单的接口数据处理。</p>
-<p>废话不多说，直接撸起。</p>
-<p>1.切换到用户目录</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">cd ~</span><br></pre></td></tr></table></figure>
-
-<p>2.下载 rpm 包</p>
-<p>在官网找到对应的 MySQL 的源，我们选择 <strong>mysql80-community-release-el7-1.noarch.rpm</strong> 社区免费正式发布版8.0</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">wget https://repo.mysql.com//mysql80-community-release-el7-1.noarch.rpm</span><br></pre></td></tr></table></figure>
-
-<p>3.安装 rpm 包</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">rpm -ivh mysql80-community-release-el7-1.noarch.rpm</span><br></pre></td></tr></table></figure>
-
-<p>4.修改 MySQL 的repo源，使MySQL8.0可用</p>
-<p>使用 vim 编辑</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vi /etc/yum.repos.d/mysql-community.repo</span><br></pre></td></tr></table></figure>
-
-<p>找到 [mysql80-community] 确保 enabled&#x3D;1</p>
-<p>修改，保存并退出。</p>
-<p>5.安装 mysql-server</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">yum install mysql-server</span><br></pre></td></tr></table></figure>
-
-<p>开始下载并安装 MySQL，中间会有几次询问你，一路 yes 即可，等待直到完成。</p>
-<p>6.修改 MySQL 的访问权限</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">chown -R root:root /var/lib/mysql </span><br></pre></td></tr></table></figure>
-
-<p>7.重启 MySQL 服务</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">service mysqld restart</span><br></pre></td></tr></table></figure>
-
-<p>至此 MySQL8.0 的安装就算完成了。</p>
-<p>安装完成后，我们要登录使用 MySQL，但是我们需要访问的密码，安装的时候已经为我们生成了一个随机密码，我们必须重置密码才能使用，因为 MySQL8.0 的密码重还比较麻烦，下一篇我来讲解如何重置密码。</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>MySQL</tag>
-        <tag>CentOS</tag>
-      </tags>
-  </entry>
-  <entry>
     <title>CentOS7.x 搭建 GitLab 教程</title>
     <url>/2017/09/24/201709242431/</url>
     <content><![CDATA[<p>今天闲来无事，想起之前买了一个阿里云 ECS，一直闲置着没用，一时兴起就想搭个自己的 GitLab 玩玩，GitLab 官网也提供了安装教程，很简单，照着步骤一步步基本没什么问题，可能安装的过程中有一些坑需要自己去解决。</p>
@@ -55531,6 +55599,48 @@ Thanks all.
       </tags>
   </entry>
   <entry>
+    <title>CentOS7 安装 MySQL 8.0)</title>
+    <url>/2017/09/24/201709242432/</url>
+    <content><![CDATA[<p>个人服务器搭建一个 MySQL 数据库，来读写一些简单的接口数据处理。</p>
+<p>废话不多说，直接撸起。</p>
+<p>1.切换到用户目录</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">cd ~</span><br></pre></td></tr></table></figure>
+
+<p>2.下载 rpm 包</p>
+<p>在官网找到对应的 MySQL 的源，我们选择 <strong>mysql80-community-release-el7-1.noarch.rpm</strong> 社区免费正式发布版8.0</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">wget https://repo.mysql.com//mysql80-community-release-el7-1.noarch.rpm</span><br></pre></td></tr></table></figure>
+
+<p>3.安装 rpm 包</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">rpm -ivh mysql80-community-release-el7-1.noarch.rpm</span><br></pre></td></tr></table></figure>
+
+<p>4.修改 MySQL 的repo源，使MySQL8.0可用</p>
+<p>使用 vim 编辑</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">vi /etc/yum.repos.d/mysql-community.repo</span><br></pre></td></tr></table></figure>
+
+<p>找到 [mysql80-community] 确保 enabled&#x3D;1</p>
+<p>修改，保存并退出。</p>
+<p>5.安装 mysql-server</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">yum install mysql-server</span><br></pre></td></tr></table></figure>
+
+<p>开始下载并安装 MySQL，中间会有几次询问你，一路 yes 即可，等待直到完成。</p>
+<p>6.修改 MySQL 的访问权限</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">chown -R root:root /var/lib/mysql </span><br></pre></td></tr></table></figure>
+
+<p>7.重启 MySQL 服务</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">service mysqld restart</span><br></pre></td></tr></table></figure>
+
+<p>至此 MySQL8.0 的安装就算完成了。</p>
+<p>安装完成后，我们要登录使用 MySQL，但是我们需要访问的密码，安装的时候已经为我们生成了一个随机密码，我们必须重置密码才能使用，因为 MySQL8.0 的密码重还比较麻烦，下一篇我来讲解如何重置密码。</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>MySQL</tag>
+        <tag>CentOS</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>Elinker dataapp...-1libarmlibserial_port.so has tex</title>
     <url>/2017/09/24/201709242433/</url>
     <content><![CDATA[<p>如题，今天开发Android串口时的使用<em><strong>android-serialport-api</strong></em>开源库，集成到项目中，然后就崩了，出现了下面的错误：</p>
@@ -55578,34 +55688,6 @@ Thanks all.
       <tags>
         <tag>Android</tag>
         <tag>SDK</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>Failed to resolve com.android.support</title>
-    <url>/2017/09/24/201709242435/</url>
-    <content><![CDATA[<p>楼主在编译一个 module 时，遇到了如下错误一直编译不过去</p>
-<p>报错如下：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Failed to resolve com.android.support</span><br></pre></td></tr></table></figure>
-
-<p>刚开始自己写了一个 module demo 编译、运行都没有问题，然后又新建了一个 module，因为在新建之前看到编译好的 module 中有个 xml 文件，感觉命名不好，就 Refactor -&gt; Rename 了一下，重命名了一下文件，一般在重命名的时候 AS 会弹出提示你是否在调用的地方也进行重命名，结果我就直接一路Refactor了，因为之前也是这样修改的，没有出过问题，然后在编译的时候就出现了上面的错误，然后定位到这一行依赖这里：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">implementation &#x27;com.android.support:appcompat-v7:27.1.1&#x27;</span><br></pre></td></tr></table></figure>
-
-<p>我看了一下，毛线，这是系统生成的还能写错?为了不打脸，我还是复制了一行好的比对了一下，没有问题的，我看了一下网络，网络也没有问题啊，这不科学呀，懵逼中…</p>
-<p>于是乎，打开百度，输入如上错误，点击搜索，看到了一篇博主的文章：</p>
-<p><a href="https://blog.csdn.net/mhl18820672087/article/details/78385361">https://blog.csdn.net/mhl18820672087/article/details/78385361</a></p>
-<p>我看了一下，我的构建版本的工具是没有任何问题的，因为其他 module 都能编译过，就这一个 module 编译不通过，任然没有解决我的问题，打开我编译不过的 module 的 build.gradle 文件，细心的我发现了一个问题，看下图标红的地方：</p>
-<p><img src="https://img-blog.csdn.net/20180706171937624?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><img src="https://img-blog.csdn.net/20180706171947788?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
-<p><strong>test_page</strong> 这尼玛是什么鬼？这不是我刚才重命名的名字么？它竟然给我把这个地方的 test 重命名成了 test_page，真是无语了，第一次见这种错，我都没调用，你给我乱重命名，有点说不过去了哦，胸die!</p>
-<p>至此，问题算是解决完了…</p>
-<p>我发现新版本的 Android Studio 是越来越好用，但是会频繁的出现一些莫名奇葩的问题，大家遇到过吗？</p>
-]]></content>
-      <categories>
-        <category>Android</category>
-      </categories>
-      <tags>
-        <tag>Android</tag>
-        <tag>Failed</tag>
       </tags>
   </entry>
   <entry>
@@ -56021,6 +56103,34 @@ Thanks all.
       <tags>
         <tag>GitHub</tag>
         <tag>Git</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>Failed to resolve com.android.support</title>
+    <url>/2017/09/24/201709242435/</url>
+    <content><![CDATA[<p>楼主在编译一个 module 时，遇到了如下错误一直编译不过去</p>
+<p>报错如下：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">Failed to resolve com.android.support</span><br></pre></td></tr></table></figure>
+
+<p>刚开始自己写了一个 module demo 编译、运行都没有问题，然后又新建了一个 module，因为在新建之前看到编译好的 module 中有个 xml 文件，感觉命名不好，就 Refactor -&gt; Rename 了一下，重命名了一下文件，一般在重命名的时候 AS 会弹出提示你是否在调用的地方也进行重命名，结果我就直接一路Refactor了，因为之前也是这样修改的，没有出过问题，然后在编译的时候就出现了上面的错误，然后定位到这一行依赖这里：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">implementation &#x27;com.android.support:appcompat-v7:27.1.1&#x27;</span><br></pre></td></tr></table></figure>
+
+<p>我看了一下，毛线，这是系统生成的还能写错?为了不打脸，我还是复制了一行好的比对了一下，没有问题的，我看了一下网络，网络也没有问题啊，这不科学呀，懵逼中…</p>
+<p>于是乎，打开百度，输入如上错误，点击搜索，看到了一篇博主的文章：</p>
+<p><a href="https://blog.csdn.net/mhl18820672087/article/details/78385361">https://blog.csdn.net/mhl18820672087/article/details/78385361</a></p>
+<p>我看了一下，我的构建版本的工具是没有任何问题的，因为其他 module 都能编译过，就这一个 module 编译不通过，任然没有解决我的问题，打开我编译不过的 module 的 build.gradle 文件，细心的我发现了一个问题，看下图标红的地方：</p>
+<p><img src="https://img-blog.csdn.net/20180706171937624?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><img src="https://img-blog.csdn.net/20180706171947788?watermark/2/text/aHR0cHM6Ly9ibG9nLmNzZG4ubmV0L3hpbnBlbmdmZWk1MjE=/font/5a6L5L2T/fontsize/400/fill/I0JBQkFCMA==/dissolve/70" alt="这里写图片描述"></p>
+<p><strong>test_page</strong> 这尼玛是什么鬼？这不是我刚才重命名的名字么？它竟然给我把这个地方的 test 重命名成了 test_page，真是无语了，第一次见这种错，我都没调用，你给我乱重命名，有点说不过去了哦，胸die!</p>
+<p>至此，问题算是解决完了…</p>
+<p>我发现新版本的 Android Studio 是越来越好用，但是会频繁的出现一些莫名奇葩的问题，大家遇到过吗？</p>
+]]></content>
+      <categories>
+        <category>Android</category>
+      </categories>
+      <tags>
+        <tag>Android</tag>
+        <tag>Failed</tag>
       </tags>
   </entry>
   <entry>

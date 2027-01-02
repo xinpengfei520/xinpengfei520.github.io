@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 7.3.0">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/brand-light.png">
+  <meta name="baidu-site-verification" content="codeva-IO3kRW0gcA">
+
+<link rel="stylesheet" href="/css/main.css?v=898ecf67">
+
+
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/3.1.1/animate.min.css" integrity="sha256-PR7ttpcvz8qrF57fur/yAx1qXMFJeJFiA6pSzWi0OIE=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"www.vance.xin","root":"/","images":"/images","scheme":"Gemini","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"post","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":null,"show_result":false},"fold":{"enable":false,"height":500},"language":false,"highlight_theme":"normal"},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"valine","storage":true,"lazyload":false,"nav":null},"stickytabs":false,"motion":{"enable":true,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"slideDownIn","post_body":"slideDownIn","coll_header":"slideLeftIn","sidebar":"slideUpIn"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.xml","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false,"trigger":"auto"}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="2026年12月31日，Grok 5与前xAI联创团队的River-1-Base同日发布。前者闭源卖API，后者开源2.66T基座权重（5.32TB、约750万美元训练成本），本文拆清两者的路线差异、协议边界与开发者选型门槛。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Grok 5同日撞档：前联创开源River-1图啥">
+<meta property="og:url" content="https://www.vance.xin/2027/01/02/202701021050/index.html">
+<meta property="og:site_name" content="飞飞的AI实验室">
+<meta property="og:description" content="2026年12月31日，Grok 5与前xAI联创团队的River-1-Base同日发布。前者闭源卖API，后者开源2.66T基座权重（5.32TB、约750万美元训练成本），本文拆清两者的路线差异、协议边界与开发者选型门槛。">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="https://image.vance.xin/blog-cover/20270102-river-1-base-vs-grok-5.webp">
+<meta property="article:published_time" content="2027-01-02T10:50:00.000Z">
+<meta property="article:modified_time" content="2027-01-02T02:49:02.589Z">
+<meta property="article:author" content="飞飞的AI实验室">
+<meta property="article:tag" content="开源模型">
+<meta property="article:tag" content="模型选型">
+<meta property="article:tag" content="MoE">
+<meta property="article:tag" content="Grok 5">
+<meta property="article:tag" content="River-1">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://image.vance.xin/blog-cover/20270102-river-1-base-vs-grok-5.webp">
+
+
+<link rel="canonical" href="https://www.vance.xin/2027/01/02/202701021050/">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://www.vance.xin/2027/01/02/202701021050/","path":"2027/01/02/202701021050/","title":"Grok 5同日撞档：前联创开源River-1图啥"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>Grok 5同日撞档：前联创开源River-1图啥 | 飞飞的AI实验室</title>
+  
+
+
+
+
+  <script>
+    (function(c,l,a,r,i,t,y){
+        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
+        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
+        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
+    })(window, document, "clarity", "script", "x598g93a33");
+</script>
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/motion.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hexo-generator-searchdb/1.5.0/search.js" integrity="sha256-xFC6PJ82SL9b3WkGjFavNiA9gm5z6UBxWPiu4CYjptg=" crossorigin="anonymous" defer></script>
+<script src="/js/third-party/search/local-search.js" defer></script>
+
+
+
+
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+
+<link rel="icon" type="image/png" href="/images/brand-dark.png" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="/images/brand-light.png" media="(prefers-color-scheme: light)">
+
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Grok 5同日撞档：前联创开源River-1图啥",
+  "url": "https://www.vance.xin/2027/01/02/202701021050/",
+  "mainEntityOfPage": "https://www.vance.xin/2027/01/02/202701021050/",
+  "datePublished": "2027-01-02T10:50:00.000Z",
+  "dateModified": "2027-01-02T02:49:02.589Z",
+  "description": "2026年12月31日，Grok 5与前xAI联创团队的River-1-Base同日发布。前者闭源卖API，后者开源2.66T基座权重（5.32TB、约750万美元训练成本），本文拆清两者的路线差异、协议边界与开发者选型门槛。",
+  "inLanguage": "zh-CN",
+  "author": {
+    "@type": "Person",
+    "name": "Feifei",
+    "alternateName": "飞飞",
+    "url": "https://www.vance.xin/about/",
+    "sameAs": [
+      "https://github.com/xinpengfei520",
+      "https://x.com/VanceXin",
+      "https://www.zhihu.com/people/xin-peng-fei-9"
+    ]
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "飞飞的AI实验室",
+    "url": "https://www.vance.xin"
+  }
+}
+</script>
+
+
+<script>
+(function() {
+  try {
+    var stored = localStorage.getItem("cf_theme") || localStorage.getItem("theme");
+    var isDark = stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    if (isDark) {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.setAttribute("data-theme", "light");
+    }
+  } catch (e) {}
+})();
+</script>
+
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="飞飞的AI实验室" type="application/atom+xml">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage" class="use-motion">
+  <div class="headband"></div>
+
+  <main class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader"><div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <div class="toggle" aria-label="切换导航栏" role="button">
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+        <span class="toggle-line"></span>
+    </div>
+  </div>
+
+  <div class="site-meta">
+
+    <a href="/" class="brand" rel="start">
+      <i class="logo-line"></i>
+      <p class="site-title">飞飞的AI实验室</p>
+      <i class="logo-line"></i>
+    </a>
+      <p class="site-subtitle" itemprop="description">用AI放大灵感，把想法变成作品。</p>
+      <img class="custom-logo-image" src="/images/app-logo.png" alt="飞飞的AI实验室">
+  </div>
+
+  <div class="site-nav-right">
+    <div class="toggle popup-trigger" aria-label="搜索" role="button">
+        <i class="fa fa-search fa-fw fa-lg"></i>
+    </div>
+  </div>
+</div>
+
+
+
+<nav class="site-nav">
+  <ul class="main-menu menu"><li class="menu-item menu-item-home"><a href="/" rel="section"><i class="fa fa-home fa-fw"></i>首页</a></li><li class="menu-item menu-item-产品"><a href="/projects/" rel="section"><i class="fa fa-rocket fa-fw"></i>产品</a></li><li class="menu-item menu-item-tags"><a href="/tags/" rel="section"><i class="fa fa-tags fa-fw"></i>标签</a></li><li class="menu-item menu-item-categories"><a href="/categories/" rel="section"><i class="fa fa-th fa-fw"></i>分类</a></li><li class="menu-item menu-item-足迹"><a href="/archives/" rel="section"><i class="fa fa-shoe-prints fa-fw"></i>足迹</a></li><li class="menu-item menu-item-about"><a href="/about/" rel="section"><i class="fa fa-user fa-fw"></i>关于</a></li>
+      <li class="menu-item menu-item-search">
+        <a role="button" class="popup-trigger"><i class="fa fa-search fa-fw"></i>搜索
+        </a>
+      </li>
+  </ul>
+</nav>
+
+
+
+  <div class="search-pop-overlay">
+    <div class="popup search-popup">
+      <div class="search-header">
+        <span class="search-icon">
+          <i class="fa fa-search"></i>
+        </span>
+        <div class="search-input-container">
+          <input autocomplete="off" autocapitalize="off" maxlength="80"
+                placeholder="搜索..." spellcheck="false"
+                type="search" class="search-input">
+        </div>
+        <span class="popup-btn-close" role="button">
+          <i class="fa fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="search-result-container">
+        <div class="search-result-icon">
+          <i class="fa fa-spinner fa-pulse fa-5x"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%90%8C%E6%97%A5%E6%92%9E%E6%A1%A3%E5%8D%96%E7%9A%84%E6%98%AF%E4%B8%A4%E9%97%A8%E7%94%9F%E6%84%8F"><span class="nav-text">同日撞档卖的是两门生意</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#750%E4%B8%87%E7%BE%8E%E9%87%91%E6%80%8E%E4%B9%88%E5%8E%8B%E4%B8%8B%E6%9D%A5%E7%9A%84"><span class="nav-text">750万美金怎么压下来的</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E8%83%BD%E5%85%8D%E8%B4%B9%E4%B8%8B%E5%8D%B4%E8%B7%91%E4%B8%8D%E8%B5%B7%E6%9D%A5"><span class="nav-text">能免费下却跑不起来</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8D%8F%E8%AE%AE%E9%87%8C%E8%97%8F%E7%9D%80%E9%82%A3%E6%9D%A1%E5%91%BD%E5%90%8D%E7%A1%AC%E8%A7%84%E7%9F%A9"><span class="nav-text">协议里藏着那条命名硬规矩</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%AE%98%E6%96%B9%E8%87%AA%E5%B7%B1%E6%B3%BC%E7%9A%84%E4%B8%A4%E7%9B%86%E5%86%B7%E6%B0%B4"><span class="nav-text">官方自己泼的两盆冷水</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BD%A0%E7%8E%B0%E5%9C%A8%E8%AF%A5%E6%80%8E%E4%B9%88%E6%91%86%E5%AE%83%E7%9A%84%E4%BD%8D%E7%BD%AE"><span class="nav-text">你现在该怎么摆它的位置</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+  <p class="site-author-name" itemprop="name">飞飞的AI实验室</p>
+  <div class="site-description" itemprop="description">AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">789</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">46</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">1223</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/xinpengfei520" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;xinpengfei520" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="mailto:542270559@qq.com" title="E-Mail → mailto:542270559@qq.com" rel="noopener me" target="_blank"><i class="fa fa-envelope fa-fw"></i>E-Mail</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/xinpengfei521" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;xinpengfei521" rel="noopener me" target="_blank"><i class="fa fa-heartbeat fa-fw"></i>CSDN</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://juejin.im/user/57c82d0779bc440063eac0f8/posts" title="掘金 → https:&#x2F;&#x2F;juejin.im&#x2F;user&#x2F;57c82d0779bc440063eac0f8&#x2F;posts" rel="noopener me" target="_blank"><i class="fa fa-crosshairs fa-fw"></i>掘金</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://open.weixin.qq.com/qr/code?username=VanceBigFly" title="公众号 → https:&#x2F;&#x2F;open.weixin.qq.com&#x2F;qr&#x2F;code?username&#x3D;VanceBigFly" rel="noopener me" target="_blank"><i class="fab fa-weixin fa-fw"></i>公众号</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.zhihu.com/people/xin-peng-fei-9/activities" title="知乎 → https:&#x2F;&#x2F;www.zhihu.com&#x2F;people&#x2F;xin-peng-fei-9&#x2F;activities" rel="noopener me" target="_blank"><i class="fa fa-tablet fa-fw"></i>知乎</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://weibo.com/p/1005051783451275/home?from=page_100505&mod=TAB&is_all=1#place" title="微博 → https:&#x2F;&#x2F;weibo.com&#x2F;p&#x2F;1005051783451275&#x2F;home?from&#x3D;page_100505&amp;mod&#x3D;TAB&amp;is_all&#x3D;1#place" rel="noopener me" target="_blank"><i class="fab fa-weibo fa-fw"></i>微博</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://www.jianshu.com/u/268aa8e1a12f" title="简书 → https:&#x2F;&#x2F;www.jianshu.com&#x2F;u&#x2F;268aa8e1a12f" rel="noopener me" target="_blank"><i class="fa fa-desktop fa-fw"></i>简书</a>
+      </span>
+  </div>
+
+<div class="sidebar-channels animated">
+  <div class="sidebar-channels__head">
+    <span class="sidebar-channels__title">文章频道</span>
+    <a class="sidebar-channels__all" href="/categories/">全部</a>
+  </div>
+  <nav class="sidebar-channels__list" aria-label="文章频道">
+    <a class="sidebar-channels__item" href="/">
+      <span class="sidebar-channels__name">综合最新</span>
+      <span class="sidebar-channels__count">789</span>
+    </a>
+        <a class="sidebar-channels__item" href="/categories/%E8%A7%82%E7%82%B9/">
+          <span class="sidebar-channels__name">观点</span>
+          <span class="sidebar-channels__count">172</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/AI/">
+          <span class="sidebar-channels__name">AI</span>
+          <span class="sidebar-channels__count">170</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E9%98%85%E8%AF%BB/">
+          <span class="sidebar-channels__name">阅读</span>
+          <span class="sidebar-channels__count">104</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/Android/">
+          <span class="sidebar-channels__name">Android</span>
+          <span class="sidebar-channels__count">77</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E5%B7%A5%E5%85%B7/">
+          <span class="sidebar-channels__name">工具</span>
+          <span class="sidebar-channels__count">58</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E7%BC%96%E7%A8%8B/">
+          <span class="sidebar-channels__name">编程</span>
+          <span class="sidebar-channels__count">41</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/AI%E6%8E%A2%E7%B4%A2/">
+          <span class="sidebar-channels__name">AI探索</span>
+          <span class="sidebar-channels__count">25</span>
+        </a>
+        <a class="sidebar-channels__item" href="/categories/%E6%95%99%E7%A8%8B/">
+          <span class="sidebar-channels__name">教程</span>
+          <span class="sidebar-channels__count">24</span>
+        </a>
+  </nav>
+</div>
+
+        </div>
+      </div>
+    </div>
+
+    
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://www.vance.xin/2027/01/02/202701021050/">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar.gif">
+      <meta itemprop="name" content="飞飞的AI实验室">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="飞飞的AI实验室">
+      <meta itemprop="description" content="AI探索者｜程序员，在这里做AI实验，做项目、写故事、记录成长。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="Grok 5同日撞档：前联创开源River-1图啥 | 飞飞的AI实验室">
+      <meta itemprop="description" content="2026年12月31日，Grok 5与前xAI联创团队的River-1-Base同日发布。前者闭源卖API，后者开源2.66T基座权重（5.32TB、约750万美元训练成本），本文拆清两者的路线差异、协议边界与开发者选型门槛。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          Grok 5同日撞档：前联创开源River-1图啥
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+      
+
+      <time title="创建时间：2027-01-02 10:50:00 / 修改时间：02:49:02" itemprop="dateCreated datePublished" datetime="2027-01-02T10:50:00+00:00">2027-01-02</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/AI/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>3.7k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>3 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">2026年12月31日，Grok 5与前xAI联创团队的River-1-Base同日发布。前者闭源卖API，后者开源2.66T基座权重（5.32TB、约750万美元训练成本），本文拆清两者的路线差异、协议边界与开发者选型门槛。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody"><p><img src="https://image.vance.xin/blog-cover/20270102-river-1-base-vs-grok-5.webp" alt="cover"></p>
+<p>Hello，我是飞飞。</p>
+<p>2026 年 12 月 31 日，SpaceX Super Intelligence（原来的 xAI）放出了闭源的 Grok 5，同一天，前 xAI 联合创始人 Igor Babuschkin 创立的新公司 River，在 Hugging Face 上甩出了 2.66 万亿参数的开源权重基座模型 River-1-Base。</p>
+<p>如果你刷到新闻，多半会好奇一件事：刚从老东家出来的前联创，偏偏挑在 Grok 5 同一天发一个 2.66T 的模型，还把权重完全公开不设门控，图的是什么？</p>
+<p>昨天我已经把 Grok 5 的 60 分评测成绩和定价悬崖拆过一遍，今天不炒冷饭。我自己没有 GB300 集群，也没有拿到企业测试资格，以下内容全部基于 Simon Willison 博文、River 官方技术博客和 Hugging Face 模型卡与协议原文的资料解读。</p>
+<p>把两份发布摊在一起看，谁的参数更大其实没那么要紧。同日出牌的两家公司，盯的根本就是两门生意。</p>
+<h2 id="同日撞档卖的是两门生意"><a href="#同日撞档卖的是两门生意" class="headerlink" title="同日撞档卖的是两门生意"></a>同日撞档卖的是两门生意</h2><p>先看两边摆在台面上的账本。</p>
+<table>
+<thead>
+<tr>
+<th>对比维度</th>
+<th>Grok 5（SpaceXSI）</th>
+<th>River-1-Base（River AI）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>发布形态</td>
+<td>闭源封闭 Beta，面向获批企业</td>
+<td>开源权重预训练基座，未设门控</td>
+</tr>
+<tr>
+<td>参数与上下文</td>
+<td>1.8T 循环 Transformer</td>
+<td>2.66T 总参 &#x2F; 52.8B 激活，原生 1M</td>
+</tr>
+<tr>
+<td>训练规模</td>
+<td>22 万块 GPU，11 天，100T token</td>
+<td>2,304 块 GB300，约 60 天，15.42T token</td>
+</tr>
+<tr>
+<td>公开成本口径</td>
+<td>未披露具体总价</td>
+<td>约 138 万 GB300 小时，估约 750 万美元</td>
+</tr>
+<tr>
+<td>商业落点</td>
+<td>企业推理 API 与自家生态</td>
+<td>公开基座引流，卖云端后训练平台</td>
+</tr>
+</tbody></table>
+<p>Grok 5 的打法是典型的重资产闭源旗舰：堆出 22 万张卡的集群，重写 C++ 训练栈，把主训练窗口压到 11 天，拿到高分后关门卖企业 API。</p>
+<p>River-1-Base 走的是另一条路。4 人小团队，2,304 张 GB300，干了约 60 天，完事儿把 254 个权重分片直接扔上 Hugging Face。</p>
+<p>它真靠免费权重赚钱吗？翻开 River 的定价页和官方博客，商业逻辑就露出来了。River 同步上线了 River API，专门帮有私有数据和领域奖励的工程团队做微调、异步强化学习（AsyncTrainer）和在线蒸馏。模型本身是纯粹的基座，用来证明工程实力并把企业拽进它的后训练云平台。</p>
+<p>对同日发布的排列本身，就是最直白的信号：一边证明“我有能力用 22 万张卡撞开前沿大门”，另一边证明“我用不到它百分之一的卡，也能造出一个让行业坐下来的开源底座”。</p>
+<h2 id="750万美金怎么压下来的"><a href="#750万美金怎么压下来的" class="headerlink" title="750万美金怎么压下来的"></a>750万美金怎么压下来的</h2><p>看到“4 个人、60 天、750 万美元训出 2.66 万亿参数”，很多人第一反应是：这数字是不是注水了？</p>
+<p>按 River 官方口径，这笔钱是按每小时 5.45 美元的市场价折算 138 万个 GB300 GPU 小时得出来的（稳态速度下约 600 万美元）。它能把账压到这个量级，靠的是两项效率相乘。</p>
+<p>一边是学得快。River-1-Base 62 层全用 Latent MoE，没有塞传统稠密层，每层有 1,536 个路由专家，每个 token 只激活其中 16 个，外加 2 个共享专家，稀疏度拉到 50.4 倍。你可以把它想成一家大型专科诊所：大厅里有 1,536 个专科诊室，每位病人进来经分诊台只敲开最对口的 16 扇门，不用把整栋楼的医生全叫起来。</p>
+<p>更巧的是，他们在 L1 和 L30 两层挂了 234.98B 参数的 Engram 条件记忆查找表。这就好比在诊室门口放了两本厚重的速查词典，遇到固定词组或 API 命名，直接按 2-gram 到 4-gram 哈希翻出对应的 24 行，不占用主干矩阵的算力。因为查表动作极其稀疏，这两张合计 469.3 GB 的大表可以直接放在 Grace 主机内存里，通过高速互联按需读取。</p>
+<p>另一边是卡没闲着。通常稀疏度一高，专家之间跨卡通信开销就会暴涨，GPU 利用率往往跌到 20% 到 35%。River 这 4 个人干脆绕开 Python，用 Rust 和 CUDA 从头写了训练引擎 Cork 和通信库 RuCCL，把每步计算、通信和量化编进静态 CUDA 图里。官方给出的数据是持续 BF16 等效 MFU 做到 57.3%，稳态 24 小时 goodput 中位数 97.7%。</p>
+<p>换个视角看，57.3% 的利用率意味着这 2,304 张 GB300 没在那里干等同步。同样算力预算，别人买来了一半的空转，他们几乎全烧在了梯度更新上。</p>
+<h2 id="能免费下却跑不起来"><a href="#能免费下却跑不起来" class="headerlink" title="能免费下却跑不起来"></a>能免费下却跑不起来</h2><p>聊完技术漂亮话，得把冷水倒回开发者脚底下。很多人看到“2.66T 开源无门控”，下意识就想：这是不是能拿来当本地主力，或者直接平替 Claude 和 Grok？</p>
+<p>答案很干脆，现在不行。</p>
+<p>门槛摆在两处。头一处是体积和显存。Hugging Face 上完整权重有 254 个 safetensors 分片，硬盘占掉 5.32 TB。就算按官方服务说明，把 469.3 GB 的 Engram 大表卸载到主机 CPU 内存，把其余权重按 NVFP4 和 MXFP8 打包量化，GPU 显存里还得稳稳塞下约 1.88 TB（官方示例是跨 EP16 分布式切分）。个人开发者手头的单卡工作站，连它一个小分片都吃不消。</p>
+<p>另一处门槛更容易被忽略：River-1-Base 是纯粹的预训练基座模型，既没做过对话微调，也没训练过指令遵循。官方 README 专门加了提醒，调用时必须显式拼上 BOS token（ID 128000），按原始文档或代码续写的方式跑。你直接拿它当客服或者写代码助手问问题，它只会顺着你的话往下接续，不会像对话模型那样懂事地听令办事。</p>
+<p>连长期追踪开源模型的 Simon Willison 也在博客里坦白，他还没亲手试过 River-1-Base，正在等它登陆 OpenRouter，最好等一个指令微调版出来再说。</p>
+<h2 id="协议里藏着那条命名硬规矩"><a href="#协议里藏着那条命名硬规矩" class="headerlink" title="协议里藏着那条命名硬规矩"></a>协议里藏着那条命名硬规矩</h2><p>真打算拿 River-1-Base 做商业二次开发或微调的团队，别只看宣传文案里的“宽松开源”，得亲自翻一遍仓库里的 LICENSE 原文。</p>
+<p>它没用常见的 Apache 2.0，而是单独写了一份 River Open Model License Agreement，生效日期 2026 年 12 月 31 日。大方向确实慷慨：商用、研究、微调、强化学习、蒸馏和再分发全都放行，也没有设月活用户数上限。</p>
+<p>但第 10 条写得非常硬：只要你用这个模型或衍生品创建、训练、微调或改进了任何对外发布或分发的 AI 模型，名字里必须包含“River”。再加上第 11 条附带了可接受使用政策，限制危害人身财产、违法活动和绕过护栏等行为。</p>
+<p>这算不算坑？看你是谁。如果你是做行业专精模型的团队，对外大方叫“XX-River-Code”，这规矩基本不影响干活；如果你指望拿它的权重洗个皮，对外贴自家纯自研牌子，条款直接把门焊死了。</p>
+<h2 id="官方自己泼的两盆冷水"><a href="#官方自己泼的两盆冷水" class="headerlink" title="官方自己泼的两盆冷水"></a>官方自己泼的两盆冷水</h2><p>相比宣传里那些亮眼的基座跑分，River 官方博客底部坦白的两个局限，反而更该选型的人多看两眼。</p>
+<p>在和 33T token 训练的 DeepSeek-V4-Pro-Base 做基座对基座贪心解码对比时，River-1-Base 在代码和数学上确实赢了一大截，比如 SWE-bench Verified Func 拿到 59.91%（对方 44.40%），MATH 4-shot 拿到 82.18%（对方 71.24%），LongBench-v2 256K 超长文档子集也做到 58.33%（对方 45.83%）。这些都是官方自测口径，第三方复现还没跟上，当方向看很提气，当最终选型定论还得再等等。</p>
+<p>更难得的是，他们没有藏着短板。头一个短板在容量利用率：虽然通过四轮实时神经元复活把整体休眠比例从 18.0% 压到了 8.8%，但前 20 层里仍有 25.5% 的 SwiGLU 单元处在休眠状态，这部分参数还在白占地方。</p>
+<p>另一个短板直接卡在日常场景上：因为 15.42T token 的训练预算重度偏向了代码、STEM 推理和长文档，闭卷百科问答（SimpleQA、TriviaQA）和非英语网页召回反而不如 33T 的 DeepSeek-V4-Pro-Base。</p>
+<p>如果你平时要做的是中文内容生成、泛知识问答，或者依赖大量非英语语料，别被它 2.66T 的总参数吓住，它在这几块上的账未必算得过更成熟的中文友好开源模型。</p>
+<h2 id="你现在该怎么摆它的位置"><a href="#你现在该怎么摆它的位置" class="headerlink" title="你现在该怎么摆它的位置"></a>你现在该怎么摆它的位置</h2><p>把这几笔账拢到一起，River-1-Base 对普通开发者的真实定位就很清晰了。</p>
+<ol>
+<li>别急着自己下载权重折腾本地部署。5.32 TB 的存储加 1.88 TB 级量化显存，现阶段只适合有算力集群的机构和云厂商去啃。</li>
+<li>日常写代码、跑问答，先等第三方平台和微调版本。等指令微调版上线 OpenRouter 这类聚合平台，或者等 River Cloud 的单价稳定下来（眼下官网标着 1 月 8 日前五折，具体单价靠前端动态加载，静态页没查到公开数字），再拿真实任务测成本和延迟。</li>
+<li>如果你关注的是技术风向或有私有数据微调需求，可以盯住它的路线。4 人团队用 Rust 加 CUDA 把超稀疏 MoE 训出 57.3% MFU，还公开了完整的评估基准与局限，说明未来做领域专精基座的门槛还在往下掉。</li>
+</ol>
+<p>同日发布的两款模型，一款把闭源算力推向 22 万卡的极限，一款把开源训练效率压进 750 万美元。这两款模型短期内大概都不会直接进你的编辑器。它们真正的杀伤力，是互相逼着对方把账本摊得越来越透明。</p>
+<p>你平时接开源模型干活时，最先卡住你的通常是显存硬件、微调版本缺位，还是中文语料召回？评论区聊聊你踩过的那个坎。</p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+          <div class="followme">
+  <span>欢迎关注我的其它发布渠道</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/qrcode_wechat_public_account.jpg">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/%E5%BC%80%E6%BA%90%E6%A8%A1%E5%9E%8B/" rel="tag"># 开源模型</a>
+              <a href="/tags/%E6%A8%A1%E5%9E%8B%E9%80%89%E5%9E%8B/" rel="tag"># 模型选型</a>
+              <a href="/tags/MoE/" rel="tag"># MoE</a>
+              <a href="/tags/Grok-5/" rel="tag"># Grok 5</a>
+              <a href="/tags/River-1/" rel="tag"># River-1</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/2027/01/01/202701012250/" rel="prev" title="关了隐私还传代码，用过Codex桌面版先查这四步">
+                  <i class="fa fa-angle-left"></i> 关了隐私还传代码，用过Codex桌面版先查这四步
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">沪ICP备2022014461号-1 </a>
+      <img src="/images/beian.png" alt=""><a href="https://beian.mps.gov.cn/#/query/webSearch?code=61032202000124" rel="noopener" target="_blank">陕公网安备 61032202000124号 </a>
+  </div>
+  <div class="copyright">
+    &copy; 
+    <span itemprop="copyrightYear">2027</span>
+    <span class="with-love">
+      <i class="fa fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">飞飞的AI实验室</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">2.5m</span>
+  </span>
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-coffee"></i>
+    </span>
+    <span title="站点阅读时长">37:40</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+<script>
+(function() {
+  // 1. 深浅色切换逻辑与 Live2D 小狗交互
+  function initLive2DTheme() {
+    function getTheme() {
+      var current = document.documentElement.getAttribute('data-theme');
+      if (current) return current;
+      var stored = localStorage.getItem('theme');
+      if (stored) return stored;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      try {
+        localStorage.setItem('theme', theme);
+        localStorage.setItem('cf_theme', theme);
+      } catch (e) {}
+    }
+
+    function showThemeToast(msg) {
+      // 移除已有的 toast 避免重叠
+      var oldToast = document.querySelector('.live2d-theme-toast');
+      if (oldToast) oldToast.remove();
+
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+
+      setTimeout(function() {
+        if (toast && toast.parentNode) {
+          toast.remove();
+        }
+      }, 1600);
+    }
+
+    function bindLive2DClick() {
+      var widget = document.getElementById('live2d-widget');
+      var canvas = document.getElementById('live2dcanvas');
+      var target = widget || canvas;
+
+      if (!target || target._themeBound) return false;
+
+      target._themeBound = true;
+      target.style.cursor = 'pointer';
+      target.title = '点击我切换深色/浅色模式';
+
+      target.addEventListener('click', function(e) {
+        e.stopPropagation();
+        var current = getTheme();
+        var nextTheme = current === 'dark' ? 'light' : 'dark';
+        setTheme(nextTheme);
+
+        // 飘字提示
+        var tip = nextTheme === 'dark' ? '天黑了～' : '天亮了～';
+        showThemeToast(tip);
+
+        // 小狗轻微弹跳反馈动效
+        target.classList.add('live2d-bouncing');
+        setTimeout(function() {
+          target.classList.remove('live2d-bouncing');
+        }, 300);
+      });
+
+      return true;
+    }
+
+    // Live2D 可能是异步加载出来的，尝试多次绑定
+    var attempts = 0;
+    var timer = setInterval(function() {
+      attempts++;
+      if (bindLive2DClick() || attempts > 30) {
+        clearInterval(timer);
+      }
+    }, 400);
+
+    // 监听系统偏好变化
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(e) {
+      var stored = localStorage.getItem('theme');
+      if (!stored) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    });
+  }
+
+  // 2. 首页文章整卡点击跳转优化
+  function initPostCardClick() {
+    var cards = document.querySelectorAll('.posts-expand .post-block.post-card-index');
+    cards.forEach(function(card) {
+      var titleLink = card.querySelector('.post-title-link');
+      if (!titleLink) return;
+
+      card.classList.add('post-card-clickable');
+      card.addEventListener('click', function(e) {
+        // 如果点击的是卡片内部的具体子链接（如分类胶囊），允许正常跳转该分类，不拦截
+        var clickedLink = e.target.closest('a');
+        if (clickedLink && clickedLink !== titleLink && !clickedLink.classList.contains('btn')) {
+          return;
+        }
+        window.location.href = titleLink.href;
+      });
+    });
+  }
+
+  // 3. /projects/ 产品聚合页：分类筛选 + 短链一键复制
+  function initProductsHub() {
+    var hub = document.querySelector('.products-hub');
+    if (!hub) return;
+
+    function showCopyToast(msg) {
+      var old = document.querySelector('.live2d-theme-toast');
+      if (old) old.remove();
+      var toast = document.createElement('div');
+      toast.className = 'live2d-theme-toast';
+      toast.innerText = msg;
+      document.body.appendChild(toast);
+      setTimeout(function() {
+        if (toast && toast.parentNode) toast.remove();
+      }, 1800);
+    }
+
+    var filterBtns = hub.querySelectorAll('.products-hub-filter');
+    var cards = hub.querySelectorAll('.products-hub-card');
+    var sections = hub.querySelectorAll('.products-hub-section');
+
+    filterBtns.forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var target = btn.getAttribute('data-filter');
+        filterBtns.forEach(function(b) {
+          b.classList.toggle('is-active', b === btn);
+        });
+        cards.forEach(function(card) {
+          var cat = card.getAttribute('data-category');
+          var visible = target === 'all' || cat === target;
+          card.style.display = visible ? '' : 'none';
+        });
+        sections.forEach(function(sec) {
+          var visibleCards = Array.prototype.filter.call(
+            sec.querySelectorAll('.products-hub-card'),
+            function(c) { return c.style.display !== 'none'; }
+          );
+          sec.style.display = visibleCards.length > 0 ? '' : 'none';
+        });
+      });
+    });
+
+    hub.querySelectorAll('.products-hub-copy').forEach(function(btn) {
+      btn.addEventListener('click', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var url = btn.getAttribute('data-copy-url');
+        if (!url) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function() {
+            showCopyToast('已复制短链：' + url);
+          }).catch(function() {
+            showCopyToast(url);
+          });
+        } else {
+          showCopyToast(url);
+        }
+      });
+    });
+  }
+
+  function init() {
+    initLive2DTheme();
+    initPostCardClick();
+    initProductsHub();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+
+<script src="/live2dw/lib/L2Dwidget.min.js?094cbace49a39548bed64abff5988b05"></script><script>L2Dwidget.init({"pluginRootPath":"live2dw/","pluginJsPath":"lib/","pluginModelPath":"assets/","model":{"jsonPath":"/live2dw/assets/wanko.model.json"},"display":{"position":"right","width":110,"height":180},"mobile":{"show":false},"log":false,"tagMode":false});</script></body>
+</html>
